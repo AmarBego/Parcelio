@@ -95,6 +95,23 @@ defmodule Parcelio.MaintenanceTest do
   end
 
   @tag :tmp_dir
+  test "retention keeps the newly published backup when timestamps match", ctx do
+    create_database(ctx.database)
+    now = ~U[2026-10-01 03:00:00Z]
+
+    assert {:ok, _} = Snapshot.create(ctx.backups, ctx.database, "automatic", now: now)
+    assert {:ok, _} = Snapshot.create(ctx.backups, ctx.database, "manual", now: now)
+    assert {:ok, [other, published]} = Snapshot.inventory(ctx.backups)
+    assert other["created_at"] == published["created_at"]
+
+    prefs = %Preferences{daily: 1, weekly: 0, monthly: 0}
+    assert :ok = Snapshot.retain(ctx.backups, prefs, published["id"])
+
+    assert {:ok, ^published} = Snapshot.verify(Path.join(ctx.backups, published["id"]))
+    assert {:ok, [^published]} = Snapshot.inventory(ctx.backups)
+  end
+
+  @tag :tmp_dir
   test "independent processes cannot hold the same operation lock", ctx do
     supervisor = start_supervised!(Task.Supervisor)
     owner = self()

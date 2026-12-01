@@ -9,7 +9,7 @@ defmodule Parcelio.Maintenance.Snapshot do
 
   def id?(id), do: is_binary(id) and Regex.match?(@id, id)
 
-  def inventory(root) do
+  def inventory(root, published_id \\ nil) do
     with :ok <- Storage.directory(root),
          {:ok, names} <- File.ls(root) do
       {:ok,
@@ -21,7 +21,7 @@ defmodule Parcelio.Maintenance.Snapshot do
            _ -> []
          end
        end)
-       |> Enum.sort_by(&{&1["created_at"], &1["id"]}, :desc)}
+       |> Enum.sort_by(&{&1["created_at"], &1["id"] == published_id, &1["id"]}, :desc)}
     end
   end
 
@@ -184,8 +184,8 @@ defmodule Parcelio.Maintenance.Snapshot do
     end
   end
 
-  def retain(root, preferences) do
-    with {:ok, entries} <- inventory(root) do
+  def retain(root, preferences, published_id \\ nil) do
+    with {:ok, entries} <- inventory(root, published_id) do
       routine =
         Enum.filter(entries, fn entry ->
           entry["reason"] != "pre-upgrade" and
@@ -198,7 +198,7 @@ defmodule Parcelio.Maintenance.Snapshot do
           bucket(routine, :weekly, preferences.weekly, preferences.timezone) ++
           bucket(routine, :monthly, preferences.monthly, preferences.timezone)
 
-      keep_ids = MapSet.new(keep, & &1["id"])
+      keep_ids = keep |> MapSet.new(& &1["id"]) |> MapSet.put(published_id)
 
       routine
       |> Enum.reject(&MapSet.member?(keep_ids, &1["id"]))

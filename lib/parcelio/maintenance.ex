@@ -158,7 +158,11 @@ defmodule Parcelio.Maintenance do
 
           with :ok <- write_operation(root, complete) do
             status =
-              Map.put(complete, "retention_warning", Snapshot.retain(root, prefs) != :ok)
+              Map.put(
+                complete,
+                "retention_warning",
+                Snapshot.retain(root, prefs, entry["id"]) != :ok
+              )
               |> drill_if_due(root, entry, now)
 
             write_operation(root, status)
