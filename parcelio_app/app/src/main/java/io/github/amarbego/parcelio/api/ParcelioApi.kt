@@ -1,0 +1,152 @@
+package io.github.amarbego.parcelio.api
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+
+internal val json = Json { ignoreUnknownKeys = true }
+private val jsonType = "application/json".toMediaType()
+
+internal object InstanceUrl {
+    fun parse(raw: String, allowEmulatorHttp: Boolean): HttpUrl? {
+        val address = raw.trim().let { if ("://" in it) it else "https://$it" }
+        val url = address.toHttpUrlOrNull() ?: return null
+        if (!url.isHttps && !(allowEmulatorHttp && url.host in setOf("10.0.2.2", "localhost"))) return null
+        if (url.username.isNotEmpty() || url.password.isNotEmpty() || url.encodedPath != "/" ||
+            url.query != null || url.fragment != null
+        ) return null
+        return url
+    }
+}
+
+internal class ParcelioApi(
+    private val transport: HttpTransport,
+    private val origin: HttpUrl,
+    private val gateToken: String? = null,
+    private val deviceToken: String? = null,
+) {
+    suspend fun exchange(code: String, verifier: String): String =
+        decode<TokenReply>(request("POST", "session/exchange", Exchange(code, verifier).body())).token
+
+    suspend fun session(): DeviceAccount = decode(request("GET", "session"))
+
+    suspend fun disconnect() {
+        request("DELETE", "session")
+    }
+
+    suspend fun parcels(section: ShipmentSection): List<Shipment> =
+        decode<ShipmentList>(request("GET", "parcels", query = section.wireValue)).parcels
+
+    suspend fun parcel(id: Long): ShipmentDetail = decode(request("GET", "parcels/$id"))
+
+    suspend fun create(parcel: NewShipment): Shipment =
+        decode<CreatedShipment>(request("POST", "parcels", CreateShipment(parcel).body())).parcel
+
+    suspend fun refresh(id: Long) {
+        request("POST", "parcels/$id/refresh", "{}".toRequestBody(jsonType))
+    }
+
+    private suspend fun request(
+        method: String,
+        path: String,
+        body: RequestBody? = null,
+        query: String? = null,
+    ): String {
+        val url = origin.newBuilder().addPathSegments("api/v1/$path").apply {
+            query?.let { addQueryParameter("section", it) }
+        }.build()
+        val request = Request.Builder().url(url).method(method, body)
+            .header("Accept", "application/json")
+            .apply {
+                deviceToken?.let { header("X-Parcelio-Device-Token", it) }
+                gateToken?.let { header("Authorization", "Bearer $it") }
+            }
+            .build()
+        val result = transport.send(request)
+        if (!result.successful) {
+            val error = runCatching { json.decodeFromString<ApiError>(result.body) }.getOrNull()
+            throw ParcelioApiError(result.status, error?.error, error?.fields.orEmpty(), result.headers)
+        }
+        return result.body
+    }
+
+    private inline fun <reified T> decode(body: String): T {
+        try {
+            return json.decodeFromString(body)
+        } catch (e: SerializationException) {
+            throw ParcelioApiError(0, "invalid_response", emptyMap())
+        }
+    }
+}
+
+private inline fun <reified T> T.body() = json.encodeToString(this).toRequestBody(jsonType)
+
+internal enum class ShipmentSection(val wireValue: String, val label: String) {
+    Active("active", "Overview"), Delivered("delivered", "Delivered"), Archived("archived", "Archive"),
+}
+
+@Serializable
+internal data class DeviceAccount(
+    @SerialName("display_name") val displayName: String? = null,
+    @SerialName("push_public_key") val pushPublicKey: String? = null,
+)
+
+@Serializable
+internal data class Shipment(
+    val id: Long,
+    @SerialName("tracking_number") val trackingNumber: String,
+    val name: String? = null,
+    @SerialName("carrier_name") val carrierName: String? = null,
+    val status: String? = null,
+    @SerialName("status_text") val statusText: String? = null,
+    val stage: String? = null,
+    val visibility: String,
+    val owned: Boolean,
+    @SerialName("archived_at") val archivedAt: String? = null,
+    @SerialName("last_synced_at") val lastSyncedAt: String? = null,
+) {
+    val title get() = name ?: trackingNumber
+    val statusLabel get() = statusText ?: status?.replace('_', ' ')?.replaceFirstChar { it.uppercase() }
+        ?: "Awaiting tracking"
+}
+
+@Serializable
+internal data class ShipmentDetail(val parcel: Shipment, val events: List<TrackingEvent>)
+
+@Serializable
+internal data class TrackingEvent(
+    val id: Long,
+    val description: String? = null,
+    val location: String? = null,
+    @SerialName("occurred_at") val occurredAt: String? = null,
+    @SerialName("carrier_time") val carrierTime: String? = null,
+    @SerialName("recipient_action") val recipientAction: String? = null,
+)
+
+@Serializable
+internal data class NewShipment(
+    @SerialName("tracking_number") val trackingNumber: String,
+    val name: String? = null,
+    val visibility: String = "private",
+)
+
+@Serializable private data class ShipmentList(val parcels: List<Shipment>)
+@Serializable private data class CreatedShipment(val parcel: Shipment)
+@Serializable private data class CreateShipment(val parcel: NewShipment)
+@Serializable private data class Exchange(val code: String, val verifier: String)
+@Serializable private data class TokenReply(val token: String)
+@Serializable private data class ApiError(val error: String, val fields: Map<String, List<String>> = emptyMap())
+
+internal class ParcelioApiError(
+    val status: Int,
+    val code: String?,
+    val fields: Map<String, List<String>>,
+    val headers: okhttp3.Headers = okhttp3.Headers.headersOf(),
+) : Exception()

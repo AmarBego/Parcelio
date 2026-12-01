@@ -1,0 +1,120 @@
+package io.github.amarbego.parcelio.data
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import io.github.amarbego.parcelio.api.json
+import io.github.amarbego.parcelio.auth.PendingPairing
+import java.security.GeneralSecurityException
+import java.security.KeyStore
+import java.util.Base64
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+
+@Serializable
+internal data class Connection(val origin: String, val token: String)
+
+internal data class ConnectionSaved(
+    val lastOrigin: String?,
+    val connection: Connection?,
+    val pending: PendingPairing?,
+)
+
+private val Context.parcelioData by preferencesDataStore("parcelio")
+
+internal class ConnectionStore(context: Context) {
+    private val preferences = context.applicationContext.parcelioData
+    private val cipher = LocalCipher()
+    private val originKey = stringPreferencesKey("last_origin")
+    private val sessionKey = stringPreferencesKey("session_v1")
+    private val pendingKey = stringPreferencesKey("pending_v1")
+
+    suspend fun read(): ConnectionSaved = withContext(Dispatchers.IO) {
+        val saved = preferences.data.first()
+        ConnectionSaved(
+            saved[originKey],
+            decode<Connection>(saved[sessionKey], sessionKey.name),
+            decode<PendingPairing>(saved[pendingKey], pendingKey.name),
+        )
+    }
+
+    suspend fun savePending(pending: PendingPairing?) = withContext(Dispatchers.IO) {
+        val encrypted = pending?.let { cipher.encrypt(json.encodeToString(it), pendingKey.name) }
+        preferences.edit {
+            if (pending != null && encrypted != null) {
+                it[originKey] = pending.origin
+                it[pendingKey] = encrypted
+            } else {
+                it.remove(pendingKey)
+            }
+        }
+        Unit
+    }
+
+    suspend fun saveConnection(connection: Connection?) = withContext(Dispatchers.IO) {
+        val encrypted = connection?.let { cipher.encrypt(json.encodeToString(it), sessionKey.name) }
+        preferences.edit {
+            it.remove(pendingKey)
+            if (connection != null && encrypted != null) {
+                it[originKey] = connection.origin
+                it[sessionKey] = encrypted
+            } else {
+                it.remove(sessionKey)
+            }
+        }
+        Unit
+    }
+
+    private inline fun <reified T> decode(value: String?, tag: String): T? {
+        if (value == null) return null
+        return try {
+            json.decodeFromString(cipher.decrypt(value, tag))
+        } catch (_: GeneralSecurityException) {
+            null
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+    }
+}
+
+private class LocalCipher {
+    fun encrypt(value: String, tag: String): String {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key())
+        cipher.updateAAD(tag.toByteArray())
+        return Base64.getEncoder().encodeToString(cipher.iv + cipher.doFinal(value.toByteArray()))
+    }
+
+    fun decrypt(value: String, tag: String): String {
+        val bytes = Base64.getDecoder().decode(value)
+        require(bytes.size > 28)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes.copyOfRange(0, 12)))
+        cipher.updateAAD(tag.toByteArray())
+        return cipher.doFinal(bytes, 12, bytes.size - 12).toString(Charsets.UTF_8)
+    }
+
+    @Synchronized
+    private fun key(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val alias = "parcelio-local-v1"
+        (store.getKey(alias, null) as? SecretKey)?.let { return it }
+        val config = KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setKeySize(256)
+            .build()
+        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
+            init(config)
+        }.generateKey()
+    }
+}

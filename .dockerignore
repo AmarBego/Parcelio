@@ -11,6 +11,7 @@ cover
 priv/static/assets
 priv/static/cache_manifest.json
 assets/node_modules
+parcelio_app
 *.db
 *.db-*
 erl_crash.dump
