@@ -74,11 +74,21 @@ expect_failure() {
 
 "${target_stack[@]}" up --no-build --pull never -d --wait --wait-timeout 60
 wait_ready "${target_stack[@]}"
+origin="http://$("${target_stack[@]}" port app 4000)"
+page=$(curl -fsSL "$origin/")
+if [[ "$page" != *'<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials"'* ]]; then
+  echo "The release page must link to the stable PWA manifest URL with credentials" >&2
+  exit 1
+fi
+[[ "$(curl -fsS "$origin/manifest.webmanifest" | json_field display)" == "standalone" ]]
+for asset in images/parcelio-192.png images/parcelio-512.png sw.js; do
+  curl -fsS "$origin/$asset" >/dev/null
+done
 "${target_stack[@]}" exec -T app sh -ec '! pgrep -x epmd'
 "${target_stack[@]}" exec -T app curl -fsS --retry 15 --retry-all-errors --retry-delay 1 --max-time 3 \
   http://127.0.0.1:8080/health >/dev/null
 "${target_stack[@]}" down --volumes
-echo "Fresh installation reached readiness"
+echo "Fresh installation reached readiness and served PWA assets"
 
 "${source_stack[@]}" run --rm --no-deps -T app "$eval_path" eval "$fixture_eval" legacy < "$fixture_source"
 cat > "$fixture/read-only.yaml" <<'YAML'

@@ -27,7 +27,7 @@ FROM ghcr.io/plhery/universal-parcel-scraper:0.1509.8@sha256:cce7728432ab12b411b
 
 USER root
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl libstdc++6 libncurses6 openssl util-linux \
+    && apt-get install -y --no-install-recommends ca-certificates curl libstdc++6 libncurses6 libsctp1 openssl util-linux \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 999 --user-group --create-home parcelio \
     && install -d -m 0700 -o parcelio -g parcelio /data /backups
