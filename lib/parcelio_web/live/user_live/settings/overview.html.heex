@@ -1,0 +1,28 @@
+<nav class="panel settings-directory" aria-label="Settings destinations">
+  <.settings_link
+    :for={item <- Enum.drop(destinations(@administrator?), 1)}
+    id={"settings-overview-#{item.id}"}
+    path={item.path}
+    navigate?={item.id == :household}
+    title={item.title}
+    description={
+      if(item.id == :maintenance, do: @maintenance_warning || item.summary, else: item.summary)
+    }
+    icon={item.icon}
+  >
+    <:value :if={item.id not in [:appearance, :household, :maintenance]}>
+      <%= case item.id do %>
+        <% :tracking -> %>
+          {if(Schedule.mode(@current_scope.user) == :fixed, do: "Fixed", else: "Adaptive")}
+        <% :intelligence -> %>
+          {mode_label(@intelligence.config.mode)}
+        <% :notifications -> %>
+          {@preference_count} enabled
+        <% :devices -> %>
+          {@device_count} registered
+        <% :account -> %>
+          {@current_scope.user.email}
+      <% end %>
+    </:value>
+  </.settings_link>
+</nav>

@@ -1,0 +1,8 @@
+<Layouts.app flash={@flash}>
+  <.access_panel heading="This link is unavailable.">
+    <p>
+      It may have expired, been replaced, or already been used. Ask your household administrator for a new link if you still need one.
+    </p>
+    <.link href={~p"/users/log-in"} class="button button-primary">Continue to sign in</.link>
+  </.access_panel>
+</Layouts.app>

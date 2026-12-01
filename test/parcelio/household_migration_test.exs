@@ -1,0 +1,143 @@
+defmodule Parcelio.HouseholdMigrationTest do
+  use ExUnit.Case
+
+  alias Parcelio.{Accounts, Repo}
+  alias Parcelio.Accounts.{Household, User}
+  alias Parcelio.Tracking.Parcel
+
+  @previous_version 20_261_201_172_226
+
+  setup_all do
+    migrations =
+      for path <- Path.wildcard(Path.join(Ecto.Migrator.migrations_path(Repo), "*.exs")) do
+        [version, name] = Path.basename(path, ".exs") |> String.split("_", parts: 2)
+        module = Module.concat(Parcelio.Repo.Migrations, Macro.camelize(name))
+        unless Code.ensure_loaded?(module), do: Code.require_file(path)
+        {String.to_integer(version), module}
+      end
+
+    %{migrations: migrations}
+  end
+
+  setup context do
+    path =
+      Path.join(
+        System.tmp_dir!(),
+        "parcelio-household-test-#{System.unique_integer([:positive])}.sqlite"
+      )
+
+    on_exit(fn -> Enum.each([path, path <> "-wal", path <> "-shm"], &File.rm/1) end)
+
+    repo =
+      start_supervised!(
+        {Repo, name: nil, database: path, pool: DBConnection.ConnectionPool, pool_size: 4}
+      )
+
+    Repo.put_dynamic_repo(repo)
+
+    if context[:existing],
+      do: Ecto.Migrator.run(Repo, context.migrations, :up, to: @previous_version, log: false)
+
+    %{repo: repo}
+  end
+
+  @tag :existing
+  test "one existing account becomes administrator and keeps credentials and private shipments",
+       %{migrations: migrations} do
+    now = DateTime.utc_now(:second)
+    hash = Bcrypt.hash_pwd_salt("Existing household password")
+    insert_legacy_user("owner@example.com", hash, now)
+    token = :crypto.strong_rand_bytes(32)
+
+    Repo.query!(
+      "INSERT INTO users_tokens (user_id, token, context, authenticated_at, inserted_at) VALUES (1, ?, 'session', ?, ?)",
+      [{:blob, token}, DateTime.to_naive(now), DateTime.to_naive(now)]
+    )
+
+    Repo.query!("""
+    INSERT INTO parcels (user_id, tracking_number, tracking_key, metadata, carrier_candidates,
+      notification_preferences, inserted_at, updated_at)
+    VALUES (1, 'LEGACY123', 'LEGACY123', '{}', '{}', '{}', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+    """)
+
+    Ecto.Migrator.run(Repo, migrations, :up, all: true, log: false)
+    assert [user] = Repo.all(User)
+    assert user.role == :administrator
+    assert user.hashed_password == hash
+    assert Accounts.get_user_by_email(user.email) == user
+    assert {%User{id: 1}, _} = Accounts.get_user_by_session_token(token)
+    assert %Parcel{user_id: 1, visibility: :private} = Repo.one!(Parcel)
+    assert {:error, :initialized} = Household.issue_setup()
+  end
+
+  @tag :existing
+  test "multiple pre-existing accounts require explicit and single-use selection", %{
+    migrations: migrations
+  } do
+    now = DateTime.utc_now(:second)
+    insert_legacy_user("first@example.com", "old-hash", now)
+    insert_legacy_user("second@example.com", "other-hash", now)
+    Ecto.Migrator.run(Repo, migrations, :up, all: true, log: false)
+
+    assert Enum.all?(Repo.all(User), &(&1.role == :member))
+    assert {:error, :initialized} = Household.issue_setup()
+    assert {:ok, %{role: :administrator}} = Household.select_administrator("second@example.com")
+    assert {:error, :selection_unavailable} = Household.select_administrator("first@example.com")
+    assert Accounts.get_user_by_email("first@example.com").role == :member
+  end
+
+  test "SQLite serializes concurrent setup and invitation redemption", %{
+    repo: repo,
+    migrations: migrations
+  } do
+    Ecto.Migrator.run(Repo, migrations, :up, all: true, log: false)
+    assert {:ok, token} = Household.issue_setup()
+    assert {:ok, digest} = Household.exchange(:setup, token)
+
+    assert [{:error, :invalid_link}, {:ok, admin}] =
+             race(repo, :setup, digest, ["first@example.com", "second@example.com"])
+
+    assert admin.role == :administrator
+    assert Repo.aggregate(User, :count) == 1
+    assert {:ok, invitation} = Household.invite(Accounts.Scope.for_user(admin), "")
+    assert {:ok, digest} = Household.exchange(:invitation, invitation)
+
+    assert [{:error, :invalid_link}, {:ok, member}] =
+             race(repo, :invitation, digest, ["third@example.com", "fourth@example.com"])
+
+    assert member.role == :member
+    assert Repo.aggregate(User, :count) == 2
+  end
+
+  defp race(repo, kind, digest, emails) do
+    supervisor = start_supervised!({Task.Supervisor, []}, id: make_ref())
+
+    supervisor
+    |> Task.Supervisor.async_stream_nolink(
+      emails,
+      fn email ->
+        Repo.put_dynamic_repo(repo)
+        password = "A concurrent household password"
+
+        Household.register(kind, digest, %{
+          display_name: "Household",
+          email: email,
+          password: password,
+          password_confirmation: password
+        })
+      end,
+      max_concurrency: 2
+    )
+    |> Enum.map(fn {:ok, result} -> result end)
+    |> Enum.sort()
+  end
+
+  defp insert_legacy_user(email, hash, now) do
+    now = DateTime.to_naive(now)
+
+    Repo.query!(
+      "INSERT INTO users (email, hashed_password, confirmed_at, inserted_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+      [email, hash, now, now, now]
+    )
+  end
+end

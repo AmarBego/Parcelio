@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+
+umask 077
+output=$(mktemp)
+trap 'rm -f -- "$output"' EXIT
+export PARCELIO_MAINTENANCE_OUTPUT="$output"
+timeout -k 5s 300s "$(dirname "$0")/parcelio" eval 'Parcelio.Maintenance.Command.main()' "$@" >&2
+cat "$output"

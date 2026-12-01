@@ -1,0 +1,14 @@
+<Layouts.app
+  flash={@flash}
+  current_scope={@current_scope}
+  section={if(@live_action in [:account, :password], do: :account, else: :settings)}
+>
+  <.settings_shell
+    action={@live_action}
+    administrator?={@administrator?}
+    legacy_path?={@legacy_path?}
+    has_drafts?={MapSet.size(@dirty_pages) > 0}
+  >
+    {render_page(assigns)}
+  </.settings_shell>
+</Layouts.app>

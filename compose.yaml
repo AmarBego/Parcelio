@@ -1,0 +1,26 @@
+services:
+  app:
+    build: .
+    image: ${PARCELIO_IMAGE:-}
+    restart: unless-stopped
+    environment:
+      PHX_HOST: ${PHX_HOST:?Set PHX_HOST in .env}
+      SECRET_KEY_BASE: ${SECRET_KEY_BASE:?Set SECRET_KEY_BASE in .env}
+      SCRAPER_URL: ${SCRAPER_URL:-}
+      SCRAPER_TOKEN: ${SCRAPER_TOKEN:-}
+      SCRAPER_CACHE_MS: ${SCRAPER_CACHE_MS:-600000}
+      SCRAPER_FAILURE_CACHE_MS: ${SCRAPER_FAILURE_CACHE_MS:-60000}
+      POLL_SECONDS: ${POLL_SECONDS:-3600}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
+      WEB_PUSH_EXTRA_HOSTS: ${WEB_PUSH_EXTRA_HOSTS:-}
+    ports:
+      - "127.0.0.1:${PARCELIO_PORT:-4000}:4000"
+    volumes:
+      - parcelio_data:/data
+      - parcelio_backups:/backups
+
+volumes:
+  parcelio_data:
+  parcelio_backups:

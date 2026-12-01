@@ -1,0 +1,171 @@
+<.form
+  for={@edit_form}
+  id="advanced-intelligence-settings"
+  class="panel settings-surface"
+  phx-change="edit-settings"
+  phx-submit="save-intelligence"
+  data-dirty={to_string(@dirty?)}
+>
+  <.settings_section id="assessment-preferences" title="Assessment preferences">
+    <div class="settings-fields">
+      <.input
+        field={@edit_form[:timezone]}
+        label="Fallback timezone"
+        aria-describedby="fallback-timezone-description"
+        maxlength="80"
+        required
+      />
+    </div>
+    <p class="settings-description" id="fallback-timezone-description">
+      Parcelio uses this IANA timezone when it cannot resolve a destination timezone.
+    </p>
+    <a
+      id="fallback-timezone-list"
+      class="settings-inline-link"
+      href="https://data.iana.org/time-zones/tzdb/zone.tab"
+      target="_blank"
+      rel="noopener noreferrer"
+    >IANA time zone list <span class="sr-only">(opens in a new tab)</span></a>
+    <div class="settings-checklist">
+      <.input
+        field={@edit_form[:manual_enabled]}
+        type="checkbox"
+        label="Allow manual reassessment from parcel details"
+      />
+    </div>
+  </.settings_section>
+  <.settings_section
+    :if={@administrator?}
+    id="assessment-model"
+    title="AI model"
+    description="Choose a listed model or enter a custom model identifier."
+  >
+    <div class="settings-fields">
+      <.input
+        field={@edit_form[:model]}
+        label="Model identifier"
+        list="delivery-models"
+        maxlength="120"
+        required
+      />
+      <datalist id="delivery-models">
+        <option
+          :for={model <- IntelligenceSettings.models(@intelligence.config.provider)}
+          value={model}
+        >
+        </option>
+      </datalist>
+      <.input
+        :if={@intelligence.config.provider == :openai}
+        field={@edit_form[:effort]}
+        type="select"
+        label="Reasoning effort"
+        options={Enum.map(IntelligenceSettings.efforts(), &{String.capitalize(&1), &1})}
+      />
+    </div>
+    <p
+      :if={
+        @intelligence.config.provider == :openai &&
+          !known_model?(@edit_form[:model].value, :openai)
+      }
+      class="settings-description"
+    >
+      Check which reasoning levels your custom model supports.
+    </p>
+  </.settings_section>
+  <.settings_section
+    :if={
+      @administrator? && !known_model?(@edit_form[:model].value, @intelligence.config.provider)
+    }
+    id="assessment-pricing"
+    title="Model pricing"
+    description="Enter all three rates in USD per million tokens, or leave them blank to use the listed model’s defaults."
+  >
+    <div class="settings-fields">
+      <.input
+        field={@edit_form[:input_price]}
+        type="number"
+        label="Input price"
+        min="0"
+        step="any"
+      />
+      <.input
+        field={@edit_form[:cached_price]}
+        type="number"
+        label="Cached input price"
+        min="0"
+        step="any"
+      />
+      <.input
+        field={@edit_form[:output_price]}
+        type="number"
+        label="Output price"
+        min="0"
+        step="any"
+      />
+    </div>
+  </.settings_section>
+  <.settings_section
+    :if={@administrator?}
+    id="assessment-limits"
+    title="Usage limits"
+    description="These limits apply across providers. The monthly limit is a Parcelio estimate. Provider billing is managed separately."
+  >
+    <div class="settings-fields">
+      <.input
+        field={@edit_form[:daily_limit]}
+        type="number"
+        label="Daily API request limit"
+        min="0"
+        max="1000"
+        required
+      />
+      <.input
+        field={@edit_form[:monthly_limit]}
+        type="number"
+        label="Estimated monthly limit (USD)"
+        min="0"
+        max="1000"
+        step="any"
+        required
+      />
+      <.input
+        field={@edit_form[:max_input_bytes]}
+        type="number"
+        label="Maximum request size (bytes)"
+        min="4096"
+        max="32768"
+        required
+      />
+      <.input
+        field={@edit_form[:max_output_tokens]}
+        type="number"
+        label="Maximum output tokens"
+        min="128"
+        max="2048"
+        required
+      />
+    </div>
+    <button
+      type="button"
+      class="settings-text-action"
+      id="reset-intelligence-advanced"
+      phx-click="reset-advanced"
+    >Restore advanced defaults</button>
+  </.settings_section>
+  <.settings_actions id="advanced" dirty?={@dirty?} />
+</.form>
+<div class="panel settings-directory settings-related">
+  <.settings_link
+    :if={@administrator?}
+    id="advanced-provider"
+    path={~p"/settings/delivery-intelligence/connection"}
+    title="AI connection"
+  />
+  <.settings_link
+    :if={@administrator?}
+    id="advanced-usage"
+    path={~p"/settings/delivery-intelligence/usage"}
+    title="API usage"
+  />
+</div>

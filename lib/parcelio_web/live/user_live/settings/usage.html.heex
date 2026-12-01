@@ -1,0 +1,33 @@
+<div class="panel settings-surface">
+  <.settings_section
+    id="intelligence-usage"
+    title="Requests and spending"
+    description={"Totals across providers. Monthly figures unless otherwise shown. Usage follows #{@intelligence.config.timezone}."}
+  >
+    <p :if={usage_limit(@intelligence)} class="settings-error" id="usage-limit">
+      {usage_limit(@intelligence)}
+    </p>
+    <dl class="settings-data">
+      <div :for={{label, value} <- usage_metrics(@intelligence)}>
+        <dt>{label}</dt>
+        <dd>{value}</dd>
+      </div>
+    </dl>
+    <p class="settings-description">
+      Budget reservations account for requests in progress or requests whose final cost is unknown.
+    </p>
+  </.settings_section>
+  <.settings_section id="intelligence-errors" title="Recent failures">
+    <p :if={@intelligence.usage.recent_errors == []} class="settings-description">
+      No recent failures.
+    </p>
+    <ul :if={@intelligence.usage.recent_errors != []} class="settings-failure-list">
+      <li :for={{reason, at} <- @intelligence.usage.recent_errors}>
+        <span>{DeliveryIntelligence.message(reason)}</span>
+        <time datetime={DateTime.to_iso8601(at)} class="settings-description">{ParcelTime.display(
+          at
+        )}</time>
+      </li>
+    </ul>
+  </.settings_section>
+</div>

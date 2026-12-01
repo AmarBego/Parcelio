@@ -1,0 +1,24 @@
+/_build/
+/cover/
+/deps/
+/doc/
+/.fetch
+erl_crash.dump
+*.ez
+/tmp/
+parcelio-*.tar
+
+/priv/static/assets/
+/priv/static/cache_manifest.json
+
+npm-debug.log
+/assets/node_modules/
+
+# Local data
+*.db
+*.db-*
+
+# Environment
+.env
+.env.*
+!.env.example

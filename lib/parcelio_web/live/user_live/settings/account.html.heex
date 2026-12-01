@@ -1,0 +1,24 @@
+<div class="panel settings-surface">
+  <.settings_section id="account-information" title="Account information">
+    <dl class="settings-data">
+      <div>
+        <dt>Sign-in email</dt>
+        <dd>{@current_scope.user.email}</dd>
+      </div>
+    </dl>
+  </.settings_section>
+  <.settings_section id="account-security" title="Password and security">
+    <.settings_link
+      id="change-password"
+      path={~p"/settings/account/password"}
+      title="Change password"
+      description="Update the password you use to sign in."
+      icon="hero-lock-closed"
+    />
+  </.settings_section>
+  <.settings_section id="account-session" title="Session">
+    <.link href={~p"/users/log-out"} method="delete" class="button button-secondary">
+      <.icon name="hero-arrow-right-on-rectangle" class="size-[18px]" /> Sign out
+    </.link>
+  </.settings_section>
+</div>

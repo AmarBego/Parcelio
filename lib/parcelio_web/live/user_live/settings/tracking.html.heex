@@ -1,0 +1,32 @@
+<.form
+  for={@edit_form}
+  id="polling-settings"
+  class="panel settings-surface"
+  phx-change="edit-settings"
+  phx-submit="save-polling"
+  data-dirty={to_string(@dirty?)}
+>
+  <.settings_section id="tracking-frequency" title="Update frequency">
+    <.settings_choices
+      field={@edit_form[:mode]}
+      label="Update frequency"
+      options={[
+        {"adaptive", "Adaptive (recommended)",
+         "Checks more often as delivery approaches and less often when an update is unlikely."},
+        {"fixed", "Fixed", "Checks active parcels on a regular schedule."}
+      ]}
+    />
+    <div
+      :if={@edit_form[:mode].value == "fixed"}
+      id="fixed-tracking-interval"
+      class="settings-inline-note"
+    >
+      <span class="settings-label">Fixed interval</span>
+      <span>Every {@fixed_interval}</span>
+    </div>
+    <p class="settings-description">
+      Actual update frequency may vary depending on carrier limits.
+    </p>
+  </.settings_section>
+  <.settings_actions id="tracking" dirty?={@dirty?} />
+</.form>

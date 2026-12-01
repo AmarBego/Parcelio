@@ -1,0 +1,76 @@
+<div class="panel settings-surface">
+  <.settings_section id="this-device" title="This device">
+    <div class="settings-device-server">
+      <%= if @push_key do %>
+        <p class="settings-description">Web Push is configured on this server.</p>
+      <% else %>
+        <p class="settings-label" id="push-server-unavailable">
+          Push notifications are not configured on this server.
+        </p>
+        <.link
+          :if={@administrator?}
+          patch={~p"/settings/devices/setup"}
+          class="settings-text-action"
+          id="push-setup-link"
+        >
+          Self-hosting setup <.icon name="hero-chevron-right" class="size-4" />
+        </.link>
+      <% end %>
+    </div>
+    <div
+      id="push-device"
+      phx-hook="PushDevice"
+      phx-update="ignore"
+      data-key={@push_key}
+      class="settings-current-device"
+    >
+      <p id="push-device-state" class="settings-label" role="status">Checking this browser…</p>
+      <p id="push-device-detail" class="settings-description"></p>
+      <div id="push-device-activation" hidden>
+        <.input
+          field={@device_form[:name]}
+          id="push-device-name"
+          label="Device name (optional)"
+          maxlength="80"
+        />
+        <button
+          id="register-device"
+          type="button"
+          class="button button-primary"
+          aria-describedby="push-device-detail"
+        >
+          Enable notifications on this device
+        </button>
+      </div>
+    </div>
+  </.settings_section>
+  <.settings_section id="registered-devices" title="Registered devices">
+    <p :if={@device_count == 0} class="settings-description" id="empty-push-devices">
+      No devices registered yet.
+    </p>
+    <ul id="push-devices" phx-update="stream" class="settings-devices">
+      <li :for={{id, device} <- @streams.devices} id={id}>
+        <.icon name="hero-device-phone-mobile" class="size-5 settings-device-icon shrink-0" />
+        <div class="settings-device-copy">
+          <p class="settings-label">{device.label}</p>
+          <p class="settings-description">
+            <span :if={device.current?}>This device · </span>
+            Registered
+            <time datetime={Date.to_iso8601(device.registered_on)}>
+              {Calendar.strftime(device.registered_on, "%b %-d, %Y")}
+            </time>
+          </p>
+        </div>
+        <button
+          id={"remove-#{id}"}
+          type="button"
+          class="button settings-quiet-button"
+          phx-click="remove-device"
+          phx-value-id={device.id}
+          data-confirm={"Remove #{device.label} from your registered devices?"}
+          aria-label={"Remove #{device.label}"}
+        >Remove</button>
+      </li>
+    </ul>
+  </.settings_section>
+</div>

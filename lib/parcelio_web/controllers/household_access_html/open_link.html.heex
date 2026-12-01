@@ -1,0 +1,15 @@
+<Layouts.app flash={@flash}>
+  <.access_panel heading={@page_title}>
+    <p id="household-link-message" role="status">Opening your secure link…</p>
+    <.form
+      for={to_form(%{})}
+      id="household-link-exchange"
+      action={~p"/household/link/#{@kind}"}
+      data-public-key={@public_key}
+      hidden
+    >
+      <.input type="hidden" name="sealed_key" value="" />
+    </.form>
+    <noscript><p>Enable JavaScript and reopen the link to continue.</p></noscript>
+  </.access_panel>
+</Layouts.app>

@@ -1,0 +1,22 @@
+<Layouts.app flash={@flash}>
+  <.access_panel heading="Welcome to Parcelio.">
+    <p>
+      Your instance is ready. Create your administrator account to start tracking deliveries and invite your household.
+    </p>
+    <div class="form-stack">
+      <p>Run this command in the application container, then open the one-time link it prints.</p>
+      <div class="household-copy">
+        <code id="setup-command">{@command}</code>
+        <button
+          type="button"
+          class="button"
+          id="copy-setup-command"
+          data-copy-from="setup-command"
+        >
+          <.icon name="hero-clipboard-document" class="size-4" /> Copy command
+        </button>
+      </div>
+      <p class="text-sm">The link is valid for 30 minutes.</p>
+    </div>
+  </.access_panel>
+</Layouts.app>

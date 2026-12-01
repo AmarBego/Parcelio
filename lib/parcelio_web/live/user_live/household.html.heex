@@ -1,0 +1,339 @@
+<Layouts.app flash={@flash} current_scope={@current_scope} section={:settings}>
+  <.settings_shell action={:household} administrator?={@administrator?}>
+    <div id="household-settings" class="household-settings" phx-hook="HouseholdControls">
+      <section
+        id="household-members"
+        class="panel household-group"
+        aria-labelledby="household-members-title"
+      >
+        <header class="household-group-heading">
+          <div>
+            <h2 id="household-members-title">Members</h2>
+            <p>Members can see and follow parcels shared with the household.</p>
+          </div>
+          <button
+            :if={@administrator?}
+            id="invite-member"
+            type="button"
+            class="button button-primary"
+            phx-click="invite-form"
+          >
+            <.icon name="hero-user-plus" class="size-[18px]" /> Invite member
+          </button>
+        </header>
+
+        <table class="household-table" aria-labelledby="household-members-title">
+          <thead>
+            <tr>
+              <th scope="col">Name</th>
+              <th scope="col" class="household-wide">Role</th>
+              <th scope="col">Status</th>
+              <th :if={@administrator?} scope="col" class="household-action-column">
+                <span class="sr-only">Actions</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody id="household-member-list" phx-update="stream">
+            <tr :for={{id, member} <- @streams.members} id={id}>
+              <th scope="row">
+                <div class="household-person">
+                  <span class="household-initial" aria-hidden="true">{initials(member)}</span>
+                  <div class="household-identity">
+                    <div class="household-name">
+                      <strong>{User.display_name(member)}</strong>
+                      <span :if={member.id == @current_scope.user.id} class="household-you">You</span>
+                    </div>
+                    <p :if={member.email} class="household-email">{member.email}</p>
+                    <span class="household-compact household-meta">
+                      {if member.role == :administrator, do: "Administrator", else: "Member"}
+                    </span>
+                  </div>
+                </div>
+              </th>
+              <td class="household-wide">
+                {if member.role == :administrator, do: "Administrator", else: "Member"}
+              </td>
+              <td>
+                <span class={["household-status", "is-#{member.status}"]}>
+                  {if member.status == :active, do: "Active", else: "Disabled"}
+                </span>
+                <small
+                  :if={Map.get(member, :recovery_pending?, false)}
+                  class="household-meta household-reset-status"
+                >
+                  Reset link active
+                </small>
+              </td>
+              <td :if={@administrator?} class="household-action-column">
+                <.action_menu
+                  id={"member-actions-#{member.id}"}
+                  label={"Manage #{User.display_name(member)}"}
+                >
+                  <%= for key <- member.actions do %>
+                    <% {action, label, icon} = member_action(key) %>
+                    <button
+                      id={"member-#{action}-#{member.id}"}
+                      class={[
+                        "household-menu-action",
+                        action in [:disable, :remove] && "is-danger"
+                      ]}
+                      type="button"
+                      phx-click="member-action"
+                      phx-value-id={member.id}
+                      phx-value-action={key}
+                      data-household-menu-action
+                    >
+                      <.icon name={icon} class="size-4" /> {label}
+                    </button>
+                  <% end %>
+                  <p :if={member.protected?} class="household-menu-note">
+                    At least one administrator must stay active.
+                  </p>
+                </.action_menu>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section
+        :if={@administrator?}
+        id="household-invitations"
+        class="panel household-group"
+        aria-labelledby="household-invitations-title"
+      >
+        <header class="household-group-heading">
+          <div>
+            <h2 id="household-invitations-title">Pending invitations</h2>
+            <p>Each link can be used once and expires after 24 hours.</p>
+          </div>
+        </header>
+        <p :if={!@pending_invitations?} id="no-pending-invitations" class="household-empty">
+          <.icon name="hero-envelope" class="size-5" /> No pending invitations
+        </p>
+        <table
+          class="household-table"
+          aria-labelledby="household-invitations-title"
+          hidden={!@pending_invitations?}
+        >
+          <thead>
+            <tr>
+              <th scope="col">Recipient</th>
+              <th scope="col" class="household-wide">Created</th>
+              <th scope="col">Expires</th>
+              <th scope="col" class="household-action-column">
+                <span class="sr-only">Actions</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody id="household-invitation-list" phx-update="stream">
+            <tr :for={{id, invitation} <- @streams.invitations} id={id}>
+              <th scope="row" class="household-recipient">
+                <strong>{invitation.email || "Open invitation"}</strong>
+                <span :if={!invitation.email} class="household-meta">Anyone with the link</span>
+              </th>
+              <td class="household-wide">
+                <time datetime={DateTime.to_iso8601(invitation.inserted_at)}>{timestamp(
+                  invitation.inserted_at
+                )}</time>
+              </td>
+              <td>
+                <time
+                  datetime={DateTime.to_iso8601(invitation.expires_at)}
+                  title={timestamp(invitation.expires_at)}
+                >
+                  {invitation.expiry_label}
+                  <span class="household-meta">{timestamp(invitation.expires_at)}</span>
+                </time>
+              </td>
+              <td class="household-action-column">
+                <.action_menu
+                  id={"invitation-actions-#{invitation.id}"}
+                  label={
+                    if(invitation.email,
+                      do: "Manage invitation for #{invitation.email}",
+                      else: "Manage open invitation"
+                    )
+                  }
+                >
+                  <%= for key <- ["replace", "revoke"] do %>
+                    <% {action, label, icon} = invitation_action(key) %>
+                    <button
+                      id={"invitation-#{action}-#{invitation.id}"}
+                      class={["household-menu-action", action == :revoke && "is-danger"]}
+                      type="button"
+                      phx-click="invitation-action"
+                      phx-value-id={invitation.id}
+                      phx-value-action={key}
+                      data-household-menu-action
+                    >
+                      <.icon name={icon} class="size-4" /> {label}
+                    </button>
+                  <% end %>
+                </.action_menu>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <dialog
+        id="household-dialog"
+        class="household-dialog"
+        aria-labelledby="household-dialog-title"
+        aria-describedby="household-dialog-description"
+        data-household-dialog={@dialog && @dialog.kind}
+        data-return-focus={@dialog && @dialog.trigger}
+        phx-mounted={JS.ignore_attributes("open")}
+      >
+        <%= if @dialog && @administrator? do %>
+          <header class="household-dialog-heading">
+            <h2 id="household-dialog-title">{@dialog.title}</h2>
+            <button
+              type="button"
+              class="icon-button"
+              id="close-household-dialog"
+              phx-click="close-management"
+              aria-label="Close dialog"
+            >
+              <.icon name="hero-x-mark" class="size-5" />
+            </button>
+          </header>
+          <p id="household-dialog-description">
+            {if @dialog.kind == :invite,
+              do: "Create a single-use link you can share privately.",
+              else: @dialog.detail}
+          </p>
+          <% error =
+            @dialog_error ||
+              (@dialog.kind == :member_action && !@recent? && Phoenix.Flash.get(@flash, :error)) %>
+          <p :if={error} id="household-dialog-error" role="alert" class="household-error">
+            {error}
+          </p>
+
+          <%= case @dialog.kind do %>
+            <% :invite -> %>
+              <.form
+                for={@invite_form}
+                id="household-invite-form"
+                phx-submit="invite"
+                class="household-dialog-form"
+              >
+                <.input
+                  field={@invite_form[:email]}
+                  type="email"
+                  label="Email address (optional)"
+                  placeholder="name@example.com"
+                  autocomplete="off"
+                  aria-describedby="household-invite-email-hint"
+                  data-household-focus
+                />
+                <p id="household-invite-email-hint" class="household-meta">
+                  Enter an email to reserve the link for that address.
+                </p>
+                <div class="household-dialog-actions">
+                  <.dialog_cancel />
+                  <button
+                    type="submit"
+                    class="button button-primary"
+                    phx-disable-with="Creating…"
+                  >Create invitation</button>
+                </div>
+              </.form>
+            <% :link -> %>
+              <div id="household-new-link" class="household-dialog-form">
+                <.input
+                  id="household-link-value"
+                  name="household-link"
+                  type="url"
+                  value={@dialog.url}
+                  label="Shareable link"
+                  readonly
+                  class="input household-link-field"
+                />
+                <div class="household-dialog-actions">
+                  <.dialog_cancel label="Done" />
+                  <button
+                    id="copy-household-link"
+                    type="button"
+                    class="button button-primary"
+                    data-household-focus
+                    data-copy-from="household-link-value"
+                  >
+                    <.icon name="hero-clipboard-document" class="size-4" />
+                    <span data-copy-label>Copy link</span>
+                  </button>
+                </div>
+                <span id="household-copy-feedback" class="sr-only" role="status"></span>
+              </div>
+            <% :member_action -> %>
+              <%= cond do %>
+                <% !@recent? -> %>
+                  <.form
+                    for={@password_form}
+                    id="household-confirm-password"
+                    action={~p"/users/log-in"}
+                    class="household-dialog-form"
+                  >
+                    <.input type="hidden" name="confirm" value="household" />
+                    <.input type="hidden" name="member" value={@dialog.record.id} />
+                    <.input type="hidden" name="action" value={@dialog.key} />
+                    <.input
+                      field={@password_form[:password]}
+                      type="password"
+                      label="Your password"
+                      autocomplete="current-password"
+                      aria-describedby="household-confirm-password-hint"
+                      required
+                      data-household-focus
+                    />
+                    <p id="household-confirm-password-hint" class="household-meta">
+                      Confirm your password to continue.
+                    </p>
+                    <div class="household-dialog-actions">
+                      <.dialog_cancel />
+                      <button
+                        id="confirm-household-password"
+                        type="submit"
+                        class="button button-primary"
+                      >Confirm password</button>
+                    </div>
+                  </.form>
+                <% @dialog.action == :remove -> %>
+                  <.form
+                    for={@removal_form}
+                    id="household-remove-form"
+                    phx-submit="remove-member"
+                    class="household-dialog-form"
+                  >
+                    <.input
+                      field={@removal_form[:transfer_to]}
+                      type="select"
+                      label="What should happen to their shared parcels?"
+                      prompt="Choose an option"
+                      options={[{"Delete shared parcels", "delete"} | @transfer_options]}
+                      required
+                    />
+                    <div class="household-dialog-actions">
+                      <.dialog_cancel data-household-focus />
+                      <button
+                        id="remove-household-member"
+                        type="submit"
+                        class="button button-danger"
+                        phx-disable-with="Removing…"
+                      >
+                        Remove account
+                      </button>
+                    </div>
+                  </.form>
+                <% true -> %>
+                  <.dialog_confirmation dialog={@dialog} />
+              <% end %>
+            <% :invitation_action -> %>
+              <.dialog_confirmation dialog={@dialog} />
+          <% end %>
+        <% end %>
+      </dialog>
+    </div>
+  </.settings_shell>
+</Layouts.app>

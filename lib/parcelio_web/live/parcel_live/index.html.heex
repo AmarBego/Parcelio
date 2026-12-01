@@ -1,0 +1,169 @@
+<Layouts.app
+  flash={@flash}
+  current_scope={@current_scope}
+  section={@section}
+  modal={@live_action == :new}
+>
+  <div
+    id="shipment-inbox"
+    class="shipment-inbox"
+    phx-hook="ShipmentInbox"
+    data-list-key={"#{@current_scope.user.id}:#{@section}"}
+  >
+    <header class="page-heading inbox-heading">
+      <div>
+        <h1 id="shipment-list-title" tabindex="-1">{heading(@section)}</h1>
+        <p :if={@summary}>{@summary}</p>
+      </div>
+      <.link
+        :if={@section == :active}
+        id="add-parcel"
+        patch={~p"/parcels/new"}
+        class="button button-primary"
+      >
+        <.icon name="hero-plus" class="size-[18px]" /> Add parcel
+      </.link>
+    </header>
+
+    <div id="shipment-scope" class="shipment-scope" role="group" aria-label="Shipment visibility">
+      <button
+        :for={{scope, label} <- [{"all", "All"}, {"mine", "Mine"}, {"household", "Household"}]}
+        id={"shipment-scope-#{scope}"}
+        type="button"
+        phx-click="scope"
+        phx-value-scope={scope}
+        aria-pressed={to_string(@visibility_scope == scope)}
+      >
+        {label}
+      </button>
+    </div>
+
+    <.form
+      :if={@has_shipments?}
+      for={@search_form}
+      id="shipment-filters"
+      phx-change="filter"
+      phx-submit="filter"
+      class="filter-bar"
+    >
+      <div class="search-field">
+        <.icon name="hero-magnifying-glass" class="size-[18px]" />
+        <.input
+          field={@search_form[:query]}
+          type="search"
+          aria-label="Search shipments"
+          placeholder="Search shipments"
+          autocomplete="off"
+          phx-debounce="180"
+        />
+      </div>
+      <button
+        id="toggle-shipment-filters"
+        type="button"
+        class={["button button-secondary filter-toggle", @active_filters > 0 && "filters-active"]}
+        aria-expanded="false"
+        aria-controls="shipment-filter-panel"
+        phx-mounted={JS.ignore_attributes("aria-expanded")}
+      >
+        <.icon name="hero-adjustments-horizontal" class="size-[18px]" /> Filters
+        <span :if={@active_filters > 0} class="filter-count">{@active_filters}</span>
+      </button>
+      <div id="shipment-filter-panel" class="filter-options">
+        <.input
+          field={@search_form[:stage]}
+          type="select"
+          label="Status"
+          prompt="All statuses"
+          options={stage_options()}
+        />
+        <.input
+          field={@search_form[:carrier]}
+          type="select"
+          label="Carrier"
+          prompt="All carriers"
+          options={@filter_carriers}
+        />
+      </div>
+    </.form>
+
+    <div :if={@has_filters? && @has_shipments?} class="filter-feedback">
+      <p role="status">
+        {@visible_count} {if(@visible_count == 1, do: "result", else: "results")}
+      </p>
+      <button
+        id="clear-shipment-filters"
+        class="text-action"
+        type="button"
+        phx-click="clear-filters"
+      >
+        {if(@active_filters > 0, do: "Clear search and filters", else: "Clear search")}
+      </button>
+    </div>
+
+    <div :if={@empty_reason} id="shipment-empty" class="empty-state">
+      <%= case @empty_reason do %>
+        <% :empty -> %>
+          <.icon name="hero-cube" class="size-7" />
+          <h2>{empty_title(@section)}</h2>
+          <p :if={@section == :active}>Add a tracking number to follow your next delivery.</p>
+          <p :if={@section == :delivered}>
+            Parcels will appear here when the carrier records a delivery.
+          </p>
+          <p :if={@section == :archived}>Parcels you archive will appear here.</p>
+        <% :search -> %>
+          <h2>No shipments match your search</h2>
+          <p>Try another parcel name, tracking number or carrier.</p>
+        <% :filters -> %>
+          <h2>No shipments match these filters</h2>
+          <p>Choose a different status or carrier to see more shipments.</p>
+      <% end %>
+    </div>
+
+    <section
+      class={["shipment-board", "board-#{@section}", @empty_reason && "hidden"]}
+      aria-labelledby="shipment-list-title"
+    >
+      <div class="shipment-columns" aria-hidden="true">
+        <span>Parcel</span>
+        <span>{if(@section == :archived, do: "Last known status", else: "Status")}</span>
+        <span :if={@section != :archived}>
+          {if(@section == :delivered, do: "Delivered", else: "Expected delivery")}
+        </span>
+      </div>
+      <ul id="shipments" phx-update="stream" class="shipment-list" role="list">
+        <%= for {id, entry} <- @streams.shipments do %>
+          <%= if Map.has_key?(entry, :label) do %>
+            <li id={id} class="shipment-group">
+              <h2>{entry.label} <span class="group-count">{entry.count}</span></h2>
+            </li>
+          <% else %>
+            <.shipment_row
+              id={id}
+              parcel={entry.parcel}
+              delivery={entry.delivery}
+              alerts={entry.alerts}
+              section={@section}
+            />
+          <% end %>
+        <% end %>
+      </ul>
+    </section>
+  </div>
+
+  <:dialog :if={@live_action == :new}>
+    <.parcel_dialog
+      id="new-parcel-dialog"
+      title="Add parcel"
+      back_path={~p"/"}
+      initial_focus="#parcel_tracking_number"
+      return_focus="#add-parcel"
+    >
+      <.parcel_form
+        form={@form}
+        id="new-parcel-form"
+        back_path={~p"/"}
+        carrier_options={@carrier_options}
+      />
+    </.parcel_dialog>
+  </:dialog>
+</Layouts.app>

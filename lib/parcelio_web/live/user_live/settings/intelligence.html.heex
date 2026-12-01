@@ -1,0 +1,197 @@
+<.form
+  for={@edit_form}
+  id="delivery-intelligence-settings"
+  class="panel settings-surface"
+  phx-change="edit-settings"
+  phx-submit="save-intelligence"
+  data-dirty={to_string(@dirty?)}
+>
+  <.settings_section id="assessment-mode" title="Assessment mode">
+    <.settings_choices
+      field={@edit_form[:mode]}
+      label="Assessment mode"
+      options={[
+        {"disabled", "Disabled", "Use carrier estimates without additional assessments."},
+        {"local", "Local", "Evaluate known shipment facts privately on your server."},
+        {"ai", "AI-assisted",
+         "Ask the household’s configured provider about ambiguous estimates."}
+      ]}
+    />
+    <p class="settings-description settings-active-mode" id="active-assessment-mode">
+      Active mode <strong>{mode_label(@intelligence.active_mode)}</strong>
+    </p>
+    <p
+      :if={@selected_mode == "ai" && !@intelligence.config.provider_selected}
+      class="settings-description"
+    >
+      <%= if @administrator? do %>
+        <.link patch={~p"/settings/delivery-intelligence/connection"} class="settings-inline-link">Choose an AI provider</.link>
+        before enabling AI-assisted mode.
+      <% else %>
+        A household administrator can make AI-assisted assessments available. Local assessments are available now.
+      <% end %>
+    </p>
+    <p
+      :if={
+        @administrator? && @selected_mode == "ai" && @intelligence.config.provider_selected &&
+          !IntelligenceSettings.pricing(@intelligence.config)
+      }
+      class="settings-error"
+    >
+      Enter custom model pricing in
+      <.link patch={~p"/settings/delivery-intelligence/advanced"} class="settings-inline-link">Advanced settings</.link>
+      before enabling AI-assisted mode.
+    </p>
+  </.settings_section>
+
+  <.settings_section
+    :if={
+      @selected_mode == "ai" && @intelligence.config.provider_selected &&
+        !IntelligenceSettings.consent?(@intelligence.config)
+    }
+    id="assessment-consent"
+    title={"Allow " <> IntelligenceSettings.provider_label(@intelligence.config.provider) <> " assessments"}
+  >
+    <p id="assessment-consent-description">
+      Parcelio sends minimized logistics information to the selected provider to assess ambiguous delivery estimates.
+      Tracking numbers, addresses, parcel names, and raw tracking responses stay in Parcelio.
+      Shipment metadata may still identify a delivery.
+      <%= case @intelligence.config.provider do %>
+        <% :compatible -> %>
+          Parcelio cannot verify how the configured endpoint processes, forwards, or retains metadata.
+          Review how <code class="break-all">{@intelligence.config.compatible_url}</code>
+          handles data before allowing sharing.
+        <% :claude -> %>
+          Anthropic’s data processing and retention policies apply.
+        <% :openai -> %>
+          OpenAI’s data processing and retention policies apply.
+      <% end %>
+    </p>
+    <.link patch={~p"/settings/delivery-intelligence/privacy"} class="settings-text-action">
+      Read the privacy details <.icon name="hero-chevron-right" class="size-4" />
+    </.link>
+    <div class="settings-checklist">
+      <.input
+        field={@edit_form[IntelligenceSettings.consent_field(@intelligence.config.provider)]}
+        type="checkbox"
+        label={consent_label(@intelligence.config.provider)}
+        aria-describedby="assessment-consent-description"
+      />
+    </div>
+    <p class="settings-description">
+      Your choice takes effect when you save assessment settings.
+    </p>
+  </.settings_section>
+  <.input
+    type="hidden"
+    id="intelligence-consent-target"
+    name="intelligence[consent_target]"
+    value={IntelligenceSettings.target(@intelligence.config)}
+  />
+
+  <.settings_section
+    :if={@selected_mode in ["local", "ai"]}
+    id="assessment-schedule"
+    title="Assessment schedule"
+  >
+    <p class="settings-description" id="assessment-timezone">
+      Times follow the parcel’s destination timezone where available.
+      Fallback: <.link
+        patch={~p"/settings/delivery-intelligence/advanced"}
+        class="settings-inline-link"
+      >
+        {@intelligence.config.timezone}
+      </.link>.
+    </p>
+    <div class="settings-schedule">
+      <.schedule_setting field={@edit_form[:morning_enabled]} label="Morning assessment">
+        <.input
+          field={@edit_form[:morning_time]}
+          type="time"
+          aria-label="Morning assessment time"
+          aria-describedby="assessment-timezone"
+          disabled={
+            !Phoenix.HTML.Form.normalize_value("checkbox", @edit_form[:morning_enabled].value)
+          }
+          required
+        />
+      </.schedule_setting>
+      <.schedule_setting field={@edit_form[:evening_enabled]} label="Evening assessment">
+        <.input
+          field={@edit_form[:evening_time]}
+          type="time"
+          aria-label="Evening assessment time"
+          aria-describedby="assessment-timezone"
+          disabled={
+            !Phoenix.HTML.Form.normalize_value("checkbox", @edit_form[:evening_enabled].value)
+          }
+          required
+        />
+      </.schedule_setting>
+    </div>
+  </.settings_section>
+  <.settings_actions
+    id="assessment"
+    dirty?={@dirty? && (@selected_mode != "ai" || @intelligence.config.provider_selected)}
+    label="Save assessment settings"
+  />
+</.form>
+
+<div class="panel settings-directory settings-related">
+  <.settings_link
+    :if={@administrator?}
+    id="assessment-provider"
+    path={~p"/settings/delivery-intelligence/connection"}
+    title="AI provider"
+    description={provider_description(@intelligence)}
+    icon="hero-link"
+  >
+    <:value>
+      <.connection_state
+        id="delivery-connection-status"
+        status={connection_status(@intelligence)}
+      />
+    </:value>
+  </.settings_link>
+  <.settings_link
+    :if={@administrator? && @selected_mode == "ai"}
+    id="assessment-usage"
+    path={~p"/settings/delivery-intelligence/usage"}
+    title="Estimated usage this month"
+    description="View usage details"
+    icon="hero-chart-bar"
+  >
+    <:value>
+      <span class="tabular-nums">{dollars(@intelligence.usage.estimated_nanos)} of {dollars(
+        monthly_limit(@intelligence)
+      )}</span>
+    </:value>
+  </.settings_link>
+  <p
+    :if={@administrator? && @selected_mode == "ai" && usage_limit(@intelligence)}
+    class="settings-limit-note"
+    id="assessment-limit"
+  >
+    <.icon name="hero-exclamation-circle" class="size-[18px] shrink-0" />
+    {usage_limit(@intelligence)}
+  </p>
+  <.settings_link
+    id="assessment-advanced"
+    path={~p"/settings/delivery-intelligence/advanced"}
+    title="Advanced settings"
+    description={
+      if(@administrator?,
+        do: "Shared model, usage limits, and personal assessment preferences.",
+        else: "Time zone and manual assessments."
+      )
+    }
+    icon="hero-adjustments-horizontal"
+  />
+  <.settings_link
+    id="assessment-privacy"
+    path={~p"/settings/delivery-intelligence/privacy"}
+    title="Privacy and consent"
+    description="Review shared metadata and provider consent."
+    icon="hero-shield-check"
+  />
+</div>

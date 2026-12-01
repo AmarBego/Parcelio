@@ -1,0 +1,32 @@
+import "phoenix_html"
+import { Socket } from "phoenix"
+import { LiveSocket } from "phoenix_live_view"
+import topbar from "../vendor/topbar"
+import { PushDevice } from "./push_device"
+import { AccentPicker } from "./accent_picker"
+import { DeliveryCredential } from "./delivery_credential"
+import { SettingsPage } from "./settings_page"
+import { exchangeHouseholdLink, HouseholdControls } from "./household"
+import { ShipmentInbox, ParcelRecord, ParcelDialog } from "./parcels"
+
+const csrfToken = document.querySelector("meta[name='csrf-token']").content
+const liveSocket = new LiveSocket("/live", Socket, {
+  longPollFallbackMs: 2500,
+  params: { _csrf_token: csrfToken },
+  hooks: { PushDevice, AccentPicker, DeliveryCredential, SettingsPage, HouseholdControls, ShipmentInbox, ParcelRecord, ParcelDialog },
+})
+
+topbar.config({ shadowColor: "rgba(0, 0, 0, .3)" })
+window.addEventListener("phx:page-loading-start", () => {
+  const color = getComputedStyle(document.documentElement).getPropertyValue("--accent-highlight")
+  topbar.config({ barColors: { 0: color } })
+  topbar.show(300)
+})
+window.addEventListener("phx:page-loading-stop", () => topbar.hide())
+liveSocket.connect()
+exchangeHouseholdLink()
+window.addEventListener("hashchange", exchangeHouseholdLink)
+
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/sw.js").catch(() => {})
+}

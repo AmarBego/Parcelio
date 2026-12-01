@@ -1,0 +1,222 @@
+<div class="panel settings-surface">
+  <section
+    id="assessment-provider-settings"
+    class="settings-section"
+    aria-label="AI provider settings"
+  >
+    <.form
+      for={@provider_form}
+      id="assessment-provider-form"
+      class="settings-provider-form"
+      phx-change="select-assessment-provider"
+      phx-submit="save-assessment-provider"
+    >
+      <.input
+        field={@provider_form[:provider]}
+        type="select"
+        label="AI provider"
+        prompt="Select a provider"
+        options={provider_options()}
+      />
+      <div
+        :if={@selected_provider == :compatible}
+        class="settings-provider-fields"
+      >
+        <div class="settings-provider-field">
+          <.input
+            field={@provider_form[:compatible_url]}
+            type="url"
+            label="API base URL"
+            placeholder="http://localhost:11434/v1"
+            aria-describedby="compatible-url-description"
+            maxlength="512"
+            required
+          />
+          <p class="settings-description" id="compatible-url-description">
+            Public endpoints require HTTPS.
+          </p>
+        </div>
+        <div class="settings-provider-field">
+          <.input
+            field={@provider_form[:model]}
+            label="Model identifier"
+            aria-describedby="compatible-model-description"
+            maxlength="120"
+            required
+          />
+          <p class="settings-description" id="compatible-model-description">
+            Use a Chat Completions model that supports JSON Schema. After saving, set token rates in <.link
+              patch={~p"/settings/delivery-intelligence/advanced"}
+              class="settings-inline-link"
+            >Advanced settings</.link>.
+            Enter zero for a free endpoint.
+          </p>
+        </div>
+      </div>
+    </.form>
+  </section>
+  <section
+    :if={@credential_connection}
+    id="provider-api-key"
+    class="settings-section"
+    aria-labelledby="provider-api-key-label"
+  >
+    <.form
+      for={@credential_form}
+      id={"delivery-credential-#{@selected_provider}-#{@credential_connection.origin}"}
+      action={~p"/users/delivery-intelligence/key"}
+      phx-hook="DeliveryCredential"
+      phx-update="ignore"
+      data-public-key={@credential_public_key}
+      data-key-label={@credential_connection.label}
+      data-provider={@selected_provider}
+      data-endpoint-ready={to_string(@credential_connection.ready?)}
+      data-compatible-url={@credential_connection.compatible_url}
+      data-model={@credential_connection.model}
+      data-sensitive-form
+      class="settings-fields settings-credential-form"
+    >
+      <div class="settings-provider-field">
+        <label id="provider-api-key-label" for="delivery-api-key" class="label">
+          {if(@selected_provider == :compatible, do: "API key (optional)", else: "API key")}
+        </label>
+        <p id="provider-test-description" class="settings-key-hint">
+          Saving a key runs a test with synthetic data.
+        </p>
+        <.input
+          id="delivery-api-key"
+          name=""
+          value=""
+          type="password"
+          aria-labelledby="provider-api-key-label"
+          aria-describedby="provider-test-description"
+          autocomplete="off"
+          spellcheck="false"
+          maxlength="300"
+          required
+        />
+      </div>
+      <.input field={@credential_form[:sealed_key]} type="hidden" />
+      <.input field={@credential_form[:provider]} value={@selected_provider} type="hidden" />
+      <.input
+        field={@credential_form[:origin]}
+        value={@credential_connection.origin}
+        type="hidden"
+      />
+      <.input
+        :if={@selected_provider == :compatible}
+        field={@credential_form[:compatible_url]}
+        type="hidden"
+      />
+      <.input
+        :if={@selected_provider == :compatible}
+        field={@credential_form[:model]}
+        type="hidden"
+      />
+      <p id="delivery-credential-error" class="settings-error" role="alert" hidden></p>
+      <button class="button button-primary" type="submit" id="save-delivery-key">
+        Save key and test
+      </button>
+    </.form>
+    <p
+      id="delivery-credential-status"
+      class="settings-description empty:absolute"
+      role="status"
+      phx-update="ignore"
+    >
+    </p>
+
+    <button
+      :if={
+        !@credential_connection.active? &&
+          (@selected_provider == :compatible || @intelligence.configured_keys[@selected_provider])
+      }
+      id="save-assessment-provider"
+      class="button button-secondary"
+      type="submit"
+      form="assessment-provider-form"
+    >
+      {if(@selected_provider == :compatible,
+        do: "Save endpoint without key",
+        else: "Use saved key"
+      )}
+    </button>
+
+    <div
+      :if={@credential_connection.active? && connection_configured?(@intelligence)}
+      id="provider-status"
+      class="settings-verify"
+    >
+      <div class="settings-verification-row">
+        <.connection_state
+          id="delivery-connection-status"
+          status={connection_status(@intelligence)}
+        />
+        <button
+          id="test-delivery-connection"
+          class="button button-secondary"
+          type="button"
+          phx-click="test-intelligence"
+          phx-disable-with="Testing…"
+          disabled={@intelligence.test_pending?}
+          aria-describedby="provider-test-description"
+        >Test connection</button>
+        <.link
+          :if={@intelligence.key_configured?}
+          id="remove-delivery-key"
+          href={~p"/users/delivery-intelligence/key?#{%{target: @credential_connection.target}}"}
+          method="delete"
+          class="button button-danger"
+          data-confirm="Remove the saved API key for this provider?"
+        >Remove key</.link>
+      </div>
+      <p
+        :if={@intelligence.config.connection_error}
+        id="provider-connection-error"
+        class="settings-error"
+      >
+        {DeliveryIntelligence.message(@intelligence.config.connection_error)}
+      </p>
+      <p
+        :if={usage_limit(@intelligence) && !@intelligence.config.connection_error}
+        class="settings-error"
+      >
+        {usage_limit(@intelligence)}
+      </p>
+      <p :if={@intelligence.tested?} class="settings-description">
+        Last verified: {ParcelTime.display(@intelligence.config.verified_at)}
+      </p>
+    </div>
+  </section>
+</div>
+
+<div :if={@intelligence.config.provider_selected} class="panel settings-surface settings-related">
+  <.settings_section id="pause-external-assessments" title="Household availability">
+    <p>Pause external processing for everyone. Local assessments remain available.</p>
+    <button
+      id="disable-household-provider"
+      type="button"
+      class="button button-secondary"
+      phx-click="disable-intelligence-provider"
+    >
+      Pause external assessments
+    </button>
+  </.settings_section>
+</div>
+
+<div :if={@intelligence.legacy_openai_key?} class="panel settings-surface settings-related">
+  <.settings_section id="legacy-openai-key" title="Move your saved OpenAI key">
+    <p>
+      This makes OpenAI available to the household using your previous model and usage limits. Each member still chooses whether to allow external processing for their own parcels.
+    </p>
+    <button
+      id="move-legacy-openai-key"
+      type="button"
+      class="button button-primary"
+      phx-click="move-legacy-openai-key"
+      data-confirm="Move your saved OpenAI credential to the shared household provider?"
+    >
+      Move key and enable household access
+    </button>
+  </.settings_section>
+</div>

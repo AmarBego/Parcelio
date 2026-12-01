@@ -1,0 +1,38 @@
+<.form
+  for={@edit_form}
+  id="account-preferences"
+  class="panel settings-surface"
+  phx-change="edit-settings"
+  phx-submit="save-preferences"
+  data-dirty={to_string(@dirty?)}
+>
+  <.settings_section
+    :for={{group, items} <- notification_groups()}
+    id={"notifications-#{Phoenix.Naming.underscore(group) |> String.replace(" ", "-")}"}
+    title={group}
+  >
+    <div class="settings-checklist">
+      <div :for={{key, label, detail} <- items} class="settings-check-row">
+        <.input
+          name={"#{@edit_form.name}[#{key}]"}
+          id={"preferences-#{key}"}
+          checked={@edit_form.params[key]}
+          label={label}
+          type="checkbox"
+          aria-describedby={"preferences-#{key}-description"}
+        />
+        <p id={"preferences-#{key}-description"} class="settings-description">{detail}</p>
+      </div>
+    </div>
+  </.settings_section>
+  <.settings_actions id="notifications" dirty?={@dirty?} />
+</.form>
+<div class="panel settings-directory settings-related">
+  <.settings_link
+    id="notifications-devices"
+    path={~p"/settings/devices"}
+    title="Devices"
+    description="Choose where you receive push notifications."
+    icon="hero-device-phone-mobile"
+  />
+</div>

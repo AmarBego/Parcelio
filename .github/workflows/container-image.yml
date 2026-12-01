@@ -1,0 +1,79 @@
+name: Publish container image
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: read
+  packages: write
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: Build and test ${{ matrix.architecture }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      matrix:
+        include:
+          - architecture: amd64
+            runner: ubuntu-24.04
+          - architecture: arm64
+            runner: ubuntu-24.04-arm
+    env:
+      BUILDX_BUILDER: parcelio-release
+    outputs:
+      digest_amd64: ${{ steps.image.outputs.digest_amd64 }}
+      digest_arm64: ${{ steps.image.outputs.digest_arm64 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up the release builder
+        run: docker buildx create --name "$BUILDX_BUILDER" --driver docker-container --driver-opt default-load=true
+
+      - name: Verify maintenance and recovery
+        run: |
+          bash scripts/test-maintenance/run.sh
+          bash scripts/test-maintenance/checkpoints.sh
+
+      - name: Upload platform image by digest
+        id: image
+        env:
+          ARCHITECTURE: ${{ matrix.architecture }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s\n' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          metadata="$RUNNER_TEMP/image.json"
+          docker buildx build --platform "linux/$ARCHITECTURE" \
+            --output "type=image,name=$image,push=true,push-by-digest=true,name-canonical=true" \
+            --metadata-file "$metadata" \
+            --build-arg "SOURCE_REVISION=$GITHUB_SHA" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.version=$GITHUB_REF_NAME" .
+          digest=$(jq -er '."containerimage.digest" | select(test("^sha256:[a-f0-9]{64}$"))' "$metadata")
+          printf 'digest_%s=%s\n' "$ARCHITECTURE" "$digest" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Publish the version tag for both architectures
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          AMD64_DIGEST: ${{ needs.build.outputs.digest_amd64 }}
+          ARM64_DIGEST: ${{ needs.build.outputs.digest_arm64 }}
+        run: |
+          printf '%s\n' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          sources=("$image@$AMD64_DIGEST" "$image@$ARM64_DIGEST")
+          docker buildx imagetools create --dry-run "${sources[@]}" |
+            jq -e '[.manifests[].platform | select(.os == "linux") | .architecture] | sort == ["amd64", "arm64"]'
+          docker buildx imagetools create --tag "$image:$GITHUB_REF_NAME" "${sources[@]}"

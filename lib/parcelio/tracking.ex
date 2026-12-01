@@ -1,0 +1,462 @@
+defmodule Parcelio.Tracking do
+  @moduledoc "Account-scoped parcel access and refresh scheduling."
+
+  import Ecto.Query
+  import Ecto.Changeset, only: [change: 2, changed?: 2, add_error: 3]
+  alias Parcelio.Accounts.{Scope, User}
+  alias Parcelio.{Accounts, Notifications, Repo}
+  alias Parcelio.DeliveryIntelligence.Job
+  alias Parcelio.Tracking.{Engine, Event, Follow, Parcel, PollingPolicy, Schedule, Snapshot, Time}
+
+  def subscribe(%Scope{user: user}), do: Phoenix.PubSub.subscribe(Parcelio.PubSub, topic(user.id))
+
+  def broadcast(%Parcel{} = parcel) do
+    Phoenix.PubSub.broadcast(Parcelio.PubSub, topic(parcel.user_id), {:parcel_changed, parcel.id})
+
+    if Repo.exists?(from p in Parcel, where: p.id == ^parcel.id and p.visibility == :household) do
+      refresh_household_views(parcel.user_id)
+    end
+
+    :ok
+  end
+
+  def refresh_household_views(excluded_id \\ nil) do
+    for id <- Repo.all(from u in User, where: u.status == :active, select: u.id),
+        id != excluded_id do
+      Phoenix.PubSub.broadcast(Parcelio.PubSub, topic(id), :household_parcels_changed)
+    end
+
+    :ok
+  end
+
+  defp topic(user_id), do: "parcels:#{user_id}"
+
+  def list(scope, section, search \\ "", filters \\ %{}) do
+    scope
+    |> visible(filters["scope"])
+    |> section_query(section)
+    |> search_query(search)
+    |> filter_query(filters)
+    |> order_by([p], desc: p.inserted_at, desc: p.id)
+    |> Repo.all()
+  end
+
+  def counts(scope, selection \\ "all") do
+    scope
+    |> visible(selection)
+    |> group_by([p], [
+      fragment("? IS NOT NULL", p.archived_at),
+      fragment("? = 'delivered'", p.status)
+    ])
+    |> select([p], {not is_nil(p.archived_at), p.status == "delivered", count(p.id)})
+    |> Repo.all()
+    |> Enum.reduce(%{active: 0, delivered: 0, archived: 0}, fn
+      {true, _, count}, acc -> Map.update!(acc, :archived, &(&1 + count))
+      {_, true, count}, acc -> Map.update!(acc, :delivered, &(&1 + count))
+      {_, _, count}, acc -> Map.update!(acc, :active, &(&1 + count))
+    end)
+  end
+
+  def recent_deliveries(scope, now) do
+    today = now |> Time.localize() |> DateTime.to_date()
+    first_day = Date.add(today, -6)
+
+    start =
+      first_day
+      |> NaiveDateTime.new!(~T[00:00:00])
+      |> Time.at_local_time(Time.display_zone())
+      |> DateTime.shift_zone!("Etc/UTC")
+
+    counts =
+      scope
+      |> visible("all")
+      |> where([p], p.delivered_at >= ^start and p.delivered_at <= ^now)
+      |> select([p], p.delivered_at)
+      |> Repo.all()
+      |> Enum.frequencies_by(&(&1 |> Time.localize() |> DateTime.to_date()))
+
+    Enum.map(Date.range(first_day, today), &{&1, Map.get(counts, &1, 0)})
+  end
+
+  def carriers(scope, section, selection \\ "all") do
+    scope
+    |> visible(selection)
+    |> section_query(section)
+    |> where([p], not is_nil(p.carrier) or not is_nil(p.carrier_override))
+    |> select([p], coalesce(p.carrier_override, p.carrier))
+    |> distinct(true)
+    |> Repo.all()
+    |> Enum.map(&{Engine.carrier_name(&1), &1})
+    |> Enum.sort_by(&elem(&1, 0))
+  end
+
+  def get(scope, id) do
+    owner_names = from u in User, select: struct(u, [:id, :display_name, :email])
+    get_by_id(preload(visible(scope, "all"), user: ^owner_names), id)
+  end
+
+  def get_owned(scope, id), do: get_by_id(owned(scope), id)
+
+  defp get_by_id(query, id) do
+    case Ecto.Type.cast(:id, id) do
+      {:ok, id} -> Repo.get(query, id)
+      :error -> nil
+    end
+  end
+
+  def events(scope, id) do
+    Repo.all(
+      from e in Event,
+        where: e.parcel_id == ^id and e.parcel_id in subquery(visible_ids(scope)),
+        order_by: [desc_nulls_last: e.sort_time, desc: e.tie_order, desc: e.id]
+    )
+  end
+
+  def estimates(scope, id) do
+    Repo.all(
+      from s in Snapshot,
+        where: s.parcel_id == ^id and s.parcel_id in subquery(visible_ids(scope)),
+        where: s.successful and s.estimate_changed,
+        order_by: [desc: s.id],
+        select: %{id: s.id, estimate: s.estimate, inserted_at: s.inserted_at}
+    )
+  end
+
+  def change_parcel(parcel \\ %Parcel{}, attrs \\ %{}), do: Parcel.changeset(parcel, attrs)
+
+  def create(%Scope{user: user} = scope, attrs) do
+    Repo.transact(
+      fn ->
+        if Accounts.active_user(scope) do
+          %Parcel{user_id: user.id, next_refresh_at: now()}
+          |> change_parcel(attrs)
+          |> Repo.insert()
+        else
+          {:error, :not_found}
+        end
+      end,
+      mode: :immediate
+    )
+    |> publish_change()
+  end
+
+  def update(scope, id, attrs) do
+    within_parcel(scope, id, fn parcel ->
+      changeset = change_parcel(parcel, attrs)
+
+      changed_input =
+        Enum.any?([:carrier_override, :postcode, :phone_digits], &changed?(changeset, &1))
+
+      cond do
+        changed_input and refreshing?(parcel) ->
+          {:error,
+           add_error(
+             changeset,
+             :carrier_override,
+             "can be edited after the current refresh finishes"
+           )}
+
+        changed_input ->
+          changeset
+          |> change(
+            next_refresh_at: if(is_nil(parcel.archived_at), do: due_at(parcel)),
+            refresh_requested: is_nil(parcel.archived_at),
+            carrier_candidates: %{}
+          )
+          |> Repo.update()
+
+        true ->
+          Repo.update(changeset)
+      end
+    end)
+  end
+
+  def schedule_refresh(scope, id) do
+    within_parcel(scope, id, fn parcel ->
+      cond do
+        parcel.archived_at ->
+          {:error, :archived}
+
+        refreshing?(parcel) ->
+          {:ok, parcel}
+
+        true ->
+          parcel
+          |> change(next_refresh_at: due_at(parcel), refresh_requested: true)
+          |> Repo.update()
+      end
+    end)
+  end
+
+  def archive(scope, id, archive?) do
+    within_parcel(scope, id, fn parcel ->
+      archived_at = if archive?, do: now()
+      restored = %{parcel | archived_at: archived_at}
+
+      schedule =
+        cond do
+          PollingPolicy.terminal?(restored) ->
+            [next_refresh_at: nil, polling_interval_seconds: nil]
+
+          restored.last_synced_at && !restored.last_error ->
+            Schedule.automatic(restored, Schedule.mode(Repo.get!(User, restored.user_id)), now())
+
+          true ->
+            [next_refresh_at: due_at(restored), polling_interval_seconds: nil]
+        end
+
+      parcel
+      |> change([archived_at: archived_at, refresh_requested: false] ++ schedule)
+      |> Repo.update()
+    end)
+    |> tap(fn
+      {:ok, parcel} -> Parcelio.DeliveryIntelligence.tracking_changed(parcel)
+      _ -> :ok
+    end)
+  end
+
+  def set_polling_mode(%Scope{} = scope, mode) when mode in ["adaptive", "fixed"] do
+    case Accounts.active_user(scope) do
+      %User{id: id, role: :administrator} -> Schedule.set_mode(id, String.to_existing_atom(mode))
+      _ -> {:error, :forbidden}
+    end
+  end
+
+  def set_polling_mode(%Scope{}, _mode), do: {:error, :invalid_mode}
+
+  def delete(scope, id), do: within_parcel(scope, id, &Repo.delete/1, deleted?: true)
+
+  def follow(%Scope{user: user} = scope, id, following?) do
+    Repo.transact(
+      fn ->
+        case get(scope, id) do
+          %Parcel{visibility: :household, user_id: owner, id: id} when owner != user.id ->
+            if following? do
+              Repo.insert(%Follow{parcel_id: id, user_id: user.id}, on_conflict: :nothing)
+            else
+              Repo.delete_all(
+                from f in Follow, where: f.user_id == ^user.id and f.parcel_id == ^id
+              )
+
+              Notifications.cancel_pending(id, user.id)
+              {:ok, nil}
+            end
+
+          _ ->
+            {:error, :not_found}
+        end
+      end,
+      mode: :immediate
+    )
+  end
+
+  def following(%Scope{user: user}, %Parcel{visibility: :household, user_id: owner, id: id})
+      when owner != user.id do
+    Repo.one(
+      from f in Follow,
+        join: u in assoc(f, :user),
+        join: p in assoc(f, :parcel),
+        where:
+          f.parcel_id == ^id and f.user_id == ^user.id and u.status == :active and
+            p.visibility == :household
+    )
+  end
+
+  def following(_, _), do: nil
+
+  def save_follow_preferences(%Scope{user: user} = scope, id, attrs) do
+    Repo.transact(
+      fn ->
+        with %Parcel{visibility: :household, user_id: owner} = parcel when owner != user.id <-
+               get(scope, id),
+             %Follow{} = follow <- following(scope, parcel) do
+          follow |> change(preferences: attrs) |> Repo.update()
+        else
+          _ -> {:error, :not_found}
+        end
+      end,
+      mode: :immediate
+    )
+  end
+
+  def pause_account(user_id) do
+    parcels = from p in Parcel, where: p.user_id == ^user_id
+    ids = select(parcels, [p], p.id)
+    Repo.update_all(parcels, set: [lease_token: nil, lease_until: nil])
+
+    Repo.update_all(from(j in Job, where: j.parcel_id in subquery(ids)),
+      set: [lease_token: nil, lease_until: nil]
+    )
+
+    Notifications.cancel_account_pending(user_id)
+  end
+
+  def prepare_account_removal(_user_id, transfer_to) when transfer_to in [nil, ""], do: :ok
+
+  def prepare_account_removal(user_id, transfer_to) do
+    with {:ok, recipient_id} <- Ecto.Type.cast(:id, transfer_to),
+         %User{status: :active} <- Repo.get(User, recipient_id) do
+      own_shared = from p in Parcel, where: p.user_id == ^user_id and p.visibility == :household
+      recipient_keys = from p in Parcel, where: p.user_id == ^recipient_id, select: p.tracking_key
+
+      if Repo.exists?(where(own_shared, [p], p.tracking_key in subquery(recipient_keys))) do
+        {:error, :duplicate_tracking}
+      else
+        ids = select(own_shared, [p], p.id)
+        Repo.delete_all(from j in Job, where: j.parcel_id in subquery(ids))
+
+        Repo.delete_all(
+          from f in Follow, where: f.user_id == ^recipient_id and f.parcel_id in subquery(ids)
+        )
+
+        Repo.update_all(own_shared,
+          set: [
+            user_id: recipient_id,
+            notification_preferences: %{},
+            postcode: nil,
+            phone_digits: nil,
+            lease_token: nil,
+            lease_until: nil
+          ]
+        )
+
+        :ok
+      end
+    else
+      _ -> {:error, :not_found}
+    end
+  end
+
+  def update_notification_preferences(scope, id, attrs) do
+    within_parcel(scope, id, fn parcel ->
+      parcel |> change(notification_preferences: attrs) |> Repo.update()
+    end)
+  end
+
+  defp within_parcel(scope, id, fun, opts \\ []) do
+    result =
+      Repo.transact(
+        fn ->
+          with %Parcel{} = current <- get_owned(scope, id),
+               {:ok, parcel} <- fun.(current) do
+            revoked? =
+              current.visibility == :household and
+                (parcel.visibility == :private or opts[:deleted?] == true)
+
+            if revoked? and parcel.visibility == :private do
+              Repo.delete_all(from f in Follow, where: f.parcel_id == ^parcel.id)
+              Notifications.cancel_follower_pending(parcel)
+            end
+
+            {:ok, {parcel, revoked?}}
+          else
+            {:error, _} = error -> error
+            _ -> {:error, :not_found}
+          end
+        end,
+        mode: :immediate
+      )
+
+    case result do
+      {:ok, {parcel, revoked?}} ->
+        if revoked?, do: refresh_household_views(parcel.user_id)
+        publish_change({:ok, parcel})
+
+      error ->
+        error
+    end
+  end
+
+  defp publish_change({:ok, parcel} = result) do
+    broadcast(parcel)
+    result
+  end
+
+  defp publish_change(result), do: result
+
+  def now, do: DateTime.utc_now(:second)
+
+  def refreshing?(%Parcel{lease_until: nil}), do: false
+  def refreshing?(%Parcel{lease_until: expires}), do: DateTime.after?(expires, now())
+
+  defp due_at(parcel), do: PollingPolicy.later(Schedule.available_at(parcel), now())
+
+  defp owned(%Scope{user: user}), do: where(active_viewer(user.id), [p], p.user_id == ^user.id)
+
+  defp owned(_), do: from(p in Parcel, where: false)
+
+  defp visible(scope, "mine"), do: owned(scope)
+
+  defp visible(%Scope{user: user}, "household"),
+    do: where(active_viewer(user.id), [p], p.visibility == :household)
+
+  defp visible(%Scope{user: user}, _),
+    do: where(active_viewer(user.id), [p], p.user_id == ^user.id or p.visibility == :household)
+
+  defp visible(_, _), do: from(p in Parcel, where: false)
+
+  defp visible_ids(scope), do: select(visible(scope, "all"), [p], p.id)
+
+  defp active_viewer(id) do
+    from p in Parcel, join: u in User, on: u.id == ^id and u.status == :active
+  end
+
+  defp section_query(query, :active) do
+    where(query, [p], is_nil(p.archived_at) and (is_nil(p.status) or p.status != "delivered"))
+  end
+
+  defp section_query(query, :delivered),
+    do: where(query, [p], is_nil(p.archived_at) and p.status == "delivered")
+
+  defp section_query(query, :archived), do: where(query, [p], not is_nil(p.archived_at))
+
+  defp search_query(query, search) do
+    case search |> String.trim() |> String.slice(0, 200) do
+      "" ->
+        query
+
+      term ->
+        needle =
+          term |> String.downcase() |> String.replace(~r/[\\%_]/, fn char -> "\\" <> char end)
+
+        pattern = "%" <> needle <> "%"
+
+        normalized = term |> String.upcase() |> String.replace(~r/[^A-Z0-9]/, "")
+
+        number_pattern =
+          if String.length(normalized) >= 4 and Regex.match?(~r/\d/, normalized),
+            do: "%" <> normalized <> "%"
+
+        where(
+          query,
+          [p],
+          fragment("lower(?) LIKE ? ESCAPE '\\'", p.name, ^pattern) or
+            fragment("lower(?) LIKE ? ESCAPE '\\'", p.merchant, ^pattern) or
+            fragment("lower(?) LIKE ? ESCAPE '\\'", p.tracking_number, ^pattern) or
+            fragment("lower(?) LIKE ? ESCAPE '\\'", p.notes, ^pattern) or
+            fragment("lower(?) LIKE ? ESCAPE '\\'", p.tags, ^pattern) or
+            fragment("lower(?) LIKE ? ESCAPE '\\'", p.carrier_name, ^pattern) or
+            fragment(
+              "(? IS NOT NULL AND ? LIKE ?)",
+              type(^number_pattern, :string),
+              p.tracking_key,
+              type(^number_pattern, :string)
+            )
+        )
+    end
+  end
+
+  defp filter_query(query, filters) do
+    query
+    |> maybe_filter(:carrier, filters["carrier"])
+    |> maybe_filter(:stage, filters["stage"])
+  end
+
+  defp maybe_filter(query, _, value) when value in [nil, ""], do: query
+
+  defp maybe_filter(query, :carrier, value),
+    do: where(query, [p], coalesce(p.carrier_override, p.carrier) == ^value)
+
+  defp maybe_filter(query, :stage, value),
+    do: where(query, [p], coalesce(coalesce(p.stage, p.status), "unknown") == ^value)
+end

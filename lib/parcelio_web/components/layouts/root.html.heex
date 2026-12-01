@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en" style={accent_style(@conn)}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="csrf-token" content={get_csrf_token()} />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#1c1d1f" />
+    <meta name="robots" content="noindex, nofollow" />
+    <link rel="manifest" href={~p"/manifest.webmanifest"} />
+    <link rel="icon" type="image/png" href={~p"/images/parcelio-192.png"} />
+    <link rel="apple-touch-icon" href={~p"/images/parcelio-192.png"} />
+    <.live_title default="Parcelio" suffix=" · Parcelio">{assigns[:page_title]}</.live_title>
+    <link phx-track-static rel="stylesheet" href={~p"/assets/css/app.css"} />
+    <script defer phx-track-static type="text/javascript" src={~p"/assets/js/app.js"}>
+    </script>
+  </head>
+  <body>{@inner_content}</body>
+</html>

@@ -1,0 +1,26 @@
+<div class="panel settings-surface">
+  <.settings_section id="web-push-configuration" title="Server configuration">
+    <div class="settings-prose">
+      <p>Use <code>mix web_push_ex.vapid</code> to generate a public and private key pair.</p>
+      <p>
+        Set <code>VAPID_PUBLIC_KEY</code>, <code>VAPID_PRIVATE_KEY</code>, and
+        <code>VAPID_SUBJECT</code>
+        in your server environment. For Docker Compose, set them in <code>.env</code>
+        and recreate the app container.
+        Use a <code>mailto:</code>
+        or HTTPS contact URL as the subject.
+      </p>
+      <p>
+        Keep the same keys across restarts and restores so existing devices can keep receiving notifications.
+      </p>
+    </div>
+  </.settings_section>
+  <.settings_section id="web-push-browser" title="Browser requirements">
+    <div class="settings-prose">
+      <p>Open Parcelio over HTTPS in a browser that supports Web Push.</p>
+      <p>
+        On iPhone or iPad, use Add to Home Screen in the share menu and open the installed app to enable notifications.
+      </p>
+    </div>
+  </.settings_section>
+</div>

@@ -1,0 +1,86 @@
+defmodule ParcelioWeb.ParcelLive.IndexTest do
+  use ParcelioWeb.ConnCase
+
+  import Phoenix.LiveViewTest
+
+  alias Parcelio.{Repo, Tracking}
+  alias Parcelio.Tracking.Time
+
+  setup :register_and_log_in_user
+
+  test "an exception expected today appears once under Needs attention", %{
+    conn: conn,
+    scope: scope
+  } do
+    today = Tracking.now() |> Time.localize() |> DateTime.to_date() |> Date.to_iso8601()
+
+    late =
+      parcel(scope, "DEMO-EXCEPTION", %{
+        stage: "exception",
+        metadata: %{"expected_delivery" => today}
+      })
+
+    on_time =
+      parcel(scope, "DEMO-OUT", %{
+        stage: "out_for_delivery",
+        metadata: %{"expected_delivery" => today}
+      })
+
+    waiting = parcel(scope, "DEMO-WAIT", %{})
+
+    {:ok, view, _} = live(conn, ~p"/")
+
+    assert has_element?(view, "#shipment-group-attention + #shipment-#{late.id}")
+    assert has_element?(view, "#shipment-group-today + #shipment-#{on_time.id}")
+    assert has_element?(view, "#shipment-group-waiting + #shipment-#{waiting.id}")
+    refute has_element?(view, "#shipment-group-upcoming")
+    refute has_element?(view, "#shipment-#{waiting.id} .shipment-code")
+    assert has_element?(view, "#shipment-#{waiting.id} .shipment-name", "DEMO-WAIT")
+  end
+
+  test "search and filter empty states differ, and opening Add parcel keeps the search", %{
+    conn: conn,
+    scope: scope
+  } do
+    shipment = parcel(scope, "DEMO-COFFEE", %{name: "Coffee beans", stage: "in_transit"})
+    {:ok, view, _} = live(conn, ~p"/")
+
+    view |> form("#shipment-filters", filter: %{query: "tea"}) |> render_change()
+    assert has_element?(view, "#shipment-empty h2", "No shipments match your search")
+
+    view
+    |> form("#shipment-filters", filter: %{query: "coffee", stage: "exception"})
+    |> render_change()
+
+    assert has_element?(view, "#shipment-empty h2", "No shipments match these filters")
+
+    view |> form("#shipment-filters", filter: %{query: "coffee", stage: ""}) |> render_change()
+    view |> element("#add-parcel") |> render_click()
+    assert_patch(view, ~p"/parcels/new")
+    assert has_element?(view, "#new-parcel-form")
+    assert has_element?(view, "#shipment-#{shipment.id}")
+
+    view |> element("#new-parcel-form a", "Cancel") |> render_click()
+    assert_patch(view, ~p"/")
+    assert has_element?(view, ~s(#filter_query[value="coffee"]))
+  end
+
+  test "a duplicate tracking number remains in the add form with an inline error", %{
+    conn: conn,
+    scope: scope
+  } do
+    parcel(scope, "DEMO-DUPLICATE", %{})
+    {:ok, view, _} = live(conn, ~p"/parcels/new")
+
+    view
+    |> form("#new-parcel-form", parcel: %{tracking_number: "DEMO-DUPLICATE"})
+    |> render_submit()
+
+    assert has_element?(view, "#parcel_tracking_number-errors", "is already in your shipments")
+  end
+
+  defp parcel(scope, number, attrs) do
+    {:ok, parcel} = Tracking.create(scope, %{tracking_number: number})
+    parcel |> Ecto.Changeset.change(attrs) |> Repo.update!()
+  end
+end

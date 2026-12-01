@@ -1,0 +1,620 @@
+<Layouts.app
+  flash={@flash}
+  current_scope={@current_scope}
+  section={@return_section}
+  modal={@live_action == :edit}
+>
+  <article
+    id="parcel-record"
+    class={["parcel-record", String.length(title(@parcel)) > 52 && "long-parcel-title"]}
+    phx-hook="ParcelRecord"
+  >
+    <.link
+      id="back-to-shipments"
+      navigate={section_path(@return_section)}
+      class="breadcrumb"
+    >
+      <.icon name="hero-arrow-left" class="size-4" /> {section_label(@return_section)}
+    </.link>
+
+    <header class="parcel-heading">
+      <div class="parcel-identity">
+        <h1 id="parcel-title" tabindex="-1">
+          <span id={if(title(@parcel) == @parcel.tracking_number, do: "parcel-tracking-number")}>
+            {title(@parcel)}
+          </span>
+        </h1>
+        <div class="parcel-byline">
+          <span>{carrier(@parcel)}</span>
+          <span :if={@parcel.visibility == :household} class="parcel-shared-label">
+            <.icon name="hero-user-group" class="size-4" />
+            {if @owner?,
+              do: "Shared with household",
+              else: "Added by #{Parcelio.Accounts.User.display_name(@parcel.user)}"}
+          </span>
+          <span :if={title(@parcel) != @parcel.tracking_number} class="parcel-tracking">
+            <span aria-hidden="true">·</span>
+            <span id="parcel-tracking-number">{@parcel.tracking_number}</span>
+          </span>
+          <button
+            id="copy-tracking"
+            class="icon-button"
+            type="button"
+            aria-label="Copy tracking number"
+            title="Copy tracking number"
+          >
+            <.icon name="hero-document-duplicate" class="size-4" />
+          </button>
+          <span
+            id="tracking-copy-feedback"
+            class="copy-feedback"
+            role="status"
+            phx-update="ignore"
+          ></span>
+        </div>
+      </div>
+
+      <div class="record-actions">
+        <button
+          :if={@owner? && !@parcel.archived_at}
+          id="refresh-parcel"
+          type="button"
+          phx-click={
+            if(!Tracking.refreshing?(@parcel) && !@parcel.refresh_requested, do: "refresh")
+          }
+          aria-disabled={to_string(Tracking.refreshing?(@parcel) || @parcel.refresh_requested)}
+          class="icon-button"
+          aria-label="Refresh tracking"
+          title="Refresh tracking"
+        >
+          <.icon
+            name="hero-arrow-path"
+            class={["size-5", Tracking.refreshing?(@parcel) && "motion-safe:animate-spin"]}
+          />
+        </button>
+
+        <details
+          :if={@owner?}
+          id="parcel-action-menu"
+          class="record-menu"
+          phx-mounted={JS.ignore_attributes("open")}
+        >
+          <summary
+            id="parcel-more-actions"
+            class="icon-button"
+            aria-label="More parcel actions"
+            title="More parcel actions"
+          >
+            <.icon name="hero-ellipsis-horizontal" class="size-6" />
+          </summary>
+          <ul class="record-menu-items" aria-label="Manage parcel" role="list">
+            <li>
+              <.link id="edit-parcel" patch={edit_path(@parcel, @origin)}>
+                <.icon name="hero-pencil-square" class="size-[18px]" /> Edit parcel
+              </.link>
+            </li>
+            <li :if={@carrier_link}>
+              <a href={@carrier_link} target="_blank" rel="noopener noreferrer">
+                <.icon name="hero-arrow-top-right-on-square" class="size-[18px]" />
+                Open carrier website
+              </a>
+            </li>
+            <li>
+              <button id="archive-parcel" type="button" phx-click="archive">
+                <.icon
+                  name={
+                    if(@parcel.archived_at, do: "hero-arrow-uturn-left", else: "hero-archive-box")
+                  }
+                  class="size-[18px]"
+                />
+                {if(@parcel.archived_at, do: "Restore from archive", else: "Archive parcel")}
+              </button>
+            </li>
+            <li :if={
+              @intelligence.manual? && is_nil(@intelligence.assessment) && !@intelligence.pending? &&
+                is_nil(@intelligence.error)
+            }>
+              <button id="assess-delivery" type="button" phx-click="reassess">
+                <.icon name="hero-calendar-days" class="size-[18px]" /> Assess delivery
+              </button>
+            </li>
+            <li class="record-menu-destructive">
+              <button
+                id="delete-parcel"
+                type="button"
+                phx-click="delete"
+                data-confirm="Delete this parcel and its tracking history?"
+              >
+                <.icon name="hero-trash" class="size-[18px]" /> Delete parcel
+              </button>
+            </li>
+          </ul>
+        </details>
+      </div>
+    </header>
+
+    <div class="parcel-grid">
+      <div class="parcel-main">
+        <section
+          id="delivery-expectation"
+          class={[
+            "delivery-expectation",
+            @parcel.status == "delivered" && "delivery-complete",
+            (@parcel.archived_at || is_nil(@delivery.exact)) && @parcel.status != "delivered" &&
+              "delivery-neutral",
+            delivery_warning?(@parcel, @delivery, @intelligence) && "delivery-warning"
+          ]}
+          aria-labelledby="delivery-expectation-title"
+        >
+          <% carrier_estimate? =
+            @delivery.exact && is_nil(@parcel.archived_at) && @parcel.status != "delivered" %>
+          <header class="expectation-heading">
+            <h2 id="delivery-expectation-title" class="expectation-label">
+              <%= cond do %>
+                <% @parcel.status == "delivered" -> %>
+                  <.status stage="delivered" badge />
+                <% @parcel.archived_at -> %>
+                  <.icon name="hero-archive-box" class="size-4" /> Archived parcel
+                <% true -> %>
+                  <.icon name="hero-calendar-days" class="size-4" /> Expected delivery
+              <% end %>
+            </h2>
+            <div
+              :if={is_nil(@parcel.archived_at) || @parcel.status == "delivered"}
+              class="expectation-date-block"
+            >
+              <p class="expectation-date" title={@delivery.exact}>{@delivery.label}</p>
+              <% subtitle = delivery_subtitle(@delivery, @now) %>
+              <p
+                :if={subtitle || carrier_estimate?}
+                class={if(subtitle, do: "expectation-exact", else: "record-meta")}
+              >
+                {subtitle}
+                <span :if={carrier_estimate?} class="record-meta expectation-carrier">
+                  <span :if={subtitle} aria-hidden="true">·</span> Carrier estimate
+                </span>
+              </p>
+            </div>
+
+            <div :if={@parcel.status != "delivered"} class="expectation-status">
+              <.status stage={stage(@parcel)} badge />
+            </div>
+          </header>
+
+          <span
+            :if={@delivery.missed?}
+            class="shipment-status status-badge tone-warning expectation-alert"
+          >
+            <.icon name="hero-clock" class="size-4 shrink-0" /> Estimate missed
+          </span>
+
+          <p :if={@parcel.metadata["last_update"]} class="record-meta expectation-source">
+            Last carrier update {Time.display(@parcel.metadata["last_update"])}
+          </p>
+
+          <p
+            :if={
+              @parcel.status_text && @parcel.status_text != stage_label(stage(@parcel)) &&
+                (@event_count == 0 || exception?(stage(@parcel))) &&
+                is_nil(action_label(@parcel.metadata["recipient_action"]))
+            }
+            class="record-meta"
+          >
+            {@parcel.status_text}
+          </p>
+
+          <div
+            :if={
+              is_nil(@parcel.archived_at) && @parcel.status != "delivered" &&
+                action_label(@parcel.metadata["recipient_action"])
+            }
+            class="record-notice"
+            id="parcel-attention"
+          >
+            <.icon name="hero-exclamation-circle" class="size-5 shrink-0" />
+            <div>
+              <strong>{action_label(@parcel.metadata["recipient_action"])}</strong>
+              <p :if={@parcel.status_text}>{@parcel.status_text}</p>
+            </div>
+          </div>
+
+          <section
+            :if={
+              @intelligence.enabled? && !DeliveryIntelligence.terminal?(@parcel) &&
+                (@intelligence.assessment || @intelligence.pending? ||
+                   @intelligence.error)
+            }
+            id="parcel-assessment"
+            class="delivery-assessment"
+            aria-labelledby="parcel-assessment-title"
+          >
+            <header class="section-heading">
+              <h3 id="parcel-assessment-title">Parcelio assessment</h3>
+              <button
+                :if={@intelligence.manual?}
+                id="reassess-parcel"
+                type="button"
+                class="text-action"
+                phx-click={if(!@intelligence.pending?, do: "reassess")}
+                aria-disabled={to_string(@intelligence.pending?)}
+              >
+                {if(@intelligence.pending?,
+                  do: "Reassessing…",
+                  else: if(@intelligence.assessment, do: "Reassess", else: "Assess delivery")
+                )}
+              </button>
+            </header>
+
+            <%= if entry = @intelligence.assessment do %>
+              <%= if entry.fresh? do %>
+                <% {primary, extra} = assessment_copy(entry.record) %>
+                <div id="assessment-current" class="assessment-current">
+                  <p class={[
+                    "assessment-verdict",
+                    assessment_warning?(entry.record) && "tone-warning",
+                    entry.record.verdict == "on_track" && "tone-positive"
+                  ]}>
+                    <.icon
+                      :if={
+                        assessment_warning?(entry.record) || entry.record.verdict == "on_track"
+                      }
+                      name={
+                        if(assessment_warning?(entry.record),
+                          do: "hero-exclamation-circle",
+                          else: "hero-check-circle"
+                        )
+                      }
+                      class="size-[18px] shrink-0"
+                    />
+                    {Assessment.label(entry.record.verdict)}
+                  </p>
+                  <p class="assessment-support">{primary}</p>
+                  <p class="record-meta assessment-attribution">
+                    Assessed {assessment_time(entry.record)} · {assessment_source(entry.record)}
+                  </p>
+                  <details
+                    :if={extra not in [nil, "", primary]}
+                    id="assessment-explanation"
+                    class="assessment-explanation"
+                    phx-mounted={JS.ignore_attributes("open")}
+                  >
+                    <summary class="disclosure-trigger">
+                      {if(assessment_warning?(entry.record),
+                        do: "Assessment details",
+                        else: "Full explanation"
+                      )}
+                      <.icon name="hero-chevron-down" class="size-4" />
+                    </summary>
+                    <p class="record-meta">{extra}</p>
+                  </details>
+                </div>
+              <% end %>
+              <p :if={!entry.fresh?} class="record-meta" id="assessment-freshness">
+                {if(entry.record.outdated_at,
+                  do: "Tracking has changed since the last assessment.",
+                  else: "The last assessment is no longer current."
+                )}
+              </p>
+            <% end %>
+
+            <p :if={@intelligence.pending?} class="record-meta" role="status">
+              Assessment in progress.
+            </p>
+            <p :if={@intelligence.error} class="tone-warning" role="status">
+              {DeliveryIntelligence.message(@intelligence.error)}
+            </p>
+          </section>
+        </section>
+
+        <p id="refresh-status" class="record-meta refresh-status" role="status">
+          {refresh_status(@parcel, @next_refresh_at, @now)}
+        </p>
+
+        <div
+          :if={@parcel.last_error && !@parcel.archived_at}
+          id="refresh-error"
+          class="record-notice"
+        >
+          <.icon name="hero-exclamation-circle" class="size-5 shrink-0" />
+          <div>
+            <p>{tracking_problem(@parcel)}</p>
+            <.link
+              :if={tracking_input_needed?(@parcel)}
+              patch={edit_path(@parcel, @origin)}
+              class="text-action"
+            >
+              {if(is_nil(@parcel.carrier_override || @parcel.carrier),
+                do: "Choose carrier",
+                else: "Review tracking details"
+              )}
+            </.link>
+            <p :if={@next_refresh_at && @parcel.status != "delivered"} class="record-meta">
+              Parcelio will try again automatically.
+            </p>
+          </div>
+        </div>
+
+        <div :if={stale_tracking?(@parcel, @now)} id="tracking-stale" class="record-notice">
+          <.icon name="hero-clock" class="size-5 shrink-0" />
+          <p>Tracking hasn’t updated recently. The last carrier information is shown below.</p>
+        </div>
+
+        <section class="record-section tracking-section" aria-labelledby="tracking-timeline-title">
+          <div class="section-heading">
+            <h2 id="tracking-timeline-title">Tracking timeline</h2>
+            <span :if={@event_count > 0} class="record-meta">
+              {@event_count} {if(@event_count == 1, do: "scan", else: "scans")}
+            </span>
+          </div>
+          <p :if={@parcel.metadata["partial"]} class="record-meta">
+            The carrier shared a partial history. Earlier saved scans are included below.
+          </p>
+          <%= if @event_count == 0 do %>
+            <p id="tracking-empty" class="record-meta">
+              {cond do
+                @parcel.last_synced_at -> "The carrier has yet to share any scans."
+                @parcel.archived_at || @parcel.last_error -> "No tracking scans are available."
+                true -> "Scans will appear when the carrier returns tracking information."
+              end}
+            </p>
+          <% else %>
+            <p class="sr-only">
+              Times shown in {Time.display_zone()} unless marked as carrier time.
+            </p>
+          <% end %>
+
+          <ol id="tracking-events" phx-update="stream" class="tracking-timeline" role="list">
+            <.timeline_entry :for={{id, entry} <- @streams.events} id={id} entry={entry} />
+          </ol>
+
+          <details
+            :if={@earlier_count > 0}
+            id="earlier-tracking"
+            class="record-disclosure earlier-tracking"
+            phx-mounted={JS.ignore_attributes("open")}
+          >
+            <summary class="disclosure-trigger">
+              <span>Earlier updates <span class="record-meta">({@earlier_count})</span></span>
+              <.icon name="hero-chevron-down" class="size-4" />
+            </summary>
+            <ol
+              id="earlier-tracking-events"
+              phx-update="stream"
+              class="tracking-timeline"
+              role="list"
+            >
+              <.timeline_entry
+                :for={{id, entry} <- @streams.earlier_events}
+                id={id}
+                entry={entry}
+              />
+            </ol>
+          </details>
+
+          <details
+            :if={@planned_events != []}
+            id="planned-tracking"
+            class="record-disclosure"
+            phx-mounted={JS.ignore_attributes("open")}
+          >
+            <summary class="disclosure-trigger">
+              Planned carrier steps <.icon name="hero-chevron-down" class="size-4" />
+            </summary>
+            <ol class="record-history" role="list">
+              <li :for={event <- @planned_events}>
+                <strong>{event["description"]}</strong>
+                <p :if={event["location"]} class="record-meta">{event["location"]}</p>
+                <p class="record-meta">{Time.display(event["local_time"] || event["time"])}</p>
+              </li>
+            </ol>
+          </details>
+        </section>
+
+        <div
+          :if={@has_estimates? || (@intelligence.enabled? && @intelligence.assessment)}
+          class="record-section shipment-history"
+        >
+          <details
+            :if={@has_estimates?}
+            id="delivery-estimate-history"
+            class="record-disclosure"
+            phx-mounted={JS.ignore_attributes("open")}
+          >
+            <summary class="disclosure-trigger">
+              Delivery estimate history <.icon name="hero-chevron-down" class="size-4" />
+            </summary>
+            <ol id="estimate-history" phx-update="stream" class="record-history" role="list">
+              <li :for={{id, change} <- @streams.estimates} id={id}>
+                <strong>{if(change.estimate,
+                  do: estimate(change.estimate["to"], change.estimate["from"]),
+                  else: "Estimate withdrawn"
+                )}</strong>
+                <p class="record-meta">{Time.display(change.inserted_at)}</p>
+              </li>
+            </ol>
+          </details>
+          <details
+            :if={@intelligence.enabled? && @intelligence.assessment}
+            id="delivery-assessment-history"
+            class="record-disclosure"
+            phx-mounted={JS.ignore_attributes("open")}
+          >
+            <summary class="disclosure-trigger">
+              Assessment history <.icon name="hero-chevron-down" class="size-4" />
+            </summary>
+            <ol id="assessment-history" phx-update="stream" class="record-history" role="list">
+              <li :for={{id, entry} <- @streams.assessments} id={id}>
+                <strong>{Assessment.label(entry.record.verdict)}</strong>
+                <p>{entry.record.summary}</p>
+                <p class="record-meta">{entry.record.explanation}</p>
+                <p class="record-meta">
+                  {assessment_time(entry.record)} · {assessment_source(entry.record)}{if(
+                    !entry.fresh?,
+                    do: " · Outdated"
+                  )}
+                </p>
+              </li>
+            </ol>
+          </details>
+        </div>
+      </div>
+
+      <aside class="parcel-aside" aria-label="Additional parcel information">
+        <section
+          class="record-section record-facts-panel"
+          aria-labelledby="shipment-details-title"
+        >
+          <h2 id="shipment-details-title">Shipment details</h2>
+          <dl class="record-facts">
+            <div :for={{label, value} <- details(@parcel)}>
+              <dt>{label}</dt>
+              <dd data-country-code={
+                if(label == "Destination" && value == @parcel.metadata["destination_country"],
+                  do: value
+                )
+              }>
+                {value}
+              </dd>
+            </div>
+          </dl>
+          <ul :if={@parcel.tags} class="tags" aria-label="Tags" role="list">
+            <li :for={tag <- Parcelio.Tracking.Parcel.tag_list(@parcel.tags)} class="tag">
+              {tag}
+            </li>
+          </ul>
+          <div :if={@parcel.notes} class="parcel-notes">
+            <h3>Notes</h3>
+            <p>{@parcel.notes}</p>
+          </div>
+        </section>
+
+        <section
+          :if={charges(@parcel.metadata["import_charges"]) != []}
+          class="record-section record-facts-panel"
+          aria-labelledby="customs-charges-title"
+        >
+          <h2 id="customs-charges-title">Customs charges</h2>
+          <dl class="record-facts">
+            <div :for={{label, value} <- charges(@parcel.metadata["import_charges"])}>
+              <dt>{label}</dt><dd>{value}</dd>
+            </div>
+          </dl>
+        </section>
+
+        <section :if={!@owner?} id="parcel-follow" class="record-section record-facts-panel">
+          <h2>Follow this delivery</h2>
+          <p class="muted">Receive updates about this parcel on your devices.</p>
+          <button
+            id="toggle-parcel-follow"
+            type="button"
+            class="button button-secondary"
+            phx-click={if(@following?, do: "unfollow", else: "follow")}
+          >
+            <.icon name="hero-bell" class="size-4" /> {if @following?,
+              do: "Unfollow parcel",
+              else: "Follow parcel"}
+          </button>
+        </section>
+        <details
+          :if={@owner? || @following?}
+          id="parcel-notifications"
+          class="record-disclosure"
+          phx-mounted={JS.ignore_attributes("open")}
+        >
+          <summary class="disclosure-trigger">
+            Parcel notifications <.icon name="hero-chevron-down" class="size-4" />
+          </summary>
+          <.form
+            for={@preference_form}
+            id="parcel-preferences"
+            phx-submit="save-preferences"
+            class="form-stack disclosure-body"
+          >
+            <.input
+              :for={{label, key} <- Notifications.kinds()}
+              id={@preference_form.id <> "-" <> key}
+              field={@preference_form[key]}
+              value={@preference_form.params[key] || "inherit"}
+              label={label}
+              type="select"
+              options={[
+                {"Use account preference", "inherit"},
+                {"On for this parcel", "on"},
+                {"Off for this parcel", "off"}
+              ]}
+            />
+            <button type="submit" class="button button-primary" phx-disable-with="Saving…">Save preferences</button>
+          </.form>
+        </details>
+
+        <details
+          id="parcel-synchronization"
+          class="record-disclosure sync-disclosure"
+          phx-mounted={JS.ignore_attributes("open")}
+        >
+          <summary class="disclosure-trigger">
+            <span>
+              Tracking information
+              <span class="record-meta sync-summary">
+                {cond do
+                  @parcel.archived_at -> "Updates paused while archived"
+                  @parcel.last_error -> "Last refresh failed"
+                  @parcel.last_synced_at -> update_label(@parcel.last_synced_at, @now)
+                  true -> "Awaiting first update"
+                end}
+              </span>
+            </span>
+            <.icon name="hero-chevron-down" class="size-4" />
+          </summary>
+          <dl class="record-facts disclosure-body">
+            <div>
+              <dt>Last successful refresh</dt><dd>
+                {Time.display(@parcel.last_synced_at) || "Awaiting first update"}
+              </dd>
+            </div>
+            <div>
+              <dt>Update interval</dt><dd id="polling-interval-value">
+                {polling_interval(@parcel)}
+              </dd>
+            </div>
+            <div>
+              <dt>Next refresh</dt><dd id="next-refresh-value">
+                {if(Tracking.refreshing?(@parcel),
+                  do: "Refreshing now",
+                  else: Time.display(@next_refresh_at) || "None scheduled"
+                )}
+              </dd>
+            </div>
+            <div :if={@parcel.last_error && @parcel.last_attempt_at}>
+              <dt>Last attempt</dt><dd>{Time.display(@parcel.last_attempt_at)}</dd>
+            </div>
+            <div :if={@parcel.last_error}>
+              <dt>Last refresh error</dt><dd>{@parcel.last_error}</dd>
+            </div>
+          </dl>
+        </details>
+      </aside>
+    </div>
+  </article>
+
+  <:dialog :if={@live_action == :edit}>
+    <.parcel_dialog
+      id="edit-parcel-dialog"
+      title="Edit parcel"
+      back_path={parcel_path(@parcel, @origin)}
+      initial_focus={
+        if(tracking_input_needed?(@parcel), do: "#parcel_carrier_override", else: "#parcel_name")
+      }
+      return_focus="#parcel-more-actions"
+    >
+      <.parcel_form
+        form={@form}
+        id="edit-parcel-form"
+        editing
+        back_path={parcel_path(@parcel, @origin)}
+        carrier_options={@carrier_options}
+        suggestions={@parcel.carrier_candidates["choices"] || []}
+      />
+    </.parcel_dialog>
+  </:dialog>
+</Layouts.app>

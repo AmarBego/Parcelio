@@ -1,0 +1,68 @@
+<div id="accent-picker" phx-hook="AccentPicker" phx-update="ignore" class="panel settings-surface">
+  <.settings_section id="appearance-accent" title="Accent color">
+    <div class="accent-swatches" role="group" aria-label="Accent colors">
+      <button
+        :for={
+          {name, color} <- [
+            {"Ocean", "#2580e2"},
+            {"Pine", Layouts.default_accent()},
+            {"Iris", "#6954cd"},
+            {"Plum", "#a9538d"},
+            {"Copper", "#b75c30"}
+          ]
+        }
+        id={"accent-" <> String.downcase(name)}
+        type="button"
+        class="accent-swatch"
+        style={"--swatch: #{color}"}
+        data-accent={color}
+        aria-label={name}
+        title={name}
+        aria-pressed="false"
+      >
+        <.icon name="hero-check" class="size-4" />
+      </button>
+      <span class="settings-description accent-selection" data-accent-selection></span>
+    </div>
+    <div class="appearance-actions">
+      <details class="settings-disclosure accent-disclosure" id="custom-accent-disclosure">
+        <summary class="settings-text-action">
+          Custom color <.icon name="hero-chevron-down" class="size-4" />
+        </summary>
+        <div class="accent-custom-fields">
+          <.input
+            id="accent-custom"
+            name="accent"
+            value={Layouts.default_accent()}
+            type="color"
+            class="custom-accent"
+            aria-label="Choose a custom accent color"
+          />
+          <.input
+            id="accent-hex"
+            name="accent-hex"
+            value={Layouts.default_accent()}
+            class="input accent-hex"
+            aria-label="Hex color"
+            aria-describedby="appearance-feedback"
+            maxlength="7"
+            spellcheck="false"
+            autocomplete="off"
+          />
+          <button type="button" class="button button-secondary" id="apply-accent">Apply color</button>
+        </div>
+      </details>
+      <button
+        type="button"
+        class="settings-text-action"
+        id="reset-accent"
+        data-default={Layouts.default_accent()}
+      >Reset to default</button>
+    </div>
+  </.settings_section>
+  <div class="settings-note">
+    <.icon name="hero-information-circle" class="size-[18px] shrink-0" />
+    <span>Your accent color is saved to your account.</span>
+    <span id="appearance-feedback" class="appearance-feedback" role="status"></span>
+  </div>
+</div>

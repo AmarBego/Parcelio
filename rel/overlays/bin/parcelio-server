@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+
+export PARCELIO_SERVER_LOCK=1
+umask 077
+exec 9>>"${DATABASE_PATH:?Set DATABASE_PATH}.server.lock"
+if ! flock -n 9; then
+  echo "Parcelio startup halted: the data volume is in use." >&2
+  exit 75
+fi
+exec "$(dirname "$0")/parcelio" start

@@ -1,0 +1,439 @@
+defmodule Parcelio.Notifications do
+  @moduledoc "Notification preferences, browser subscriptions, and durable Web Push deliveries."
+
+  import Ecto.Query
+  import Ecto.Changeset
+  alias Parcelio.{DeliveryIntelligence, Repo, Tracking}
+  alias Parcelio.DeliveryIntelligence.{Assessment, Context}
+  alias Parcelio.Accounts.{Scope, User}
+  alias Parcelio.Notifications.{Delivery, Notification, Subscription}
+  alias Parcelio.Tracking.{Follow, Parcel}
+
+  @kinds [
+    {"Delivery exceptions", "exception"},
+    {"Recipient actions", "recipient_action"},
+    {"Out for delivery", "out_for_delivery"},
+    {"Delivered", "delivered"},
+    {"Delivery estimate changes", "estimate"},
+    {"New tracking scans", "events"},
+    {"Delivery Intelligence", "delivery_intelligence"}
+  ]
+  @push_hosts ~w(fcm.googleapis.com updates.push.services.mozilla.com web.push.apple.com)
+
+  def kinds, do: @kinds
+
+  def public_key do
+    with %{public_key: public, private_key: private, subject: subject}
+         when is_binary(public) and is_binary(private) and is_binary(subject) <-
+           Application.get_env(:web_push_ex, :vapid, []) |> Map.new(),
+         {:ok, <<4, _::binary-size(64)>>} <- Base.url_decode64(public, padding: false),
+         {:ok, <<_::binary-size(32)>>} <- Base.url_decode64(private, padding: false),
+         true <- String.starts_with?(subject, ["mailto:", "https://"]) do
+      public
+    else
+      _ -> nil
+    end
+  end
+
+  def enabled?, do: is_binary(public_key())
+
+  def list_devices(%Scope{user: user}) do
+    Repo.all(
+      from s in Subscription,
+        join: u in assoc(s, :user),
+        where: s.user_id == ^user.id and u.status == :active,
+        order_by: [desc: s.id]
+    )
+  end
+
+  def register_device(%Scope{user: user}, %{"endpoint" => endpoint, "keys" => keys} = attrs)
+      when is_binary(endpoint) and is_map(keys) do
+    with true <- allowed_endpoint?(endpoint),
+         %{"p256dh" => p256dh, "auth" => auth} <- keys,
+         true <- valid_keys?(p256dh, auth) do
+      label = label(attrs["label"])
+
+      Repo.transact(
+        fn ->
+          case {Repo.get_by(User, id: user.id, status: :active),
+                Repo.get_by(Subscription, endpoint: endpoint)} do
+            {nil, _} ->
+              {:error, :forbidden}
+
+            {%User{}, nil} ->
+              Repo.insert(%Subscription{
+                user_id: user.id,
+                endpoint: endpoint,
+                label: label,
+                p256dh: p256dh,
+                auth: auth
+              })
+
+            {%User{}, %Subscription{user_id: owner} = device} when owner == user.id ->
+              device |> change(label: label, p256dh: p256dh, auth: auth) |> Repo.update()
+
+            _ ->
+              {:error, :already_registered}
+          end
+        end,
+        mode: :immediate
+      )
+    else
+      _ -> {:error, :invalid_subscription}
+    end
+  end
+
+  def register_device(_, _), do: {:error, :invalid_subscription}
+
+  def remove_device(%Scope{user: user}, id) do
+    case Ecto.Type.cast(:id, id) do
+      {:ok, id} ->
+        device =
+          Repo.one(
+            from s in Subscription,
+              join: u in assoc(s, :user),
+              where: s.id == ^id and s.user_id == ^user.id and u.status == :active
+          )
+
+        case device do
+          nil -> {:error, :not_found}
+          device -> Repo.delete(device)
+        end
+
+      :error ->
+        {:error, :not_found}
+    end
+  end
+
+  def save_preferences(%Scope{} = scope, params) do
+    case Parcelio.Accounts.active_user(scope) do
+      %User{} = user ->
+        preferences = Map.new(@kinds, fn {_label, key} -> {key, params[key] == "true"} end)
+        user |> change(notification_preferences: preferences) |> Repo.update()
+
+      nil ->
+        {:error, :forbidden}
+    end
+  end
+
+  def parcel_preferences(params) do
+    Map.new(@kinds, fn {_label, key} -> {key, params[key]} end)
+    |> Map.reject(fn {_key, value} -> value not in ["on", "off"] end)
+  end
+
+  def enqueue(_parcel, _snapshot, [], _now), do: :ok
+
+  def enqueue(%Parcel{} = parcel, snapshot, kinds, now) do
+    for {user, preferences} <- recipients(parcel) do
+      queue(
+        %Notification{
+          user_id: user.id,
+          parcel_id: parcel.id,
+          snapshot_id: snapshot.id,
+          inserted_at: now
+        },
+        user,
+        preferences,
+        kinds
+      )
+    end
+
+    :ok
+  end
+
+  def enqueue_assessment(
+        %Parcel{} = parcel,
+        %Assessment{snapshot_id: snapshot_id} = assessment,
+        now
+      )
+      when is_integer(snapshot_id) do
+    key = Context.hash(Jason.encode!([assessment.estimate, assessment.verdict]))
+
+    for {user, preferences} <- recipients(parcel) do
+      queue(
+        %Notification{
+          user_id: user.id,
+          parcel_id: parcel.id,
+          snapshot_id: snapshot_id,
+          assessment_id: assessment.id,
+          assessment_key: key,
+          inserted_at: now
+        },
+        user,
+        preferences,
+        ["delivery_intelligence"]
+      )
+    end
+
+    :ok
+  end
+
+  def enqueue_assessment(_, _, _), do: :ok
+
+  defp recipients(parcel) do
+    Repo.all(
+      from u in User,
+        left_join: f in Follow,
+        on: f.parcel_id == ^parcel.id and f.user_id == u.id,
+        where:
+          u.status == :active and
+            (u.id == ^parcel.user_id or
+               (^(parcel.visibility == :household) and not is_nil(f.user_id))),
+        select: {u, f.preferences}
+    )
+    |> Enum.map(fn
+      {%User{id: id} = user, _} when id == parcel.user_id ->
+        {user, parcel.notification_preferences}
+
+      {user, preferences} ->
+        {user, preferences}
+    end)
+  end
+
+  defp allowed_kind?(user, preferences, kind) do
+    case preferences[kind] do
+      "on" -> true
+      "off" -> false
+      _ -> user.notification_preferences[kind] == true
+    end
+  end
+
+  defp queue(notification, user, preferences, kinds) do
+    allowed = Enum.filter(kinds, &allowed_kind?(user, preferences, &1))
+
+    if enabled?() and allowed != [] do
+      devices = Repo.all(from d in Subscription, where: d.user_id == ^user.id, select: d.id)
+
+      if devices != [] do
+        record = %{notification | kinds: %{"values" => allowed}}
+
+        case Repo.insert!(record, on_conflict: :nothing) do
+          %Notification{id: nil} ->
+            :ok
+
+          %Notification{id: id} ->
+            Repo.insert_all(
+              Delivery,
+              Enum.map(devices, &%{notification_id: id, subscription_id: &1})
+            )
+        end
+      end
+    end
+  end
+
+  def cancel_pending(parcel_id, user_id) do
+    from(n in Notification, where: n.parcel_id == ^parcel_id and n.user_id == ^user_id)
+    |> cancel_deliveries()
+  end
+
+  def cancel_follower_pending(parcel) do
+    from(n in Notification, where: n.parcel_id == ^parcel.id and n.user_id != ^parcel.user_id)
+    |> cancel_deliveries()
+  end
+
+  def cancel_account_pending(user_id) do
+    from(n in Notification, where: n.user_id == ^user_id)
+    |> cancel_deliveries()
+  end
+
+  defp cancel_deliveries(query) do
+    ids = select(query, [n], n.id)
+
+    Repo.delete_all(
+      from d in Delivery, where: d.notification_id in subquery(ids) and is_nil(d.sent_at)
+    )
+  end
+
+  # Claim before calling the push service. An interrupted or ambiguous send
+  # must not display the same notification again after a restart.
+  def deliver_next do
+    case claim_delivery() do
+      {:ok, %Delivery{} = delivery} ->
+        send_delivery(delivery)
+        :delivered
+
+      _ ->
+        :idle
+    end
+  end
+
+  defp claim_delivery do
+    Repo.transact(
+      fn ->
+        query =
+          from d in Delivery,
+            join: notification in assoc(d, :notification),
+            join: parcel in Parcel,
+            on: notification.parcel_id == parcel.id,
+            where: is_nil(d.attempted_at) and is_nil(parcel.archived_at),
+            order_by: d.id,
+            limit: 1
+
+        case Repo.one(query) do
+          nil ->
+            {:ok, nil}
+
+          delivery ->
+            delivery
+            |> change(attempted_at: Tracking.now())
+            |> Repo.update()
+        end
+      end,
+      mode: :immediate
+    )
+  end
+
+  defp send_delivery(delivery) do
+    with %Delivery{
+           subscription: %Subscription{} = device,
+           notification: %Notification{} = notification
+         } <-
+           Repo.get(Delivery, delivery.id) |> Repo.preload([:subscription, :notification]),
+         true <- notification.user_id == device.user_id,
+         true <- allowed_endpoint?(device.endpoint),
+         %User{status: :active} = recipient <- Repo.get(User, notification.user_id),
+         %Parcel{archived_at: nil} = parcel <-
+           Tracking.get(Scope.for_user(recipient), notification.parcel_id),
+         preferences when is_map(preferences) <- recipient_preferences(recipient, parcel),
+         kinds when kinds != [] <-
+           Enum.filter(notification.kinds["values"], &allowed_kind?(recipient, preferences, &1)),
+         {title, body} <- notification_text(notification, parcel, kinds),
+         true <- still_deliverable?(delivery.id) do
+      case post(device, notification, title, body) do
+        {:ok, %{status: status}} when status in 200..299 ->
+          from(d in Delivery, where: d.id == ^delivery.id)
+          |> Repo.update_all(set: [sent_at: Tracking.now()])
+
+        {:ok, %{status: status}} when status in [404, 410] ->
+          Repo.delete(device, stale_error_field: :id)
+
+        _ ->
+          :ok
+      end
+    end
+  end
+
+  defp still_deliverable?(id) do
+    Repo.exists?(
+      from d in Delivery,
+        join: n in assoc(d, :notification),
+        join: s in assoc(d, :subscription),
+        join: u in assoc(n, :user),
+        join: p in assoc(n, :parcel),
+        left_join: f in Follow,
+        on: f.parcel_id == p.id and f.user_id == u.id,
+        where: d.id == ^id and is_nil(d.sent_at) and u.status == :active and s.user_id == u.id,
+        where: is_nil(p.archived_at),
+        where: p.user_id == u.id or (p.visibility == :household and not is_nil(f.user_id))
+    )
+  end
+
+  defp recipient_preferences(%User{id: id}, %Parcel{user_id: id} = parcel),
+    do: parcel.notification_preferences
+
+  defp recipient_preferences(user, parcel) do
+    case Tracking.following(Scope.for_user(user), parcel) do
+      %Follow{preferences: preferences} -> preferences
+      nil -> nil
+    end
+  end
+
+  defp post(device, notification, title, body) do
+    subscription = %WebPushEx.Subscription{
+      endpoint: URI.parse(device.endpoint),
+      keys: %{p256dh: device.p256dh, auth: device.auth}
+    }
+
+    payload =
+      Jason.encode!(%{
+        title: title,
+        body: body,
+        url: "/parcels/#{notification.parcel_id}",
+        tag: "parcelio-#{notification.id}"
+      })
+
+    request = WebPushEx.request(subscription, payload)
+
+    Req.post(request.endpoint,
+      body: request.body,
+      headers: request.headers,
+      redirect: false,
+      retry: false,
+      receive_timeout: 8_000,
+      connect_options: [timeout: 3_000]
+    )
+  end
+
+  defp notification_text(%Notification{assessment_id: nil}, _parcel, kinds) do
+    body =
+      case kinds do
+        [kind] ->
+          Enum.find_value(@kinds, "A shipment has an update.", fn
+            {label, ^kind} -> label
+            _ -> nil
+          end)
+
+        _ ->
+          "A shipment has new tracking updates."
+      end
+
+    {"Parcelio", body}
+  end
+
+  defp notification_text(notification, parcel, _) do
+    with %Assessment{} = assessment <- DeliveryIntelligence.latest(parcel.id),
+         true <- assessment.id == notification.assessment_id,
+         config = DeliveryIntelligence.configuration(parcel.user_id),
+         true <- config.mode != :disabled,
+         now = Tracking.now(),
+         true <-
+           DeliveryIntelligence.fresh?(
+             assessment,
+             parcel,
+             DeliveryIntelligence.facts(parcel, config, now),
+             now
+           ) do
+      {"Parcelio", "A shipment has a new delivery assessment."}
+    else
+      _ -> nil
+    end
+  end
+
+  defp allowed_endpoint?(endpoint) when byte_size(endpoint) in 1..2048 do
+    case URI.new(endpoint) do
+      {:ok,
+       %URI{scheme: "https", host: host, port: 443, userinfo: nil, fragment: nil, path: path}}
+      when is_binary(host) and is_binary(path) and path != "/" ->
+        hosts = @push_hosts ++ Application.get_env(:parcelio, :push_hosts, [])
+        host in hosts or String.ends_with?(host, ".notify.windows.com")
+
+      _ ->
+        false
+    end
+  end
+
+  defp allowed_endpoint?(_), do: false
+
+  defp valid_keys?(p256dh, auth) when is_binary(p256dh) and is_binary(auth) do
+    with {:ok, <<4, _::binary-size(64)>> = public} <- Base.url_decode64(p256dh, padding: false),
+         {:ok, <<_::binary-size(16)>>} <- Base.url_decode64(auth, padding: false) do
+      {_, private} = :crypto.generate_key(:ecdh, :prime256v1)
+      is_binary(:crypto.compute_key(:ecdh, public, private, :prime256v1))
+    else
+      _ -> false
+    end
+  rescue
+    ErlangError -> false
+  end
+
+  defp valid_keys?(_, _), do: false
+
+  defp label(value) when is_binary(value) do
+    case String.trim(value) do
+      "" -> "Browser"
+      label -> String.slice(label, 0, 80)
+    end
+  end
+
+  defp label(_), do: "Browser"
+end

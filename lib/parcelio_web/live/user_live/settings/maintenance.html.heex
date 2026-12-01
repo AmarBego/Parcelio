@@ -1,0 +1,109 @@
+<%= if @maintenance do %>
+  <div class="panel settings-surface">
+    <.settings_section id="maintenance-status" title="Backup status">
+      <p class="settings-description">Parcelio {Maintenance.version()}</p>
+      <p :if={@maintenance.warning} id="maintenance-warning" role="status" class="tone-warning">
+        {@maintenance.warning}
+      </p>
+      <p :if={@maintenance.last_backup}>
+        Last backup {backup_date(@maintenance.last_backup["created_at"])}
+      </p>
+      <p :if={@maintenance.last_verified_at}>
+        Last verified {backup_date(@maintenance.last_verified_at)}
+      </p>
+      <p :if={@maintenance.last_drill_at}>
+        Isolated restore checked {backup_date(@maintenance.last_drill_at)}
+      </p>
+      <p :if={@maintenance.next}>Next scheduled backup {backup_date(@maintenance.next)}</p>
+      <p :if={!@maintenance.preferences.automatic}>Automatic backups are paused.</p>
+      <button
+        id="backup-now"
+        type="button"
+        class="button button-primary"
+        phx-click="backup-now"
+        disabled={@maintenance_busy?}
+      >
+        {if(@maintenance_busy?, do: "Maintenance in progress…", else: "Back up now")}
+      </button>
+    </.settings_section>
+    <.settings_section id="recovery-points-section" title="Recovery points">
+      <ul id="recovery-points" phx-update="stream" class="settings-devices">
+        <li id="no-recovery-points" class="hidden only:block">No recovery points yet.</li>
+        <li :for={{dom_id, entry} <- @streams.recovery_points} id={dom_id}>
+          <div class="settings-device-copy">
+            <p class="settings-label">{backup_reason(entry.manifest["reason"])}</p>
+            <p class="settings-description">
+              {backup_date(entry.manifest["created_at"])} · Parcelio {entry.manifest[
+                "app_version"
+              ]} · {Float.round(entry.manifest["bytes"] / 1_048_576, 2)} MB
+            </p>
+          </div>
+          <button
+            type="button"
+            class="button settings-quiet-button"
+            phx-click="verify-backup"
+            phx-value-id={entry.id}
+            disabled={@maintenance_busy?}
+          >
+            Verify
+          </button>
+        </li>
+      </ul>
+      <details class="settings-description">
+        <summary>Recovery instructions</summary>
+        <p>
+          Keep a copy off this host. Use <code>parcelio-maintenance list</code>
+          to locate a recovery point.
+          Restore it into a new, empty data volume using the original deployment secret.
+          The repository’s maintenance guide has the Compose and Portainer commands.
+        </p>
+      </details>
+    </.settings_section>
+    <.settings_section id="backup-preferences" title="Automatic backups">
+      <.form for={@maintenance_form} id="backup-settings-form" phx-submit="save-backup-settings">
+        <.input
+          field={@maintenance_form[:automatic]}
+          type="checkbox"
+          label="Enable automatic backups"
+        />
+        <.input field={@maintenance_form[:at]} type="time" label="Backup time" />
+        <.input field={@maintenance_form[:timezone]} label="Time zone" />
+        <a
+          id="backup-timezone-list"
+          class="settings-inline-link"
+          href="https://data.iana.org/time-zones/tzdb/zone.tab"
+          target="_blank"
+          rel="noopener noreferrer"
+        >IANA time zone list <span class="sr-only">(opens in a new tab)</span></a>
+        <div class="grid gap-3 sm:grid-cols-3">
+          <.input
+            field={@maintenance_form[:daily]}
+            type="number"
+            min="1"
+            max="30"
+            label="Daily copies"
+          />
+          <.input
+            field={@maintenance_form[:weekly]}
+            type="number"
+            min="0"
+            max="12"
+            label="Weekly copies"
+          />
+          <.input
+            field={@maintenance_form[:monthly]}
+            type="number"
+            min="0"
+            max="12"
+            label="Monthly copies"
+          />
+        </div>
+        <button type="submit" class="button button-primary">Save backup settings</button>
+      </.form>
+    </.settings_section>
+  </div>
+<% else %>
+  <p id="maintenance-unavailable" class="settings-description">
+    Backup controls are available in the production release.
+  </p>
+<% end %>

@@ -1,0 +1,17 @@
+name: parcelio-dev
+
+services:
+  scraper:
+    # Match the Universal Parcel Scraper image pinned in Dockerfile.
+    image: ghcr.io/plhery/universal-parcel-scraper:0.1509.8@sha256:cce7728432ab12b411bf8dffe203f7eb51b4def2313bd7eb481beaeb8dc8ecf3
+    environment:
+      SCRAPER_PROVIDERS: ""
+      SCRAPER_TOKEN: ${SCRAPER_TOKEN:-}
+      SCRAPER_CACHE_MS: ${SCRAPER_CACHE_MS:-600000}
+      SCRAPER_FAILURE_CACHE_MS: ${SCRAPER_FAILURE_CACHE_MS:-60000}
+    ports:
+      - "127.0.0.1:${PARCELIO_SCRAPER_PORT:-8080}:8080"
+    healthcheck:
+      interval: 2s
+      timeout: 3s
+      retries: 15

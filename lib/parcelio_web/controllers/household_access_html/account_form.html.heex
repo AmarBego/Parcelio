@@ -1,0 +1,70 @@
+<Layouts.app flash={@flash}>
+  <.access_panel heading={@page_title}>
+    <p>
+      <%= case @kind do %>
+        <% "setup" -> %>
+          Set up your own account to get started.
+        <% "invitation" -> %>
+          Join your household to track your deliveries and follow shared parcels.
+        <% "recovery" -> %>
+          Choose a password you can use to sign in again.
+      <% end %>
+    </p>
+    <.form
+      for={@form}
+      id="household-account-form"
+      action={~p"/household/accept/#{@kind}"}
+      class="form-stack"
+    >
+      <%= if @kind != "recovery" do %>
+        <.input
+          field={@form[:display_name]}
+          label="Display name"
+          autocomplete="nickname"
+          maxlength="80"
+          required
+        />
+        <.input
+          field={@form[:email]}
+          label="Email address"
+          type="email"
+          autocomplete="username"
+          maxlength="160"
+          readonly={!!@bound_email}
+          value={@bound_email || @form[:email].value}
+          required
+        />
+      <% end %>
+      <.input
+        field={@form[:password]}
+        type="password"
+        label="Password"
+        value=""
+        autocomplete="new-password"
+        minlength="12"
+        maxlength="72"
+        required
+      />
+      <.input
+        field={@form[:password_confirmation]}
+        type="password"
+        label="Confirm password"
+        value=""
+        autocomplete="new-password"
+        minlength="12"
+        maxlength="72"
+        required
+      />
+      <button class="button button-primary login-submit" id="household-account-submit">
+        <%= case @kind do %>
+          <% "setup" -> %>
+            Create account
+          <% "invitation" -> %>
+            Join household
+          <% "recovery" -> %>
+            Save new password
+        <% end %>
+      </button>
+    </.form>
+  </.access_panel>
+</Layouts.app>

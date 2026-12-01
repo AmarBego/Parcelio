@@ -1,0 +1,6 @@
+services:
+  app:
+    network_mode: none
+    networks: !reset []
+    ports: !reset []
+    depends_on: !reset {}
