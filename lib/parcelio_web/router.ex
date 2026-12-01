@@ -1,6 +1,7 @@
 defmodule ParcelioWeb.Router do
   use ParcelioWeb, :router
 
+  import ParcelioWeb.MobileAuth
   import ParcelioWeb.UserAuth
 
   scope "/", ParcelioWeb do
@@ -21,6 +22,32 @@ defmodule ParcelioWeb.Router do
     }
 
     plug :fetch_current_scope_for_user
+  end
+
+  pipeline :mobile_api do
+    plug :accepts, ["json"]
+    plug :no_store
+  end
+
+  pipeline :mobile_device do
+    plug :require_device
+  end
+
+  scope "/api/v1", ParcelioWeb.Mobile do
+    pipe_through :mobile_api
+
+    post "/session/exchange", SessionController, :exchange, log: false
+  end
+
+  scope "/api/v1", ParcelioWeb.Mobile do
+    pipe_through [:mobile_api, :mobile_device]
+
+    get "/session", SessionController, :show
+    delete "/session", SessionController, :delete
+    get "/parcels", ParcelController, :index, log: false
+    post "/parcels", ParcelController, :create, log: false
+    get "/parcels/:id", ParcelController, :show
+    post "/parcels/:id/refresh", ParcelController, :refresh
   end
 
   scope "/", ParcelioWeb do
@@ -55,6 +82,10 @@ defmodule ParcelioWeb.Router do
 
     post "/users/update-password", UserSessionController, :update_password
     delete "/users/log-out", UserSessionController, :delete
+    get "/mobile/authorize", MobileDeviceController, :authorize, log: false
+    post "/mobile/authorize", MobileDeviceController, :approve, log: false
+    get "/settings/devices/android", MobileDeviceController, :index
+    post "/settings/devices/android/:id/revoke", MobileDeviceController, :revoke
   end
 
   scope "/", ParcelioWeb do

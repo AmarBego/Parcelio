@@ -1,0 +1,146 @@
+defmodule ParcelioWeb.MobileAPITest do
+  use ParcelioWeb.ConnCase
+
+  import Parcelio.AccountsFixtures
+  alias Parcelio.{Accounts, Repo, Tracking}
+  alias Parcelio.Accounts.{MobileDevices, UserToken}
+
+  test "browser approval binds a short-lived one-use code to the Android app" do
+    user = user_fixture()
+    browser = log_in_user(build_conn(), user)
+    {verifier, challenge} = proof()
+    state = nonce()
+
+    assert redirected_to(
+             get(build_conn(), ~p"/mobile/authorize?#{%{challenge: challenge, state: state}}")
+           ) ==
+             ~p"/users/log-in"
+
+    html =
+      browser
+      |> post(~p"/mobile/authorize", %{pairing: %{challenge: challenge, state: state}})
+      |> html_response(200)
+      |> LazyHTML.from_document()
+
+    [link] = html |> LazyHTML.query("#return-to-android") |> LazyHTML.attribute("href")
+    uri = URI.parse(link)
+    assert uri.scheme == "io.github.amarbego.parcelio"
+    assert uri.path == "/pair"
+    assert %{"code" => code, "state" => ^state} = URI.decode_query(uri.query)
+
+    assert %{"error" => "invalid_pairing"} =
+             exchange(code, nonce()) |> json_response(401)
+
+    conn = exchange(code, verifier)
+    assert %{"token" => token} = json_response(conn, 201)
+    assert get_resp_header(conn, "cache-control") == ["private, no-store"]
+    refute Repo.get_by(UserToken, token: token)
+    refute Repo.get_by(UserToken, token: code)
+
+    assert %{"error" => "invalid_pairing"} = exchange(code, verifier) |> json_response(401)
+    assert %{"display_name" => _} = api(token) |> get(~p"/api/v1/session") |> json_response(200)
+    assert response(api(token) |> delete(~p"/api/v1/session"), 204) == ""
+
+    assert %{"error" => "device_unauthorized"} =
+             api(token) |> get(~p"/api/v1/session") |> json_response(401)
+  end
+
+  test "an older browser session must confirm the account password before approval" do
+    user = user_fixture()
+    old = DateTime.add(DateTime.utc_now(:second), -11, :minute)
+    browser = log_in_user(build_conn(), user, token_authenticated_at: old)
+    {_, challenge} = proof()
+    params = %{challenge: challenge, state: nonce()}
+
+    assert browser
+           |> post(~p"/mobile/authorize", %{pairing: params})
+           |> html_response(422)
+           |> LazyHTML.from_document()
+           |> LazyHTML.query("#approve-android-pairing input[type=password]")
+           |> LazyHTML.attribute("autocomplete") == ["current-password"]
+
+    assert browser
+           |> post(~p"/mobile/authorize", %{
+             pairing: Map.put(params, :password, valid_user_password())
+           })
+           |> html_response(200)
+           |> LazyHTML.from_document()
+           |> LazyHTML.query("#return-to-android")
+           |> LazyHTML.attribute("href") != []
+  end
+
+  test "device access preserves ownership and household visibility" do
+    alice = Accounts.Scope.for_user(user_fixture())
+    bob = Accounts.Scope.for_user(user_fixture(%{role: :member}))
+    token = paired_token(bob)
+
+    {:ok, private} = Tracking.create(alice, %{tracking_number: "MOBILEPRIV01"})
+
+    {:ok, shared} =
+      Tracking.create(alice, %{tracking_number: "MOBILESHARE01", visibility: :household})
+
+    browser_as_api = log_in_user(build_conn(), bob.user) |> get(~p"/api/v1/parcels")
+    assert %{"error" => "device_unauthorized"} = json_response(browser_as_api, 401)
+
+    assert %{"parcels" => [%{"id" => shared_id, "owned" => false}]} =
+             api(token) |> get(~p"/api/v1/parcels") |> json_response(200)
+
+    assert shared_id == shared.id
+
+    assert %{"parcel" => %{"id" => ^shared_id}, "events" => []} =
+             api(token) |> get(~p"/api/v1/parcels/#{shared.id}") |> json_response(200)
+
+    assert %{"error" => "parcel_not_found"} =
+             api(token) |> get(~p"/api/v1/parcels/#{private.id}") |> json_response(404)
+
+    assert %{"error" => "parcel_not_found"} =
+             api(token) |> post(~p"/api/v1/parcels/#{shared.id}/refresh") |> json_response(404)
+
+    conn =
+      post(api(token), ~p"/api/v1/parcels", %{
+        parcel: %{tracking_number: "MOBILENEW01", user_id: alice.user.id}
+      })
+
+    assert %{"parcel" => %{"id" => id, "owned" => true, "visibility" => "private"}} =
+             json_response(conn, 201)
+
+    assert Tracking.get_owned(bob, id)
+    refute Tracking.get(alice, id)
+    assert response(api(token) |> post(~p"/api/v1/parcels/#{id}/refresh"), 202) == ""
+  end
+
+  test "another member cannot revoke a device and existing account revocation invalidates it" do
+    scope = user_scope_fixture()
+    other = user_fixture(%{role: :member})
+    token = paired_token(scope)
+    assert [%{id: id}] = MobileDevices.list(scope)
+
+    browser = log_in_user(build_conn(), other)
+    conn = post(browser, ~p"/settings/devices/android/#{id}/revoke")
+    assert redirected_to(conn) == ~p"/settings/devices/android"
+    assert {:ok, ^id, _} = MobileDevices.authenticate(token)
+
+    Accounts.revoke_credentials(scope.user.id)
+    assert :error = MobileDevices.authenticate(token)
+  end
+
+  defp api(token), do: build_conn() |> put_req_header("x-parcelio-device-token", token)
+
+  defp exchange(code, verifier) do
+    post(build_conn(), ~p"/api/v1/session/exchange", %{code: code, verifier: verifier})
+  end
+
+  defp paired_token(scope) do
+    {verifier, challenge} = proof()
+    {:ok, code} = MobileDevices.approve(scope, challenge)
+    {:ok, token} = MobileDevices.exchange(code, verifier)
+    token
+  end
+
+  defp proof do
+    verifier = nonce()
+    {verifier, :sha256 |> :crypto.hash(verifier) |> Base.url_encode64(padding: false)}
+  end
+
+  defp nonce, do: 32 |> :crypto.strong_rand_bytes() |> Base.url_encode64(padding: false)
+end

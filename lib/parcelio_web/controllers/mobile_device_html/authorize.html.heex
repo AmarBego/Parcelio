@@ -1,0 +1,23 @@
+<Layouts.app flash={@flash}>
+  <.access_panel heading={@page_title}>
+    <p>Allow the Android app to access this account’s shipments.</p>
+    <.form
+      for={@form}
+      id="approve-android-pairing"
+      action={~p"/mobile/authorize"}
+      class="form-stack"
+    >
+      <.input field={@form[:challenge]} type="hidden" />
+      <.input field={@form[:state]} type="hidden" />
+      <.input
+        :if={@confirm_password?}
+        field={@form[:password]}
+        label="Confirm your password"
+        type="password"
+        autocomplete="current-password"
+        required
+      />
+      <button class="button button-primary login-submit" type="submit">Approve connection</button>
+    </.form>
+  </.access_panel>
+</Layouts.app>

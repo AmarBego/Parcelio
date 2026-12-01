@@ -1,0 +1,91 @@
+defmodule ParcelioWeb.Mobile.ParcelController do
+  use ParcelioWeb, :controller
+
+  alias Parcelio.Tracking
+
+  @summary_fields ~w(id tracking_number name carrier_name status status_text stage visibility
+                     archived_at delivered_at last_synced_at)a
+  @event_fields ~w(id occurred_at carrier_time description location stage recipient_action)a
+
+  def index(conn, params) do
+    with {:ok, section} <- section(params["section"]),
+         search when is_binary(search) and byte_size(search) <= 200 <-
+           Map.get(params, "search", "") do
+      scope = conn.assigns.current_scope
+      parcels = Enum.map(Tracking.list(scope, section, search), &summary(&1, scope))
+      json(conn, %{parcels: parcels})
+    else
+      _ -> failure(conn, :bad_request, "invalid_filter")
+    end
+  end
+
+  def show(conn, %{"id" => id}) do
+    scope = conn.assigns.current_scope
+
+    with {:ok, id} <- parcel_id(id),
+         %{} = parcel <- Tracking.get(scope, id) do
+      json(conn, %{
+        parcel: summary(parcel, scope),
+        events: Enum.map(Tracking.events(scope, parcel.id), &Map.take(&1, @event_fields))
+      })
+    else
+      _ -> failure(conn, :not_found, "parcel_not_found")
+    end
+  end
+
+  def create(conn, %{"parcel" => attrs}) when is_map(attrs) do
+    scope = conn.assigns.current_scope
+    attrs = Map.take(attrs, ~w(tracking_number name visibility))
+
+    case Tracking.create(scope, attrs) do
+      {:ok, parcel} ->
+        conn |> put_status(:created) |> json(%{parcel: summary(parcel, scope)})
+
+      {:error, %Ecto.Changeset{} = changeset} ->
+        errors =
+          Ecto.Changeset.traverse_errors(changeset, &ParcelioWeb.CoreComponents.translate_error/1)
+
+        conn
+        |> put_status(:unprocessable_content)
+        |> json(%{error: "invalid_parcel", fields: errors})
+
+      {:error, :not_found} ->
+        failure(conn, :not_found, "parcel_not_found")
+    end
+  end
+
+  def create(conn, _), do: failure(conn, :bad_request, "invalid_parcel")
+
+  def refresh(conn, %{"id" => id}) do
+    with {:ok, id} <- parcel_id(id),
+         {:ok, _} <- Tracking.schedule_refresh(conn.assigns.current_scope, id) do
+      send_resp(conn, :accepted, "")
+    else
+      {:error, :archived} -> failure(conn, :conflict, "parcel_archived")
+      {:error, :not_found} -> failure(conn, :not_found, "parcel_not_found")
+    end
+  end
+
+  defp section(nil), do: {:ok, :active}
+  defp section("active"), do: {:ok, :active}
+  defp section("delivered"), do: {:ok, :delivered}
+  defp section("archived"), do: {:ok, :archived}
+  defp section(_), do: :error
+
+  defp parcel_id(id) when byte_size(id) <= 19 do
+    case Integer.parse(id) do
+      {id, ""} when id in 1..9_223_372_036_854_775_807 -> {:ok, id}
+      _ -> {:error, :not_found}
+    end
+  end
+
+  defp parcel_id(_), do: {:error, :not_found}
+
+  defp summary(parcel, scope) do
+    parcel
+    |> Map.take(@summary_fields)
+    |> Map.put(:owned, parcel.user_id == scope.user.id)
+  end
+
+  defp failure(conn, status, code), do: conn |> put_status(status) |> json(%{error: code})
+end

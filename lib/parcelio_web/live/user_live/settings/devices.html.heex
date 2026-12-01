@@ -1,4 +1,10 @@
 <div class="panel settings-surface">
+  <.settings_section id="android-device-sessions" title="Android app">
+    <.link href={~p"/settings/devices/android"} class="settings-text-action">
+      Manage Android sessions <.icon name="hero-chevron-right" class="size-4" />
+    </.link>
+  </.settings_section>
+
   <.settings_section id="this-device" title="This device">
     <div class="settings-device-server">
       <%= if @push_key do %>
