@@ -68,14 +68,6 @@ defmodule ParcelioWeb.Layouts do
             >
               Settings
             </.nav_item>
-            <.nav_item
-              section={@section}
-              tab={:account}
-              path={~p"/settings/account"}
-              icon="hero-user-circle"
-            >
-              Account
-            </.nav_item>
           </nav>
         </aside>
         <header class="mobile-header">
@@ -98,7 +90,7 @@ defmodule ParcelioWeb.Layouts do
             Archive
           </.nav_item>
           <.nav_item
-            section={if(@section == :account, do: :settings, else: @section)}
+            section={@section}
             tab={:settings}
             path={~p"/settings"}
             icon="hero-cog-6-tooth"

@@ -1,20 +1,52 @@
-<div class="panel settings-surface">
+<div class="settings-surface">
+  <.settings_section
+    :if={
+      @intelligence.config.provider_selected ||
+        IntelligenceSettings.consent?(@intelligence.config)
+    }
+    id="manage-consent"
+    title={"Consent for " <> IntelligenceSettings.provider_label(@intelligence.config.provider)}
+  >
+    <p class="settings-label">
+      {if(IntelligenceSettings.consent?(@intelligence.config),
+        do: "Sharing allowed",
+        else: "Sharing off"
+      )}
+    </p>
+    <p :if={IntelligenceSettings.consent?(@intelligence.config)} class="settings-description">
+      Withdrawing consent stops new external assessments and switches AI-assisted mode to Local.
+    </p>
+    <p :if={!IntelligenceSettings.consent?(@intelligence.config)} class="settings-description">
+      Sharing starts once you choose AI-assisted mode, give consent, and verify the connection.
+    </p>
+    <button
+      :if={IntelligenceSettings.consent?(@intelligence.config)}
+      id="withdraw-intelligence-consent"
+      type="button"
+      phx-click="withdraw-consent"
+      phx-value-target={IntelligenceSettings.target(@intelligence.config)}
+      phx-disable-with="Withdrawing…"
+      class="button button-danger"
+      data-confirm="Withdraw permission to share shipment metadata with this provider?"
+    >Withdraw consent</button>
+  </.settings_section>
   <.settings_section
     id="external-privacy"
-    title="Metadata shared with the AI provider"
+    title="What the provider receives"
   >
     <div class="settings-prose">
       <p>
-        For ambiguous delivery estimates, Parcelio sends selected logistics facts such as shipment stages, the carrier’s estimate, and approximate geographical separation.
+        <strong>Shared</strong>
+        · Shipment stages, the carrier’s estimate, and approximate distance. These facts can still identify a shipment.
       </p>
       <p>
-        Tracking numbers, addresses, exact locations, parcel names, merchants, notes, and raw tracking responses stay in Parcelio.
+        <strong>Kept in Parcelio</strong>
+        · Tracking numbers, addresses, exact locations, names, merchants, notes, and raw carrier responses.
       </p>
-      <p>Minimized metadata can still identify a shipment.</p>
       <%= case @intelligence.config.provider_selected && @intelligence.config.provider do %>
         <% false -> %>
           <p>
-            External assessments are paused until a household administrator connects a provider.
+            A household administrator needs to connect a provider before sharing is available.
           </p>
         <% :openai -> %>
           <p>
@@ -45,46 +77,18 @@
           </p>
       <% end %>
     </div>
-    <details class="settings-disclosure" id="example-metadata">
+    <details
+      class="settings-disclosure"
+      id="example-metadata"
+      phx-mounted={JS.ignore_attributes("open")}
+    >
       <summary class="settings-text-action" id="example-metadata-title">
         Example metadata sent <.icon name="hero-chevron-down" class="size-4" />
       </summary>
       <p class="settings-description">
-        This example uses fictional shipment data. A value of <code>null</code>
-        means the detail is unavailable.
+        This fictional example uses <code>null</code> for unavailable details.
       </p>
       <pre class="settings-metadata" tabindex="0" aria-labelledby="example-metadata-title"><code id="example-metadata-json">{@metadata_example}</code></pre>
     </details>
-  </.settings_section>
-  <.settings_section
-    :if={
-      @intelligence.config.provider_selected ||
-        IntelligenceSettings.consent?(@intelligence.config)
-    }
-    id="manage-consent"
-    title={"Consent for " <> IntelligenceSettings.provider_label(@intelligence.config.provider)}
-  >
-    <p class="settings-label">
-      {if(IntelligenceSettings.consent?(@intelligence.config),
-        do: "Sharing allowed",
-        else: "Sharing off"
-      )}
-    </p>
-    <p :if={IntelligenceSettings.consent?(@intelligence.config)} class="settings-description">
-      Withdrawing consent stops new external shipment assessments. If AI-assisted mode is active, Parcelio switches to Local.
-    </p>
-    <p :if={!IntelligenceSettings.consent?(@intelligence.config)} class="settings-description">
-      Parcelio only shares shipment metadata after you select AI-assisted mode, give consent, and verify the connection.
-    </p>
-    <button
-      :if={IntelligenceSettings.consent?(@intelligence.config)}
-      id="withdraw-intelligence-consent"
-      type="button"
-      phx-click="withdraw-consent"
-      phx-value-target={IntelligenceSettings.target(@intelligence.config)}
-      phx-disable-with="Withdrawing…"
-      class="button button-danger"
-      data-confirm="Withdraw permission to share shipment metadata with this provider?"
-    >Withdraw consent</button>
   </.settings_section>
 </div>

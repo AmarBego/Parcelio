@@ -27,6 +27,7 @@ export const SettingsPage = {
       return
     }
     this.page = this.el.dataset.page
+    this.parent = this.el.dataset.parent
 
     this.hasUnsavedChanges = (leavingSettings) => {
       if (leavingSettings && this.el.dataset.hasDrafts === "true") return true
@@ -53,8 +54,17 @@ export const SettingsPage = {
 
   updated() {
     if (this.el.dataset.page !== this.page) {
+      const previous = this.page
       this.page = this.el.dataset.page
-      this.el.querySelector("#settings-title").focus({ preventScroll: true })
+      const returnLink = this.page === this.parent && this.el.querySelector(`[data-settings-page="${previous}"]`)
+      this.parent = this.el.dataset.parent
+      if (returnLink) {
+        returnLink.focus({ preventScroll: true })
+        returnLink.scrollIntoView({ block: "nearest", behavior: "instant" })
+      } else {
+        this.el.querySelector("#settings-title").focus({ preventScroll: true })
+        window.scrollTo({ top: 0, behavior: "instant" })
+      }
     }
   },
 

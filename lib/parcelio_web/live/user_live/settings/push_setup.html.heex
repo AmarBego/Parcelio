@@ -1,26 +1,25 @@
-<div class="panel settings-surface">
+<div class="settings-surface">
   <.settings_section id="web-push-configuration" title="Server configuration">
-    <div class="settings-prose">
-      <p>Use <code>mix web_push_ex.vapid</code> to generate a public and private key pair.</p>
-      <p>
+    <ol class="settings-steps">
+      <li>Generate keys with <code>mix web_push_ex.vapid</code>.</li>
+      <li>
         Set <code>VAPID_PUBLIC_KEY</code>, <code>VAPID_PRIVATE_KEY</code>, and
         <code>VAPID_SUBJECT</code>
-        in your server environment. For Docker Compose, set them in <code>.env</code>
-        and recreate the app container.
-        Use a <code>mailto:</code>
-        or HTTPS contact URL as the subject.
-      </p>
-      <p>
-        Keep the same keys across restarts and restores so existing devices can keep receiving notifications.
-      </p>
-    </div>
+        on the server. Use a <code>mailto:</code>
+        or HTTPS contact URL for the subject.
+      </li>
+      <li>
+        For Docker Compose, set these values in <code>.env</code> and recreate the app container.
+      </li>
+    </ol>
+    <p class="settings-description">
+      Keep the same keys across restarts and restores so registered devices keep receiving alerts.
+    </p>
   </.settings_section>
-  <.settings_section id="web-push-browser" title="Browser requirements">
-    <div class="settings-prose">
-      <p>Open Parcelio over HTTPS in a browser that supports Web Push.</p>
-      <p>
-        On iPhone or iPad, use Add to Home Screen in the share menu and open the installed app to enable notifications.
-      </p>
-    </div>
+  <.settings_section id="web-push-browser" title="On your device">
+    <p>Open Parcelio over HTTPS in a browser with Web Push support.</p>
+    <p class="settings-description">
+      On iPhone or iPad, choose Add to Home Screen from the share menu, then enable notifications in the installed app.
+    </p>
   </.settings_section>
 </div>

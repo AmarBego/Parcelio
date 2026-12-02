@@ -1,10 +1,10 @@
 # Browser notifications
 
-Choose a delivery method in **Settings → Devices**. Use **Settings → Notifications** to choose which shipment changes should alert you.
+Choose a delivery method in **Settings → Devices**. Use **Settings → Shipment notifications** to choose which shipment changes should alert you.
 
 ## While Parcelio is open
 
-Open Parcelio over HTTPS, click **Notify while Parcelio is open**, and allow browser notifications. Leave a signed-in Parcelio tab or installed app window open, for example the shipment overview. It can be minimized. This option doesn’t need VAPID keys or a browser push service, so it works even if you leave Google push off in Brave.
+Open Parcelio over HTTPS, click **Enable tab alerts**, and allow browser notifications. Leave a signed-in Parcelio tab or installed app window open, for example the shipment overview. It can be minimized. This option doesn’t need VAPID keys or a browser push service, so it works even if you leave Google push off in Brave.
 
 Closing the last Parcelio tab or app window stops new tab alerts. Alerts can also pause while the browser suspends the tab, the computer sleeps, or the connection drops. An installed desktop PWA behaves the same way. Parcelio cannot keep it running in the system tray after you close its window.
 
@@ -28,6 +28,6 @@ Chrome uses Google’s push service. Desktop Firefox uses Mozilla’s, Edge on W
 
 2. Under `app.environment` in `compose.yaml`, set `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` to the generated values. Set `VAPID_SUBJECT` to a contact URI such as `mailto:admin@example.com`. With the repository’s templated Compose file, put these settings in `.env`.
 3. Run `docker compose up -d --no-build --wait app` to apply the new environment. Keep the private key secret and preserve both keys with your deployment secrets so existing subscriptions keep working.
-4. Open Parcelio over HTTPS. Go to **Settings → Devices → Enable Web Push on this device** and allow notifications when prompted. On iPhone and iPad, add Parcelio to the Home Screen and open it from there before enabling notifications.
+4. Open Parcelio over HTTPS. Go to **Settings → Devices → Enable Web Push** and allow notifications when prompted. On iPhone and iPad, add Parcelio to the Home Screen and open it from there before enabling notifications.
 
 If you replaced the server’s VAPID key pair, remove the old browser registration under **Settings → Devices**, then enable notifications again with the new key.

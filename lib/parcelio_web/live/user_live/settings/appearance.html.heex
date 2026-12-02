@@ -1,16 +1,8 @@
-<div id="accent-picker" phx-hook="AccentPicker" phx-update="ignore" class="panel settings-surface">
+<div id="accent-picker" phx-hook="AccentPicker" phx-update="ignore" class="settings-surface">
   <.settings_section id="appearance-accent" title="Accent color">
     <div class="accent-swatches" role="group" aria-label="Accent colors">
       <button
-        :for={
-          {name, color} <- [
-            {"Ocean", "#2580e2"},
-            {"Pine", Layouts.default_accent()},
-            {"Iris", "#6954cd"},
-            {"Plum", "#a9538d"},
-            {"Copper", "#b75c30"}
-          ]
-        }
+        :for={{name, color} <- accent_choices()}
         id={"accent-" <> String.downcase(name)}
         type="button"
         class="accent-swatch"
@@ -59,10 +51,6 @@
         data-default={Layouts.default_accent()}
       >Reset to default</button>
     </div>
+    <span id="appearance-feedback" class="appearance-feedback settings-description" role="status"></span>
   </.settings_section>
-  <div class="settings-note">
-    <.icon name="hero-information-circle" class="size-[18px] shrink-0" />
-    <span>Your accent color is saved to your account.</span>
-    <span id="appearance-feedback" class="appearance-feedback" role="status"></span>
-  </div>
 </div>

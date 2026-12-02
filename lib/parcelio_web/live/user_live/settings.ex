@@ -65,8 +65,8 @@ defmodule ParcelioWeb.UserLive.Settings do
     socket
     |> refresh_intelligence()
     |> assign(
-      device_count: length(Notifications.list_devices(scope)),
       maintenance_warning: maintenance && maintenance.warning,
+      tracking_mode: if(socket.assigns.administrator?, do: Schedule.mode(scope.user)),
       preference_count:
         Enum.count(Notifications.kinds(), fn {_, key} ->
           scope.user.notification_preferences[key] == true
@@ -192,8 +192,12 @@ defmodule ParcelioWeb.UserLive.Settings do
       )
       when is_binary(color) do
     case Accounts.save_accent(socket.assigns.current_scope, color) do
-      {:ok, _} -> {:reply, %{saved: true}, socket}
-      _ -> {:reply, %{saved: false}, socket}
+      {:ok, user} ->
+        socket = update(socket, :current_scope, &put_in(&1.user.accent_color, user.accent_color))
+        {:reply, %{saved: true}, socket}
+
+      _ ->
+        {:reply, %{saved: false}, socket}
     end
   end
 
@@ -587,6 +591,7 @@ defmodule ParcelioWeb.UserLive.Settings do
         %{
           id: device.id,
           label: device.label,
+          android?: !is_nil(device.mobile_session_id),
           registered_on: DateTime.to_date(device.inserted_at),
           current?: device.id == current_id
         }
@@ -596,28 +601,21 @@ defmodule ParcelioWeb.UserLive.Settings do
   end
 
   defp notification_groups do
-    labels = Map.new(Notifications.kinds(), fn {label, key} -> {key, label} end)
-
-    Enum.map(
-      [
-        {"Delivery",
-         [
-           {"out_for_delivery", "A parcel is on its way to the delivery address."},
-           {"delivered", "A carrier marks a parcel as delivered."}
-         ]},
-        {"Problems and changes",
-         [
-           {"exception", "A carrier reports a problem with a shipment."},
-           {"recipient_action", "A shipment needs something from you."},
-           {"estimate", "A carrier changes the expected delivery."},
-           {"delivery_intelligence", "Parcelio flags a possible delay or a missed estimate."}
-         ]},
-        {"Tracking activity", [{"events", "A carrier posts a new tracking scan."}]}
-      ],
-      fn {group, items} ->
-        {group, Enum.map(items, fn {key, detail} -> {key, Map.fetch!(labels, key), detail} end)}
-      end
-    )
+    [
+      {"Delivery updates",
+       [
+         {"out_for_delivery", "Out for delivery"},
+         {"delivered", "Delivered"},
+         {"estimate", "Delivery estimate changes"},
+         {"events", "New tracking scans"}
+       ]},
+      {"Needs attention",
+       [
+         {"exception", "Delivery problems"},
+         {"recipient_action", "Action needed from you"},
+         {"delivery_intelligence", "Possible delays flagged by Delivery Intelligence"}
+       ]}
+    ]
   end
 
   defp connection_status(intelligence) do
@@ -629,20 +627,6 @@ defmodule ParcelioWeb.UserLive.Settings do
       intelligence.tested? -> {"Connection verified", :success}
       true -> {"Verification required", :warning}
     end
-  end
-
-  defp connection_action(intelligence) do
-    cond do
-      intelligence.config.connection_error -> "Review connection"
-      connection_configured?(intelligence) -> "Manage connection"
-      true -> "Choose a provider or connect an API key"
-    end
-  end
-
-  defp provider_description(%{config: %{provider_selected: false}}), do: "Choose an AI provider"
-
-  defp provider_description(intelligence) do
-    "#{IntelligenceSettings.provider_label(intelligence.config.provider)} · #{connection_action(intelligence)}"
   end
 
   defp connection_configured?(intelligence) do

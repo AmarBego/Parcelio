@@ -1,28 +1,28 @@
 <Layouts.app flash={@flash} current_scope={@current_scope} section={:settings}>
-  <section class="panel settings-surface p-5" aria-labelledby="android-sessions-heading">
-    <.link href={~p"/settings/devices"} class="settings-text-action">Back to devices</.link>
-    <h1 id="android-sessions-heading" class="mt-2 text-xl font-semibold">Android sessions</h1>
-    <p :if={@devices == []} class="mt-4 settings-description">No connected Android sessions.</p>
-    <ul :if={@devices != []} id="android-sessions" class="mt-4 settings-devices">
-      <li :for={device <- @devices} id={"android-device-#{device.id}"}>
-        <.icon name="hero-device-phone-mobile" class="size-5 settings-device-icon shrink-0" />
-        <div class="settings-device-copy">
-          <p class="settings-label">Parcelio for Android</p>
-          <p class="settings-description">
-            Connected
-            <time datetime={DateTime.to_iso8601(device.inserted_at)}>
-              {Calendar.strftime(device.inserted_at, "%b %-d, %Y at %H:%M UTC")}
-            </time>
-          </p>
-        </div>
-        <.form
-          for={@revoke_form}
-          id={"revoke-android-device-#{device.id}"}
-          action={~p"/settings/devices/android/#{device.id}/revoke"}
-        >
-          <button class="button settings-quiet-button" type="submit">Disconnect</button>
-        </.form>
-      </li>
-    </ul>
-  </section>
+  <.settings_shell action={:android_sessions}>
+    <div class="settings-card settings-card-body">
+      <p :if={@devices == []} class="settings-description">No connected Android sessions.</p>
+      <ul :if={@devices != []} id="android-sessions" class="settings-devices">
+        <li :for={device <- @devices} id={"android-device-#{device.id}"}>
+          <.icon name="hero-device-phone-mobile" class="size-5 settings-device-icon shrink-0" />
+          <div class="settings-device-copy">
+            <p class="settings-label">Parcelio for Android</p>
+            <p class="settings-description">
+              Connected
+              <time datetime={DateTime.to_iso8601(device.inserted_at)}>
+                {Calendar.strftime(device.inserted_at, "%b %-d, %Y at %H:%M UTC")}
+              </time>
+            </p>
+          </div>
+          <.form
+            for={@revoke_form}
+            id={"revoke-android-device-#{device.id}"}
+            action={~p"/settings/devices/android/#{device.id}/revoke"}
+          >
+            <button class="button settings-quiet-button" type="submit">Disconnect</button>
+          </.form>
+        </li>
+      </ul>
+    </div>
+  </.settings_shell>
 </Layouts.app>

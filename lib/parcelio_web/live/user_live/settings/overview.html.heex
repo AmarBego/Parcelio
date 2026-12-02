@@ -1,28 +1,72 @@
-<nav class="panel settings-directory" aria-label="Settings destinations">
-  <.settings_link
-    :for={item <- Enum.drop(destinations(@administrator?), 1)}
-    id={"settings-overview-#{item.id}"}
-    path={item.path}
-    navigate?={item.id == :household}
-    title={item.title}
-    description={
-      if(item.id == :maintenance, do: @maintenance_warning || item.summary, else: item.summary)
-    }
-    icon={item.icon}
-  >
-    <:value :if={item.id not in [:appearance, :household, :maintenance]}>
-      <%= case item.id do %>
-        <% :tracking -> %>
-          {if(Schedule.mode(@current_scope.user) == :fixed, do: "Fixed", else: "Adaptive")}
-        <% :intelligence -> %>
-          {mode_label(@intelligence.config.mode)}
-        <% :notifications -> %>
-          {@preference_count} enabled
-        <% :devices -> %>
-          {@device_count} registered
-        <% :account -> %>
-          {@current_scope.user.email}
-      <% end %>
-    </:value>
-  </.settings_link>
+<nav id="settings-directory" class="settings-groups" aria-label="Settings categories">
+  <.settings_section id="settings-account-group" title="Account" rows>
+    <.settings_link
+      id="settings-overview-account"
+      page={:account}
+      title={Parcelio.Accounts.User.display_name(@current_scope.user)}
+      description={@current_scope.user.email || "Sign-in and security"}
+    >
+      <:leading>
+        <.account_avatar user={@current_scope.user} /><span class="sr-only">Manage account for</span>
+      </:leading>
+      <:value>{if(@administrator?, do: "Administrator", else: "Member")}</:value>
+    </.settings_link>
+    <.settings_link
+      id="settings-overview-devices"
+      page={:devices}
+      description="Browsers and Android sessions"
+      icon="hero-device-phone-mobile"
+    />
+  </.settings_section>
+
+  <.settings_section id="settings-preferences-group" title="Preferences" rows>
+    <.settings_link id="settings-overview-appearance" page={:appearance} icon="hero-swatch">
+      <:value>
+        <span class="settings-accent-dot" aria-hidden="true"></span>
+        {if(@current_scope.user.accent_color,
+          do: accent_name(@current_scope.user.accent_color),
+          else: "Accent color"
+        )}
+      </:value>
+    </.settings_link>
+    <.settings_link id="settings-overview-notifications" page={:notifications} icon="hero-bell">
+      <:value>
+        {if(@preference_count == 0, do: "Off", else: "#{@preference_count} enabled")}
+      </:value>
+    </.settings_link>
+    <.settings_link
+      id="settings-overview-intelligence"
+      page={:intelligence}
+      description="Assess carrier delivery estimates"
+      icon="hero-truck"
+    >
+      <:value>{mode_label(@intelligence.active_mode)}</:value>
+    </.settings_link>
+  </.settings_section>
+
+  <.settings_section id="settings-household-group" title="Household" rows>
+    <.settings_link
+      id="settings-overview-household"
+      page={:household}
+      title={if(@administrator?, do: "Members and invitations", else: "Members")}
+      icon="hero-user-group"
+    />
+    <.settings_link
+      :if={@administrator?}
+      id="settings-overview-tracking"
+      page={:tracking}
+      icon="hero-arrow-path"
+    >
+      <:value>
+        {if(@tracking_mode == :fixed, do: "Fixed", else: "Adaptive")}
+      </:value>
+    </.settings_link>
+    <.settings_link
+      :if={@administrator?}
+      id="settings-overview-maintenance"
+      page={:maintenance}
+      description={@maintenance_warning}
+      icon="hero-archive-box"
+    />
+  </.settings_section>
 </nav>

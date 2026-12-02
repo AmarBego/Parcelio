@@ -1,95 +1,99 @@
-<div class="panel settings-surface">
-  <.settings_section id="android-device-sessions" title="Android app">
-    <.link href={~p"/settings/devices/android"} class="settings-text-action">
-      Manage Android sessions <.icon name="hero-chevron-right" class="size-4" />
-    </.link>
-  </.settings_section>
-
-  <.settings_section id="browser-open-notifications" title="While Parcelio is open">
-    <p class="settings-description">
-      Keep a Parcelio tab or installed app window open and signed in. This option needs no Web Push service.
-    </p>
+<div class="settings-surface">
+  <div id="android-device-sessions" class="settings-card">
+    <.settings_link
+      id="manage-android-sessions"
+      page={:android_sessions}
+      description="View or disconnect paired phones"
+      icon="hero-device-phone-mobile"
+    />
+  </div>
+  <.settings_section id="browser-open-notifications" title="This browser" rows>
     <div
       id="browser-alert-settings"
       phx-hook="BrowserAlertSettings"
       phx-update="ignore"
       data-account-id={@current_scope.user.id}
-      class="settings-current-device"
+      class="settings-device-row"
     >
-      <p id="browser-alert-status" class="settings-label" role="status">Checking this browser…</p>
       <div>
-        <button
-          id="toggle-browser-alerts"
-          type="button"
-          class="button button-primary"
-          aria-describedby="browser-alert-status"
-          hidden
-        >
-          Notify while Parcelio is open
-        </button>
-      </div>
-    </div>
-  </.settings_section>
-
-  <.settings_section id="this-device" title="When no Parcelio tab is open">
-    <p class="settings-description">
-      Web Push uses your browser’s push service. In Brave, enable “Use Google services for push messaging” and relaunch the browser, or use tab alerts above.
-    </p>
-    <div class="settings-device-server">
-      <%= if @push_key do %>
-        <p class="settings-description">Web Push is configured on this server.</p>
-      <% else %>
-        <p class="settings-label" id="push-server-unavailable">
-          Push notifications are not configured on this server.
+        <p class="settings-label">Tab alerts</p>
+        <p id="browser-alert-status" class="settings-description" role="status">
+          Checking this browser…
         </p>
-        <.link
-          :if={@administrator?}
-          patch={~p"/settings/devices/setup"}
-          class="settings-text-action"
-          id="push-setup-link"
-        >
-          Self-hosting setup <.icon name="hero-chevron-right" class="size-4" />
-        </.link>
-      <% end %>
+      </div>
+      <button
+        id="toggle-browser-alerts"
+        type="button"
+        class="button button-secondary"
+        aria-describedby="browser-alert-status"
+        hidden
+      >
+        Enable tab alerts
+      </button>
     </div>
-    <div
-      id="push-device"
-      phx-hook="PushDevice"
-      phx-update="ignore"
-      data-key={@push_key}
-      class="settings-current-device"
-    >
-      <p id="push-device-state" class="settings-label" role="status">Checking this browser…</p>
-      <p id="push-device-detail" class="settings-description"></p>
-      <div id="push-device-activation" hidden>
-        <.input
-          field={@device_form[:name]}
-          id="push-device-name"
-          label="Device name (optional)"
-          maxlength="80"
-        />
-        <button
-          id="register-device"
-          type="button"
-          class="button button-primary"
-          aria-describedby="push-device-detail"
-        >
-          Enable Web Push on this device
-        </button>
+
+    <div id="this-device" class="settings-device-row">
+      <div>
+        <p class="settings-label">Web Push</p>
+        <p :if={@push_key} class="settings-description">
+          Receive alerts even when Parcelio is closed.
+        </p>
+        <p :if={!@push_key} class="settings-description" id="push-server-unavailable">
+          {if(@administrator?,
+            do: "Set up Web Push to receive alerts when Parcelio is closed.",
+            else: "A household administrator can enable alerts when Parcelio is closed."
+          )}
+        </p>
+      </div>
+      <.link
+        :if={!@push_key && @administrator?}
+        patch={~p"/settings/devices/setup"}
+        class="button button-secondary"
+        id="push-setup-link"
+      >
+        Set up Web Push
+      </.link>
+      <div
+        hidden={!@push_key}
+        id="push-device"
+        phx-hook="PushDevice"
+        phx-update="ignore"
+        data-key={@push_key}
+        class="settings-push-state"
+      >
+        <p id="push-device-state" class="settings-label" role="status">Checking this browser…</p>
+        <p id="push-device-detail" class="settings-description"></p>
+        <div id="push-device-activation" hidden>
+          <.input
+            field={@device_form[:name]}
+            id="push-device-name"
+            label="Device name (optional)"
+            maxlength="80"
+          />
+          <button
+            id="register-device"
+            type="button"
+            class="button button-primary"
+            aria-describedby="push-device-detail"
+          >Enable Web Push</button>
+        </div>
       </div>
     </div>
   </.settings_section>
-  <.settings_section id="registered-devices" title="Registered devices">
+  <.settings_section id="registered-devices" title="Devices with push alerts">
     <p :if={@device_count == 0} class="settings-description" id="empty-push-devices">
-      No devices registered yet.
+      No devices registered for push alerts.
     </p>
-    <ul id="push-devices" phx-update="stream" class="settings-devices">
+    <ul id="push-devices" phx-update="stream" hidden={@device_count == 0} class="settings-devices">
       <li :for={{id, device} <- @streams.devices} id={id}>
-        <.icon name="hero-device-phone-mobile" class="size-5 settings-device-icon shrink-0" />
+        <.icon
+          name={if(device.android?, do: "hero-device-phone-mobile", else: "hero-globe-alt")}
+          class="size-5 settings-device-icon shrink-0"
+        />
         <div class="settings-device-copy">
           <p class="settings-label">{device.label}</p>
           <p class="settings-description">
-            <span :if={device.current?}>This device · </span>
+            <span :if={device.current?}>This browser · </span>
             Registered
             <time datetime={Date.to_iso8601(device.registered_on)}>
               {Calendar.strftime(device.registered_on, "%b %-d, %Y")}
@@ -102,8 +106,8 @@
           class="button settings-quiet-button"
           phx-click="remove-device"
           phx-value-id={device.id}
-          data-confirm={"Remove #{device.label} from your registered devices?"}
-          aria-label={"Remove #{device.label}"}
+          data-confirm={"Remove push alerts for #{device.label}?"}
+          aria-label={"Remove push alerts for #{device.label}"}
         >Remove</button>
       </li>
     </ul>

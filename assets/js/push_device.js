@@ -49,7 +49,7 @@ function subscriptionError(error) {
     case "InvalidAccessError":
       return "The server’s Web Push public key is invalid. Ask your administrator to check the VAPID configuration."
     case "InvalidStateError":
-      return "Reload this page. If the server’s Web Push key changed, remove this browser from Registered devices and enable notifications again."
+      return "Reload this page. If the server’s Web Push key changed, remove this browser from Devices with push alerts, then enable notifications again."
     default:
       return "The browser couldn’t create a push subscription. Reload this page and try again."
   }

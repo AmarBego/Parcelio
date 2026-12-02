@@ -1,7 +1,7 @@
 <.form
   for={@edit_form}
   id="account-preferences"
-  class="panel settings-surface"
+  class="settings-surface"
   phx-change="edit-settings"
   phx-submit="save-preferences"
   data-dirty={to_string(@dirty?)}
@@ -10,29 +10,27 @@
     :for={{group, items} <- notification_groups()}
     id={"notifications-#{Phoenix.Naming.underscore(group) |> String.replace(" ", "-")}"}
     title={group}
+    rows
   >
-    <div class="settings-checklist">
-      <div :for={{key, label, detail} <- items} class="settings-check-row">
-        <.input
-          name={"#{@edit_form.name}[#{key}]"}
-          id={"preferences-#{key}"}
-          checked={@edit_form.params[key]}
-          label={label}
-          type="checkbox"
-          aria-describedby={"preferences-#{key}-description"}
-        />
-        <p id={"preferences-#{key}-description"} class="settings-description">{detail}</p>
-      </div>
+    <div class="settings-switches">
+      <.input
+        :for={{key, label} <- items}
+        field={@edit_form[key]}
+        id={"preferences-#{key}"}
+        label={label}
+        type="checkbox"
+        role="switch"
+      />
     </div>
   </.settings_section>
+  <p class="settings-footnote">Individual parcels can override these alerts.</p>
   <.settings_actions id="notifications" dirty?={@dirty?} />
 </.form>
-<div class="panel settings-directory settings-related">
+<div class="settings-card settings-related">
   <.settings_link
     id="notifications-devices"
-    path={~p"/settings/devices"}
-    title="Devices"
-    description="Choose tab alerts or Web Push in your browser."
+    page={:devices}
+    title="Manage notification devices"
     icon="hero-device-phone-mobile"
   />
 </div>

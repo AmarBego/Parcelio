@@ -1,51 +1,44 @@
-<div class="panel settings-surface">
-  <.settings_section id="account-information" title="Account information">
-    <dl class="settings-data">
-      <div>
-        <dt>Sign-in email</dt>
-        <dd>{@current_scope.user.email}</dd>
-      </div>
-    </dl>
-  </.settings_section>
-  <.settings_section id="account-security" title="Password and security">
+<div class="settings-groups">
+  <div id="account-information" class="settings-card settings-profile">
+    <.account_avatar user={@current_scope.user} />
+    <div class="settings-link-copy">
+      <strong>{Parcelio.Accounts.User.display_name(@current_scope.user)}</strong>
+      <span :if={@current_scope.user.email} class="settings-description">{@current_scope.user.email}</span>
+    </div>
+    <span class="settings-profile-role">{if(@administrator?, do: "Administrator", else: "Member")}</span>
+  </div>
+
+  <.settings_section id="account-security" title="Sign-in" rows>
+    <.settings_link id="change-password" page={:password} icon="hero-lock-closed" />
     <.settings_link
-      id="change-password"
-      path={~p"/settings/account/password"}
-      title="Change password"
-      description="Update the password you use to sign in."
-      icon="hero-lock-closed"
+      :if={@administrator?}
+      id="manage-single-sign-on"
+      page={:single_sign_on}
+      description="Household OpenID Connect provider"
+      icon="hero-key"
     />
   </.settings_section>
+
   <.settings_section
-    :if={@administrator? || @oidc_provider || @oidc_identity}
+    :if={@oidc_identity || @oidc_provider}
     id="account-single-sign-on"
-    title="Single sign-on"
+    title="Linked sign-in"
   >
-    <div :if={@administrator?}>
-      <.link
-        href={~p"/settings/account/single-sign-on"}
-        id="manage-single-sign-on"
-        class="settings-text-action"
-      >
-        Configure OpenID Connect
-      </.link>
-    </div>
     <.form
-      :if={@oidc_identity || @oidc_provider}
       for={@oidc_link_form}
       id="oidc-link-form"
       action={~p"/auth/oidc/link"}
       method={if(@oidc_identity, do: "delete", else: "post")}
-      class="form-stack mt-3"
+      class="settings-fields settings-credential-form"
     >
       <p class="settings-description">
         <%= cond do %>
           <% @oidc_identity && @oidc_provider && @oidc_identity.issuer == @oidc_provider.issuer -> %>
-            This account is linked to {@oidc_provider.label}.
+            Connected to {@oidc_provider.label}.
           <% @oidc_identity -> %>
-            This account has a link to an inactive provider. Disconnect to remove the link.
+            This sign-in provider is inactive. You can disconnect it below.
           <% true -> %>
-            Connect your existing Parcelio account to {@oidc_provider.label}. Your local password stays active.
+            Link {@oidc_provider.label} to this account. Your Parcelio password stays active.
         <% end %>
       </p>
       <.input
@@ -55,16 +48,15 @@
         autocomplete="current-password"
         required
       />
-      <div>
-        <button type="submit" class="button button-secondary">
-          {if(@oidc_identity, do: "Disconnect external sign-in", else: "Link external sign-in")}
-        </button>
-      </div>
+      <button type="submit" class="button button-secondary">
+        {if(@oidc_identity, do: "Disconnect external sign-in", else: "Link external sign-in")}
+      </button>
     </.form>
   </.settings_section>
-  <.settings_section id="account-session" title="Session">
-    <.link href={~p"/users/log-out"} method="delete" class="button button-secondary">
-      <.icon name="hero-arrow-right-on-rectangle" class="size-[18px]" /> Sign out
+  <div id="account-session" class="settings-card">
+    <.link href={~p"/users/log-out"} method="delete" class="settings-link settings-sign-out">
+      <span class="settings-link-icon"><.icon name="hero-arrow-right-on-rectangle" class="size-5" /></span>
+      Sign out
     </.link>
-  </.settings_section>
+  </div>
 </div>

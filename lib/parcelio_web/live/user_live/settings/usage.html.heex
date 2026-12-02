@@ -1,8 +1,8 @@
-<div class="panel settings-surface">
+<div class="settings-surface">
   <.settings_section
     id="intelligence-usage"
     title="Requests and spending"
-    description={"Totals across providers. Monthly figures unless otherwise shown. Usage follows #{@intelligence.config.timezone}."}
+    description={"Monthly totals across providers, in #{@intelligence.config.timezone}."}
   >
     <p :if={usage_limit(@intelligence)} class="settings-error" id="usage-limit">
       {usage_limit(@intelligence)}
@@ -14,7 +14,7 @@
       </div>
     </dl>
     <p class="settings-description">
-      Budget reservations account for requests in progress or requests whose final cost is unknown.
+      Reserved amounts cover unfinished requests and unconfirmed costs.
     </p>
   </.settings_section>
   <.settings_section id="intelligence-errors" title="Recent failures">

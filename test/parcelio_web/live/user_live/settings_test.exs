@@ -17,8 +17,18 @@ defmodule ParcelioWeb.UserLive.SettingsTest do
     %{conn: conn} = register_and_log_in_user(context)
     {:ok, view, _html} = live(conn, ~p"/settings")
 
-    assert has_element?(view, "#settings-overview-devices[href='/settings/devices']")
-    assert has_element?(view, "#settings-overview-account[href='/settings/account']")
+    assert has_element?(
+             view,
+             "#settings-account-group #settings-overview-devices[href='/settings/devices']"
+           )
+
+    assert has_element?(
+             view,
+             "#settings-account-group #settings-overview-account[href='/settings/account']"
+           )
+
+    assert has_element?(view, "#settings-preferences-group #settings-overview-notifications")
+    assert has_element?(view, "#settings-household-group #settings-overview-tracking")
     refute has_element?(view, "#password-form")
     refute has_element?(view, "#delivery-api-key")
 
@@ -29,11 +39,38 @@ defmodule ParcelioWeb.UserLive.SettingsTest do
     view |> element("#change-password") |> render_click()
     assert_patch(view, ~p"/settings/account/password")
     assert has_element?(view, "#password-form")
+
+    view |> element("#settings-back") |> render_click()
+    assert_patch(view, ~p"/settings/account")
+    view |> element("#settings-back") |> render_click()
+    assert_patch(view, ~p"/settings")
+  end
+
+  test "the directory shows an accent saved in the same settings session", context do
+    %{conn: conn} = register_and_log_in_user(context)
+    {:ok, view, _} = live(conn, ~p"/settings/appearance")
+    render_hook(view, "save-accent", %{"color" => "#6954cd"})
+    view |> element("#settings-back") |> render_click()
+    assert has_element?(view, "#settings-overview-appearance .settings-link-value", "Iris")
+  end
+
+  test "members see their personal settings and household directory", %{conn: conn} do
+    member = Parcelio.AccountsFixtures.user_fixture(%{role: :member})
+    {:ok, view, _} = conn |> log_in_user(member) |> live(~p"/settings")
+
+    assert has_element?(view, "#settings-preferences-group #settings-overview-intelligence")
+    assert has_element?(view, "#settings-household-group #settings-overview-household")
+    refute has_element?(view, "#settings-overview-tracking")
+    refute has_element?(view, "#settings-overview-maintenance")
   end
 
   test "settings save account notification preferences", context do
     %{conn: conn, user: user} = register_and_log_in_user(context)
     {:ok, view, _html} = live(conn, ~p"/settings/notifications")
+
+    for {_label, key} <- Parcelio.Notifications.kinds() do
+      assert has_element?(view, "#account-preferences #preferences-#{key}[role=switch]")
+    end
 
     view
     |> form("#account-preferences", %{"preferences" => %{"delivered" => "true"}})
@@ -42,6 +79,33 @@ defmodule ParcelioWeb.UserLive.SettingsTest do
     updated = Parcelio.Accounts.get_user_by_email(user.email)
     assert updated.notification_preferences["delivered"]
     refute updated.notification_preferences["events"]
+  end
+
+  test "a previously registered browser can be identified and removed while Web Push is off",
+       context do
+    %{conn: conn, scope: scope} = register_and_log_in_user(context)
+    vapid = Application.get_env(:web_push_ex, :vapid, [])
+    Application.put_env(:web_push_ex, :vapid, [])
+    on_exit(fn -> Application.put_env(:web_push_ex, :vapid, vapid) end)
+
+    {key, _private} = :crypto.generate_key(:ecdh, :prime256v1)
+    endpoint = "https://fcm.googleapis.com/fcm/send/settings-browser"
+
+    {:ok, device} =
+      Parcelio.Notifications.register_device(scope, %{
+        "endpoint" => endpoint,
+        "keys" => %{
+          "p256dh" => Base.url_encode64(key, padding: false),
+          "auth" => Base.url_encode64(:crypto.strong_rand_bytes(16), padding: false)
+        }
+      })
+
+    {:ok, view, _} = live(conn, ~p"/settings/devices")
+    assert has_element?(view, "#push-server-unavailable")
+    view |> element("#push-device") |> render_hook("identify-device", %{endpoint: endpoint})
+    assert has_element?(view, "#devices-#{device.id}", "This browser")
+    view |> element("#remove-devices-#{device.id}") |> render_click()
+    assert has_element?(view, "#empty-push-devices")
   end
 
   test "tracking defaults to Adaptive and persists Fixed when saved", context do

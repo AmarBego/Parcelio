@@ -10,7 +10,6 @@ defmodule ParcelioWeb.UserLive.MaintenanceTest do
     member = user_fixture(%{role: :member})
     conn = log_in_user(conn, member)
     assert {:ok, view, _} = live(conn, ~p"/settings")
-    refute has_element?(view, "#settings-nav-maintenance")
     refute has_element?(view, "#settings-overview-maintenance")
     assert {:error, {:redirect, %{to: "/settings"}}} = live(conn, ~p"/settings/maintenance")
     assert {:error, :forbidden} = Maintenance.request(Scope.for_user(member), "backup")

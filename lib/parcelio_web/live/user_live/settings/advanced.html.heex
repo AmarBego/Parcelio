@@ -1,23 +1,23 @@
 <.form
   for={@edit_form}
   id="advanced-intelligence-settings"
-  class="panel settings-surface"
+  class="settings-surface"
   phx-change="edit-settings"
   phx-submit="save-intelligence"
   data-dirty={to_string(@dirty?)}
 >
-  <.settings_section id="assessment-preferences" title="Assessment preferences">
+  <.settings_section id="assessment-preferences" title="Your assessments">
     <div class="settings-fields">
       <.input
         field={@edit_form[:timezone]}
-        label="Fallback timezone"
+        label="Fallback time zone"
         aria-describedby="fallback-timezone-description"
         maxlength="80"
         required
       />
     </div>
     <p class="settings-description" id="fallback-timezone-description">
-      Parcelio uses this IANA timezone when it cannot resolve a destination timezone.
+      Used when the destination’s time zone is unknown.
     </p>
     <a
       id="fallback-timezone-list"
@@ -38,7 +38,7 @@
     :if={@administrator?}
     id="assessment-model"
     title="AI model"
-    description="Choose a listed model or enter a custom model identifier."
+    description="Choose a listed model or enter its identifier."
   >
     <div class="settings-fields">
       <.input
@@ -109,7 +109,7 @@
     :if={@administrator?}
     id="assessment-limits"
     title="Usage limits"
-    description="These limits apply across providers. The monthly limit is a Parcelio estimate. Provider billing is managed separately."
+    description="Limits cover all providers. Monthly spending is an estimate."
   >
     <div class="settings-fields">
       <.input
@@ -129,23 +129,45 @@
         step="any"
         required
       />
-      <.input
-        field={@edit_form[:max_input_bytes]}
-        type="number"
-        label="Maximum request size (bytes)"
-        min="4096"
-        max="32768"
-        required
-      />
-      <.input
-        field={@edit_form[:max_output_tokens]}
-        type="number"
-        label="Maximum output tokens"
-        min="128"
-        max="2048"
-        required
-      />
     </div>
+    <details
+      id="request-size-limits"
+      phx-mounted={JS.ignore_attributes("open")}
+      class="settings-disclosure"
+      open={
+        @edit_form[:max_input_bytes].errors != [] || @edit_form[:max_output_tokens].errors != []
+      }
+    >
+      <summary class="settings-text-action">
+        Request size limits
+        <span
+          :if={
+            @edit_form[:max_input_bytes].errors != [] ||
+              @edit_form[:max_output_tokens].errors != []
+          }
+          class="settings-error"
+        >Check values</span>
+        <.icon name="hero-chevron-down" class="size-4" />
+      </summary>
+      <div class="settings-fields">
+        <.input
+          field={@edit_form[:max_input_bytes]}
+          type="number"
+          label="Maximum request size (bytes)"
+          min="4096"
+          max="32768"
+          required
+        />
+        <.input
+          field={@edit_form[:max_output_tokens]}
+          type="number"
+          label="Maximum output tokens"
+          min="128"
+          max="2048"
+          required
+        />
+      </div>
+    </details>
     <button
       type="button"
       class="settings-text-action"
@@ -155,17 +177,15 @@
   </.settings_section>
   <.settings_actions id="advanced" dirty?={@dirty?} />
 </.form>
-<div class="panel settings-directory settings-related">
+<div :if={@administrator?} class="settings-card settings-related">
   <.settings_link
-    :if={@administrator?}
     id="advanced-provider"
-    path={~p"/settings/delivery-intelligence/connection"}
-    title="AI connection"
+    page={:connection}
+    icon="hero-link"
   />
   <.settings_link
-    :if={@administrator?}
     id="advanced-usage"
-    path={~p"/settings/delivery-intelligence/usage"}
-    title="API usage"
+    page={:usage}
+    icon="hero-chart-bar"
   />
 </div>

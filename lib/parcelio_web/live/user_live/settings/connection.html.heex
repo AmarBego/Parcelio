@@ -1,7 +1,7 @@
-<div class="panel settings-surface">
+<div class="settings-surface">
   <section
     id="assessment-provider-settings"
-    class="settings-section"
+    class="settings-card settings-card-body"
     aria-label="AI provider settings"
   >
     <.form
@@ -45,7 +45,7 @@
             required
           />
           <p class="settings-description" id="compatible-model-description">
-            Use a Chat Completions model that supports JSON Schema. After saving, set token rates in <.link
+            Use a Chat Completions model with JSON Schema support. Set token rates in <.link
               patch={~p"/settings/delivery-intelligence/advanced"}
               class="settings-inline-link"
             >Advanced settings</.link>.
@@ -58,7 +58,7 @@
   <section
     :if={@credential_connection}
     id="provider-api-key"
-    class="settings-section"
+    class="settings-card settings-card-body"
     aria-labelledby="provider-api-key-label"
   >
     <.form
@@ -184,13 +184,13 @@
         {usage_limit(@intelligence)}
       </p>
       <p :if={@intelligence.tested?} class="settings-description">
-        Last verified: {ParcelTime.display(@intelligence.config.verified_at)}
+        Last verified {ParcelTime.display(@intelligence.config.verified_at)}
       </p>
     </div>
   </section>
 </div>
 
-<div :if={@intelligence.config.provider_selected} class="panel settings-surface settings-related">
+<div :if={@intelligence.config.provider_selected} class="settings-surface settings-related">
   <.settings_section id="pause-external-assessments" title="Household availability">
     <p>Pause external processing for everyone. Local assessments remain available.</p>
     <button
@@ -204,7 +204,7 @@
   </.settings_section>
 </div>
 
-<div :if={@intelligence.legacy_openai_key?} class="panel settings-surface settings-related">
+<div :if={@intelligence.legacy_openai_key?} class="settings-surface settings-related">
   <.settings_section id="legacy-openai-key" title="Move your saved OpenAI key">
     <p>
       This makes OpenAI available to the household using your previous model and usage limits. Each member still chooses whether to allow external processing for their own parcels.

@@ -23,7 +23,7 @@ After the app is healthy, run this from the directory containing `compose.yaml`.
 docker compose exec app /app/bin/parcelio eval 'Parcelio.Release.setup()'
 ```
 
-Open the printed link within 30 minutes. Keep it private. Once your household can reach the site through the access gate, invite them from **Settings → Household → Invite member**.
+Open the printed link within 30 minutes. Keep it private. Once your household can reach the site through the access gate, invite them from **Settings → Members and invitations → Invite member**.
 
 ## Portainer
 

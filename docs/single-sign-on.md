@@ -4,12 +4,12 @@ Parcelio can sign in existing household members through one OpenID Connect provi
 
 ## Configure a provider
 
-1. In **Settings → Account → Configure OpenID Connect**, copy the callback URL. It uses the public HTTPS hostname configured for Parcelio.
+1. In **Settings → your account → Single sign-on**, copy the callback URL. It uses the public HTTPS hostname configured for Parcelio.
 2. Create a confidential web client with your identity provider. Allow the exact callback URL, the authorization code flow with S256 PKCE, the `openid` scope and asymmetric ID-token signing. Parcelio supports `client_secret_basic` and `client_secret_post`. It does not require a userinfo endpoint or request email, group or profile scopes.
 3. Enter the issuer from the provider’s OpenID discovery document, including any trailing slash, then enter the client ID and secret. Parcelio verifies HTTPS certificates using the server’s trust store.
 4. **Test connection** checks discovery and signing keys. To test the client credentials, save the enabled configuration and complete a sign-in.
 
-To link an identity, accept your household invitation if you haven't already, sign in with your Parcelio password, then go to **Settings → Account → Link external sign-in**. Confirm your local password and authenticate with the provider. Next time, choose **Continue with** your provider on the sign-in page.
+To link an identity, accept your household invitation if you haven't already, sign in with your Parcelio password, then go to **Settings → your account → Link external sign-in**. Confirm your local password and authenticate with the provider. Next time, choose **Continue with** your provider on the sign-in page.
 
 An external identity is identified by the exact issuer and subject, not the email address. It cannot create an account, change roles or change parcel access. To switch providers, disconnect the old identity under Account and link the new one. Disabling single sign-on or disconnecting an identity prevents future sign-ins through that link. It does not sign out already connected browsers or Android devices.
 

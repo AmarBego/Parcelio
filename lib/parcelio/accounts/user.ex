@@ -22,6 +22,15 @@ defmodule Parcelio.Accounts.User do
     name || email |> String.split("@", parts: 2) |> hd()
   end
 
+  def initials(user) do
+    user
+    |> display_name()
+    |> String.split()
+    |> Enum.take(2)
+    |> Enum.map_join(&String.first/1)
+    |> String.upcase()
+  end
+
   def registration_changeset(user, attrs) do
     user
     |> cast(attrs, [:display_name])

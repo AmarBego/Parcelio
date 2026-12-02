@@ -81,12 +81,12 @@ export const BrowserAlertSettings = {
       const saved = optedIn(this.el)
       const available = supported()
       this.button.hidden = !saved && (!available || Notification.permission === "denied")
-      this.button.textContent = saved ? "Turn off tab alerts" : "Notify while Parcelio is open"
+      this.button.textContent = saved ? "Turn off tab alerts" : "Enable tab alerts"
       this.status.textContent = !available
         ? "Open Parcelio over HTTPS in a browser that supports notifications."
         : Notification.permission === "denied"
           ? "Allow notifications in this site’s browser permissions, then try again."
-          : saved ? "Tab alerts are on in this browser." : "Tab alerts are off in this browser."
+          : saved ? "On while Parcelio is open in this browser." : "Receive alerts while Parcelio is open."
     }
 
     this.toggle = async () => {

@@ -1,21 +1,26 @@
 <%= if @maintenance do %>
-  <div class="panel settings-surface">
+  <div class="settings-surface">
     <.settings_section id="maintenance-status" title="Backup status">
-      <p class="settings-description">Parcelio {Maintenance.version()}</p>
       <p :if={@maintenance.warning} id="maintenance-warning" role="status" class="tone-warning">
         {@maintenance.warning}
       </p>
-      <p :if={@maintenance.last_backup}>
-        Last backup {backup_date(@maintenance.last_backup["created_at"])}
-      </p>
-      <p :if={@maintenance.last_verified_at}>
-        Last verified {backup_date(@maintenance.last_verified_at)}
-      </p>
-      <p :if={@maintenance.last_drill_at}>
-        Isolated restore checked {backup_date(@maintenance.last_drill_at)}
-      </p>
-      <p :if={@maintenance.next}>Next scheduled backup {backup_date(@maintenance.next)}</p>
-      <p :if={!@maintenance.preferences.automatic}>Automatic backups are paused.</p>
+      <dl class="settings-data">
+        <div :if={@maintenance.last_backup}>
+          <dt>Last backup</dt><dd>{backup_date(@maintenance.last_backup["created_at"])}</dd>
+        </div>
+        <div :if={@maintenance.next}>
+          <dt>Next backup</dt><dd>{backup_date(@maintenance.next)}</dd>
+        </div>
+        <div :if={!@maintenance.preferences.automatic}>
+          <dt>Automatic backups</dt><dd>Paused</dd>
+        </div>
+        <div :if={@maintenance.last_verified_at}>
+          <dt>Last verified</dt><dd>{backup_date(@maintenance.last_verified_at)}</dd>
+        </div>
+        <div :if={@maintenance.last_drill_at}>
+          <dt>Last restore check</dt><dd>{backup_date(@maintenance.last_drill_at)}</dd>
+        </div>
+      </dl>
       <button
         id="backup-now"
         type="button"
@@ -26,41 +31,13 @@
         {if(@maintenance_busy?, do: "Maintenance in progress…", else: "Back up now")}
       </button>
     </.settings_section>
-    <.settings_section id="recovery-points-section" title="Recovery points">
-      <ul id="recovery-points" phx-update="stream" class="settings-devices">
-        <li id="no-recovery-points" class="hidden only:block">No recovery points yet.</li>
-        <li :for={{dom_id, entry} <- @streams.recovery_points} id={dom_id}>
-          <div class="settings-device-copy">
-            <p class="settings-label">{backup_reason(entry.manifest["reason"])}</p>
-            <p class="settings-description">
-              {backup_date(entry.manifest["created_at"])} · Parcelio {entry.manifest[
-                "app_version"
-              ]} · {Float.round(entry.manifest["bytes"] / 1_048_576, 2)} MB
-            </p>
-          </div>
-          <button
-            type="button"
-            class="button settings-quiet-button"
-            phx-click="verify-backup"
-            phx-value-id={entry.id}
-            disabled={@maintenance_busy?}
-          >
-            Verify
-          </button>
-        </li>
-      </ul>
-      <details class="settings-description">
-        <summary>Recovery instructions</summary>
-        <p>
-          Keep a copy off this host. Use <code>parcelio-maintenance list</code>
-          to locate a recovery point.
-          Restore it into a new, empty data volume using the original deployment secret.
-          The repository’s maintenance guide has the Compose and Portainer commands.
-        </p>
-      </details>
-    </.settings_section>
     <.settings_section id="backup-preferences" title="Automatic backups">
-      <.form for={@maintenance_form} id="backup-settings-form" phx-submit="save-backup-settings">
+      <.form
+        for={@maintenance_form}
+        id="backup-settings-form"
+        class="settings-backup-form"
+        phx-submit="save-backup-settings"
+      >
         <.input
           field={@maintenance_form[:automatic]}
           type="checkbox"
@@ -101,6 +78,46 @@
         <button type="submit" class="button button-primary">Save backup settings</button>
       </.form>
     </.settings_section>
+    <.settings_section id="recovery-points-section" title="Recovery points">
+      <ul id="recovery-points" phx-update="stream" class="settings-devices">
+        <li id="no-recovery-points" class="hidden only:block">No recovery points yet.</li>
+        <li :for={{dom_id, entry} <- @streams.recovery_points} id={dom_id}>
+          <div class="settings-device-copy">
+            <p class="settings-label">{backup_reason(entry.manifest["reason"])}</p>
+            <p class="settings-description">
+              {backup_date(entry.manifest["created_at"])} · Parcelio {entry.manifest[
+                "app_version"
+              ]} · {Float.round(entry.manifest["bytes"] / 1_048_576, 2)} MB
+            </p>
+          </div>
+          <button
+            type="button"
+            class="button settings-quiet-button"
+            phx-click="verify-backup"
+            phx-value-id={entry.id}
+            disabled={@maintenance_busy?}
+          >
+            Verify
+          </button>
+        </li>
+      </ul>
+      <details
+        id="backup-recovery-help"
+        class="settings-disclosure"
+        phx-mounted={JS.ignore_attributes("open")}
+      >
+        <summary class="settings-text-action">
+          Recovery instructions <.icon name="hero-chevron-down" class="size-4" />
+        </summary>
+        <p class="settings-description">
+          Keep a copy off this host. Use <code>parcelio-maintenance list</code>
+          to locate a recovery point.
+          Restore it into a new, empty data volume using the original deployment secret.
+          The repository’s maintenance guide has the Compose and Portainer commands.
+        </p>
+      </details>
+    </.settings_section>
+    <p class="settings-footnote">Parcelio {Maintenance.version()}</p>
   </div>
 <% else %>
   <p id="maintenance-unavailable" class="settings-description">

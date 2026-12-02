@@ -1,48 +1,51 @@
 <.form
   for={@edit_form}
   id="delivery-intelligence-settings"
-  class="panel settings-surface"
+  class="settings-surface"
   phx-change="edit-settings"
   phx-submit="save-intelligence"
   data-dirty={to_string(@dirty?)}
 >
-  <.settings_section id="assessment-mode" title="Assessment mode">
+  <.settings_section id="assessment-mode" title="Assessment mode" rows>
     <.settings_choices
       field={@edit_form[:mode]}
       label="Assessment mode"
       options={[
-        {"disabled", "Disabled", "Use carrier estimates without additional assessments."},
-        {"local", "Local", "Evaluate known shipment facts privately on your server."},
-        {"ai", "AI-assisted",
-         "Ask the household’s configured provider about ambiguous estimates."}
+        {"disabled", "Disabled", "Show the carrier’s estimate."},
+        {"local", "Local", "Assess tracking updates on your server."},
+        {"ai", "AI-assisted", "Ask your household’s AI provider about uncertain estimates."}
       ]}
     />
-    <p class="settings-description settings-active-mode" id="active-assessment-mode">
-      Active mode <strong>{mode_label(@intelligence.active_mode)}</strong>
-    </p>
-    <p
-      :if={@selected_mode == "ai" && !@intelligence.config.provider_selected}
-      class="settings-description"
-    >
-      <%= if @administrator? do %>
-        <.link patch={~p"/settings/delivery-intelligence/connection"} class="settings-inline-link">Choose an AI provider</.link>
-        before enabling AI-assisted mode.
-      <% else %>
-        A household administrator can make AI-assisted assessments available. Local assessments are available now.
-      <% end %>
-    </p>
-    <p
-      :if={
-        @administrator? && @selected_mode == "ai" && @intelligence.config.provider_selected &&
-          !IntelligenceSettings.pricing(@intelligence.config)
-      }
-      class="settings-error"
-    >
-      Enter custom model pricing in
-      <.link patch={~p"/settings/delivery-intelligence/advanced"} class="settings-inline-link">Advanced settings</.link>
-      before enabling AI-assisted mode.
-    </p>
   </.settings_section>
+  <p
+    :if={@selected_mode != to_string(@intelligence.active_mode)}
+    class="settings-footnote settings-active-mode"
+    id="active-assessment-mode"
+  >
+    Active mode <strong>{mode_label(@intelligence.active_mode)}</strong>
+  </p>
+  <p
+    :if={@selected_mode == "ai" && !@intelligence.config.provider_selected}
+    class="settings-footnote"
+  >
+    <%= if @administrator? do %>
+      <.link patch={~p"/settings/delivery-intelligence/connection"} class="settings-inline-link">Choose an AI provider</.link>
+      before enabling AI-assisted mode.
+    <% else %>
+      A household administrator can connect an AI provider.
+    <% end %>
+  </p>
+  <p
+    :if={
+      @administrator? && @selected_mode == "ai" && @intelligence.config.provider_selected &&
+        !IntelligenceSettings.pricing(@intelligence.config)
+    }
+    class="settings-footnote settings-error"
+  >
+    Enter custom model pricing in
+    <.link patch={~p"/settings/delivery-intelligence/advanced"} class="settings-inline-link">Advanced settings</.link>
+    before enabling AI-assisted mode.
+  </p>
 
   <.settings_section
     :if={
@@ -53,9 +56,8 @@
     title={"Allow " <> IntelligenceSettings.provider_label(@intelligence.config.provider) <> " assessments"}
   >
     <p id="assessment-consent-description">
-      Parcelio sends minimized logistics information to the selected provider to assess ambiguous delivery estimates.
-      Tracking numbers, addresses, parcel names, and raw tracking responses stay in Parcelio.
-      Shipment metadata may still identify a delivery.
+      Your provider receives a limited set of shipment facts. These can identify a delivery.
+      Tracking numbers, addresses, parcel names, and raw scans stay in Parcelio.
       <%= case @intelligence.config.provider do %>
         <% :compatible -> %>
           Parcelio cannot verify how the configured endpoint processes, forwards, or retains metadata.
@@ -68,7 +70,7 @@
       <% end %>
     </p>
     <.link patch={~p"/settings/delivery-intelligence/privacy"} class="settings-text-action">
-      Read the privacy details <.icon name="hero-chevron-right" class="size-4" />
+      See shared data <.icon name="hero-chevron-right" class="size-4" />
     </.link>
     <div class="settings-checklist">
       <.input
@@ -79,7 +81,7 @@
       />
     </div>
     <p class="settings-description">
-      Your choice takes effect when you save assessment settings.
+      Save changes to apply your choice.
     </p>
   </.settings_section>
   <.input
@@ -95,8 +97,7 @@
     title="Assessment schedule"
   >
     <p class="settings-description" id="assessment-timezone">
-      Times follow the parcel’s destination timezone where available.
-      Fallback: <.link
+      Times use the destination’s time zone when known. Otherwise Parcelio uses <.link
         patch={~p"/settings/delivery-intelligence/advanced"}
         class="settings-inline-link"
       >
@@ -133,17 +134,20 @@
   <.settings_actions
     id="assessment"
     dirty?={@dirty? && (@selected_mode != "ai" || @intelligence.config.provider_selected)}
-    label="Save assessment settings"
+    label="Save changes"
   />
 </.form>
 
-<div class="panel settings-directory settings-related">
+<div class="settings-card settings-related">
   <.settings_link
     :if={@administrator?}
     id="assessment-provider"
-    path={~p"/settings/delivery-intelligence/connection"}
-    title="AI provider"
-    description={provider_description(@intelligence)}
+    page={:connection}
+    description={
+      if(@intelligence.config.provider_selected,
+        do: IntelligenceSettings.provider_label(@intelligence.config.provider)
+      )
+    }
     icon="hero-link"
   >
     <:value>
@@ -156,9 +160,8 @@
   <.settings_link
     :if={@administrator? && @selected_mode == "ai"}
     id="assessment-usage"
-    path={~p"/settings/delivery-intelligence/usage"}
-    title="Estimated usage this month"
-    description="View usage details"
+    page={:usage}
+    title="Usage this month"
     icon="hero-chart-bar"
   >
     <:value>
@@ -177,21 +180,18 @@
   </p>
   <.settings_link
     id="assessment-advanced"
-    path={~p"/settings/delivery-intelligence/advanced"}
-    title="Advanced settings"
+    page={:advanced}
     description={
       if(@administrator?,
-        do: "Shared model, usage limits, and personal assessment preferences.",
-        else: "Time zone and manual assessments."
+        do: "Model, limits, and time zone",
+        else: "Time zone and manual assessments"
       )
     }
     icon="hero-adjustments-horizontal"
   />
   <.settings_link
     id="assessment-privacy"
-    path={~p"/settings/delivery-intelligence/privacy"}
-    title="Privacy and consent"
-    description="Review shared metadata and provider consent."
+    page={:privacy}
     icon="hero-shield-check"
   />
 </div>

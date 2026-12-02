@@ -1,5 +1,5 @@
 <Layouts.app flash={@flash} current_scope={@current_scope} section={:settings}>
-  <.settings_shell action={:household} administrator?={@administrator?}>
+  <.settings_shell action={:household}>
     <div id="household-settings" class="household-settings" phx-hook="HouseholdControls">
       <section
         id="household-members"
@@ -9,7 +9,6 @@
         <header class="household-group-heading">
           <div>
             <h2 id="household-members-title">Members</h2>
-            <p>Members can see and follow parcels shared with the household.</p>
           </div>
           <button
             :if={@administrator?}
@@ -37,7 +36,7 @@
             <tr :for={{id, member} <- @streams.members} id={id}>
               <th scope="row">
                 <div class="household-person">
-                  <span class="household-initial" aria-hidden="true">{initials(member)}</span>
+                  <span class="household-initial" aria-hidden="true">{User.initials(member)}</span>
                   <div class="household-identity">
                     <div class="household-name">
                       <strong>{User.display_name(member)}</strong>
@@ -105,7 +104,7 @@
         <header class="household-group-heading">
           <div>
             <h2 id="household-invitations-title">Pending invitations</h2>
-            <p>Each link can be used once and expires after 24 hours.</p>
+            <p :if={@pending_invitations?}>Invitation links expire after 24 hours.</p>
           </div>
         </header>
         <p :if={!@pending_invitations?} id="no-pending-invitations" class="household-empty">

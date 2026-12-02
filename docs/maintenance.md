@@ -4,7 +4,7 @@
 
 Parcelio automatically creates and verifies backups while running. Upgrades verify a protected recovery point before running pending database migrations.
 
-- Check backup status occasionally under **Settings → Maintenance**.
+- Check backup status occasionally under **Settings → Backups**.
 - Keep off-host copies of your backups and deployment secrets in separate locations.
 - [Upgrade](#upgrade) using your existing Docker Compose or Portainer workflow.
 
@@ -12,7 +12,7 @@ The remaining sections cover backup settings, external backup tools, and recover
 
 ## Backups
 
-**Settings → Maintenance** is available to household administrators. It shows the last verified backup, the weekly isolated restore check, recovery points, and any current backup warning. Use **Back up now** for an immediate recovery point or **Verify** to recheck a listed one. Administrators with filesystem access to a complete backup can read household data.
+**Settings → Backups** is available to household administrators. It shows the last verified backup, the weekly isolated restore check, recovery points, and any current backup warning. Use **Back up now** for an immediate recovery point or **Verify** to recheck a listed one. Administrators with filesystem access to a complete backup can read household data.
 
 Automatic backups run while Parcelio is online. The defaults are 03:00 in Europe/Zurich, seven recent days, four weeks, and three months. Choose the installation time zone, time, and retention in Settings. After downtime, Parcelio takes one catch-up backup. If the scheduled time is skipped when clocks change, Parcelio uses the first valid time. If it occurs twice, Parcelio uses the first occurrence. Failed attempts are retried after an hour.
 

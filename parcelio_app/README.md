@@ -2,7 +2,7 @@
 
 Get the official signed APK from [GitHub Releases](https://github.com/AmarBego/Parcelio/releases/latest). GitHub Actions builds and signs it on version tags. Install official APKs over previous official releases to keep your connection and settings.
 
-Tap **Update app** in the Android app’s **Settings** to download the latest signed APK. Android still asks before installing it.
+In **Settings → App & server**, tap **Check for updates**. If a newer signed Android release is available, tap **Download** to get its APK. Otherwise, the app shows that your installed version is up to date. Android asks before installing the download.
 
 Native companion for a self-hosted Parcelio instance. Browse active, delivered, and archived shipments, read carrier scans, add private or shared shipments, and request tracking refreshes.
 

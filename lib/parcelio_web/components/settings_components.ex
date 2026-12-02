@@ -1,248 +1,164 @@
 defmodule ParcelioWeb.SettingsComponents do
   use ParcelioWeb, :html
 
-  def destinations do
+  alias Parcelio.Accounts.User
+
+  def settings_page(action) do
+    {title, path, parent} = page(action)
+    %{title: title, path: path, parent: parent}
+  end
+
+  defp page(:overview), do: {"Settings", ~p"/settings", nil}
+  defp page(:account), do: {"Account", ~p"/settings/account", :overview}
+  defp page(:devices), do: {"Devices", ~p"/settings/devices", :overview}
+  defp page(:appearance), do: {"Appearance", ~p"/settings/appearance", :overview}
+
+  defp page(:notifications),
+    do: {"Shipment notifications", ~p"/settings/notifications", :overview}
+
+  defp page(:intelligence),
+    do: {"Delivery Intelligence", ~p"/settings/delivery-intelligence", :overview}
+
+  defp page(:household), do: {"Household members", ~p"/settings/household", :overview}
+  defp page(:tracking), do: {"Tracking frequency", ~p"/settings/tracking", :overview}
+  defp page(:maintenance), do: {"Backups", ~p"/settings/maintenance", :overview}
+
+  defp page(:connection),
+    do: {"AI provider", ~p"/settings/delivery-intelligence/connection", :intelligence}
+
+  defp page(:advanced),
+    do: {"Advanced settings", ~p"/settings/delivery-intelligence/advanced", :intelligence}
+
+  defp page(:usage), do: {"API usage", ~p"/settings/delivery-intelligence/usage", :intelligence}
+
+  defp page(:privacy),
+    do: {"Privacy and consent", ~p"/settings/delivery-intelligence/privacy", :intelligence}
+
+  defp page(:push_setup), do: {"Web Push setup", ~p"/settings/devices/setup", :devices}
+  defp page(:android_sessions), do: {"Android sessions", ~p"/settings/devices/android", :devices}
+  defp page(:password), do: {"Change password", ~p"/settings/account/password", :account}
+
+  defp page(:single_sign_on),
+    do: {"Single sign-on", ~p"/settings/account/single-sign-on", :account}
+
+  def accent_choices do
     [
-      %{id: :overview, title: "Overview", path: ~p"/settings", icon: "hero-cog-6-tooth"},
-      %{
-        id: :appearance,
-        title: "Appearance",
-        path: ~p"/settings/appearance",
-        icon: "hero-swatch",
-        summary: "Accent color",
-        description: "Choose a color for buttons, links, and selected controls."
-      },
-      %{
-        id: :tracking,
-        title: "Tracking",
-        path: ~p"/settings/tracking",
-        icon: "hero-arrow-path",
-        summary: "Parcel update frequency",
-        description: "Choose how often Parcelio checks active parcels for updates."
-      },
-      %{
-        id: :intelligence,
-        title: "Delivery Intelligence",
-        path: ~p"/settings/delivery-intelligence",
-        icon: "hero-truck",
-        summary: "Delivery estimate assessments",
-        description: "Choose how Parcelio assesses the carrier’s delivery estimate."
-      },
-      %{
-        id: :notifications,
-        title: "Notifications",
-        path: ~p"/settings/notifications",
-        icon: "hero-bell",
-        summary: "Alerts you receive",
-        description:
-          "Choose which updates you want to hear about. Individual parcels can override these preferences."
-      },
-      %{
-        id: :devices,
-        title: "Devices",
-        path: ~p"/settings/devices",
-        icon: "hero-device-phone-mobile",
-        summary: "Tab alerts and Web Push",
-        description: "Manage the browsers and devices that receive Parcelio notifications."
-      },
-      %{
-        id: :household,
-        title: "Household",
-        path: ~p"/settings/household",
-        icon: "hero-user-group",
-        summary: "Members and invitations",
-        description: "See who’s in your household."
-      },
-      %{
-        id: :maintenance,
-        title: "Maintenance",
-        path: ~p"/settings/maintenance",
-        icon: "hero-archive-box",
-        summary: "Backups and recovery",
-        description: "Check recovery points and configure automatic backups."
-      },
-      %{
-        id: :account,
-        title: "Account",
-        path: ~p"/settings/account",
-        icon: "hero-user-circle",
-        summary: "Sign-in and security",
-        description: "Manage your sign-in details and password."
-      }
+      {"Ocean", "#2580e2"},
+      {"Pine", Layouts.default_accent()},
+      {"Iris", "#6954cd"},
+      {"Plum", "#a9538d"},
+      {"Copper", "#b75c30"}
     ]
   end
 
-  def destinations(true), do: destinations()
-  def destinations(false), do: Enum.reject(destinations(), &(&1.id in [:tracking, :maintenance]))
-
-  def settings_page(:overview) do
-    %{
-      title: "Settings",
-      description: "Manage your Parcelio preferences and account.",
-      parent: nil
-    }
-  end
-
-  def settings_page(:connection) do
-    subpage(
-      :intelligence,
-      "AI connection",
-      "Choose an AI provider and verify its connection."
-    )
-  end
-
-  def settings_page(:advanced) do
-    subpage(
-      :intelligence,
-      "Advanced settings",
-      "Configure assessment options, the model, and usage limits."
-    )
-  end
-
-  def settings_page(:usage) do
-    subpage(
-      :intelligence,
-      "API usage",
-      "Review provider requests, tokens, and estimated spending."
-    )
-  end
-
-  def settings_page(:privacy) do
-    subpage(
-      :intelligence,
-      "Privacy and consent",
-      "Review what Parcelio sends to your provider and manage your consent."
-    )
-  end
-
-  def settings_page(:push_setup) do
-    subpage(:devices, "Web Push setup", "Configure push notifications on your Parcelio server.")
-  end
-
-  def settings_page(:password) do
-    subpage(
-      :account,
-      "Change password",
-      "Changing your password signs you out of your other sessions."
-    )
-  end
-
-  def settings_page(id) do
-    destinations()
-    |> Enum.find(&(&1.id == id))
-    |> Map.put(:parent, nil)
-  end
-
-  defp subpage(parent, title, description),
-    do: %{
-      title: title,
-      description: description,
-      parent: Enum.find(destinations(), &(&1.id == parent))
-    }
+  def accent_name(color),
+    do:
+      Enum.find_value(accent_choices(), "Custom", fn {name, hex} -> if hex == color, do: name end)
 
   attr :action, :atom, required: true
-  attr :administrator?, :boolean, default: false
   attr :legacy_path?, :boolean, default: false
   attr :has_drafts?, :boolean, default: false
   slot :inner_block, required: true
 
   def settings_shell(assigns) do
     page = settings_page(assigns.action)
+    controller? = assigns.action in [:single_sign_on, :android_sessions]
+    parent = page.parent && settings_page(page.parent)
 
-    assigns =
-      assign(assigns, page: page, active: (page.parent && page.parent.id) || assigns.action)
+    assigns = assign(assigns, page: page, parent: parent, controller?: controller?)
 
     ~H"""
     <div
       id="settings-workspace"
       class="settings-layout"
-      phx-hook="SettingsPage"
+      phx-hook={if(!@controller?, do: "SettingsPage")}
       data-page={@action}
+      data-parent={@page.parent}
       data-legacy={to_string(@legacy_path?)}
       data-has-drafts={to_string(@has_drafts?)}
     >
-      <nav class="settings-nav" aria-label="Settings">
+      <header class="settings-heading">
         <.link
-          :for={item <- destinations(@administrator?)}
-          navigate={if(@action == :household or item.id == :household, do: item.path)}
-          patch={if(@action != :household and item.id != :household, do: item.path)}
-          id={"settings-nav-#{item.id}"}
-          class={["settings-nav-link", @active == item.id && "is-current"]}
-          aria-current={
-            if(@active == item.id, do: if(@action == item.id, do: "page", else: "location"))
-          }
-        >
-          <.icon name={item.icon} class="size-[18px]" />{item.title}
-        </.link>
-      </nav>
-      <div class="settings-content">
-        <.link :if={@page.parent} patch={@page.parent.path} class="settings-back" id="settings-back">
-          <.icon name="hero-arrow-left" class="size-4" />{@page.parent.title}
-        </.link>
-        <.link
-          :if={!@page.parent && @action != :overview}
-          navigate={if(@action == :household, do: ~p"/settings")}
-          patch={if(@action != :household, do: ~p"/settings")}
-          class="settings-back settings-back-mobile"
+          :if={@parent}
           id="settings-back"
+          class="settings-back"
+          href={if(@controller?, do: @parent.path)}
+          navigate={if(@action == :household, do: @parent.path)}
+          patch={if(!@controller? && @action != :household, do: @parent.path)}
         >
-          <.icon name="hero-arrow-left" class="size-4" /> Settings
+          <.icon name="hero-chevron-left" class="size-4" /> {@parent.title}
         </.link>
-        <header class="settings-heading">
-          <h1 id="settings-title" tabindex="-1">{@page.title}</h1>
-          <p>{@page.description}</p>
-        </header>
-        {render_slot(@inner_block)}
-      </div>
+        <h1 id="settings-title" tabindex="-1">{@page.title}</h1>
+      </header>
+      <div class="settings-content">{render_slot(@inner_block)}</div>
     </div>
     """
   end
 
-  attr :title, :string, required: true
-  attr :description, :string, default: nil
   attr :id, :string, required: true
+  attr :title, :string, default: nil
+  attr :description, :string, default: nil
+  attr :rows, :boolean, default: false
   slot :inner_block, required: true
 
   def settings_section(assigns) do
     ~H"""
-    <section class="settings-section" aria-labelledby={"#{@id}-title"} id={@id}>
-      <header class="settings-section-heading">
-        <h2 id={"#{@id}-title"}>{@title}</h2>
-        <p :if={@description}>{@description}</p>
-      </header>
-      {render_slot(@inner_block)}
+    <section id={@id} class="settings-section" aria-labelledby={if(@title, do: "#{@id}-title")}>
+      <h2 :if={@title} id={"#{@id}-title"}>{@title}</h2>
+      <div class={["settings-card", !@rows && "settings-card-body"]}>
+        {render_slot(@inner_block)}
+      </div>
+      <p :if={@description} class="settings-footnote">{@description}</p>
     </section>
     """
   end
 
   attr :id, :string, required: true
-  attr :path, :string, required: true
-  attr :navigate?, :boolean, default: false
-  attr :title, :string, required: true
+  attr :page, :atom, required: true
+  attr :title, :string, default: nil
   attr :description, :string, default: nil
   attr :icon, :string, default: nil
+  slot :leading
   slot :value
 
   def settings_link(assigns) do
+    destination = settings_page(assigns.page)
+
+    link =
+      case assigns.page do
+        :household ->
+          [navigate: destination.path]
+
+        controller when controller in [:single_sign_on, :android_sessions] ->
+          [href: destination.path]
+
+        _ ->
+          [patch: destination.path]
+      end
+
+    assigns = assign(assigns, link: link, label: assigns.title || destination.title)
+
     ~H"""
-    <.link
-      navigate={if(@navigate?, do: @path)}
-      patch={if(!@navigate?, do: @path)}
-      id={@id}
-      class={["settings-link", @icon && "settings-link-with-icon"]}
-    >
-      <span :if={@icon} class="settings-link-icon">
+    <.link {@link} id={@id} class="settings-link" data-settings-page={@page}>
+      <span :if={@icon} class="settings-link-icon" aria-hidden="true">
         <.icon name={@icon} class="size-5" />
       </span>
+      {render_slot(@leading)}
       <span class="settings-link-copy">
-        <span class="settings-label">{@title}</span>
+        <span class="settings-label">{@label}</span>
         <span :if={@description} class="settings-description">{@description}</span>
       </span>
-      <span :if={@value != []} class="settings-link-value">
-        {render_slot(@value)}
-      </span>
+      <span :if={@value != []} class="settings-link-value">{render_slot(@value)}</span>
       <.icon name="hero-chevron-right" class="settings-link-chevron size-4" />
     </.link>
+    """
+  end
+
+  attr :user, User, required: true
+
+  def account_avatar(assigns) do
+    ~H"""
+    <span class="settings-avatar" aria-hidden="true">{User.initials(@user)}</span>
     """
   end
 

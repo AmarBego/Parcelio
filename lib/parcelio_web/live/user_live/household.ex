@@ -469,15 +469,6 @@ defmodule ParcelioWeb.UserLive.Household do
     """
   end
 
-  defp initials(member) do
-    member
-    |> User.display_name()
-    |> String.split()
-    |> Enum.take(2)
-    |> Enum.map_join(&String.first/1)
-    |> String.upcase()
-  end
-
   defp relative_expiry(expires, now) do
     minutes = DateTime.diff(expires, now, :minute)
 

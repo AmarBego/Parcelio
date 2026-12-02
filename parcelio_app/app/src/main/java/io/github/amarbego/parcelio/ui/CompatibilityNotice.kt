@@ -13,7 +13,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.amarbego.parcelio.AppState
-import io.github.amarbego.parcelio.BuildConfig
 import io.github.amarbego.parcelio.R
 import io.github.amarbego.parcelio.api.CompatibilityStatus
 
@@ -46,7 +45,7 @@ internal fun CompatibilityNotice(
 @Composable
 internal fun VersionInfo(state: AppState) {
     GroupPanel("App & server") {
-        UpdateAppButton("Android app ${BuildConfig.VERSION_NAME}")
+        UpdateAppButton()
         RowDivider()
         PreferenceRow(R.drawable.ic_server_stack, "Parcelio server", state.compatibility?.serverVersion ?: "Version not reported")
     }
