@@ -5,6 +5,7 @@ import io.github.amarbego.parcelio.api.HttpTransport
 import io.github.amarbego.parcelio.api.ParcelioApi
 import io.github.amarbego.parcelio.api.ParcelioApiError
 import io.github.amarbego.parcelio.api.json
+import java.io.IOException
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
@@ -50,9 +51,20 @@ class CloudflareAccessTest {
             assertEquals("/token", exchange.url.encodedPath)
             assertTrue(requireNotNull(exchange.body).utf8().contains("code_verifier=${pending.verifier}"))
             assertEquals("access-1", grant.token)
+
+            // A temporary token-endpoint outage should be retried, not require browser sign-in.
+            for (status in listOf(429, 503)) {
+                server.enqueue(MockResponse.Builder().code(status).build())
+            }
+            server.reply("""{"error":"invalid_grant"}""", 400)
+
             val refreshed = access.refresh(grant)
             assertTrue(requireNotNull(server.takeRequest().body).utf8().contains("refresh_token=refresh-1"))
             assertEquals("refresh-2", refreshed.refreshToken)
+            repeat(2) {
+                assertTrue(runCatching { access.refresh(refreshed) }.exceptionOrNull() is IOException)
+            }
+            assertTrue(runCatching { access.refresh(refreshed) }.exceptionOrNull() is AccessSignInRequired)
         }
     }
 

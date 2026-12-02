@@ -7,7 +7,7 @@ defmodule Parcelio.Notifications do
   alias Parcelio.DeliveryIntelligence.{Assessment, Context}
   alias Parcelio.Accounts.{MobileDevices, Scope, User}
   alias Parcelio.Notifications.{Delivery, Notification, Subscription}
-  alias Parcelio.Tracking.{Follow, Parcel}
+  alias Parcelio.Tracking.{Engine, Follow, Parcel}
 
   @kinds [
     {"Delivery exceptions", "exception"},
@@ -81,8 +81,10 @@ defmodule Parcelio.Notifications do
         kinds =
           Enum.filter(notification.kinds["values"], &allowed_kind?(recipient, preferences, &1))
 
-        with [_ | _] <- kinds, {_title, body} <- notification_text(notification, parcel, kinds) do
-          [%{id: notification.id, parcel_id: parcel.id, body: body}]
+        with [_ | _] <- kinds,
+             status when is_binary(status) <- notification_status(notification, parcel, kinds) do
+          {title, body} = shipment_notification_text(parcel, status)
+          [%{id: notification.id, parcel_id: parcel.id, title: title, body: body}]
         else
           _ -> []
         end
@@ -408,8 +410,13 @@ defmodule Parcelio.Notifications do
          preferences when is_map(preferences) <- recipient_preferences(recipient, parcel),
          kinds when kinds != [] <-
            Enum.filter(notification.kinds["values"], &allowed_kind?(recipient, preferences, &1)),
-         {title, body} <- notification_text(notification, parcel, kinds),
+         status when is_binary(status) <- notification_status(notification, parcel, kinds),
          true <- still_deliverable?(delivery.id) do
+      {title, body} =
+        if device.mobile_session_id,
+          do: shipment_notification_text(parcel, status),
+          else: {"Parcelio", status}
+
       case post(device, notification, title, body) do
         {:ok, %{status: status}} when status in 200..299 ->
           from(d in Delivery, where: d.id == ^delivery.id)
@@ -475,23 +482,20 @@ defmodule Parcelio.Notifications do
     )
   end
 
-  defp notification_text(%Notification{assessment_id: nil}, _parcel, kinds) do
-    body =
-      case kinds do
-        [kind] ->
-          Enum.find_value(@kinds, "A shipment has an update.", fn
-            {label, ^kind} -> label
-            _ -> nil
-          end)
+  defp notification_status(%Notification{assessment_id: nil}, _parcel, kinds) do
+    case kinds do
+      [kind] ->
+        Enum.find_value(@kinds, "A shipment has an update.", fn
+          {label, ^kind} -> label
+          _ -> nil
+        end)
 
-        _ ->
-          "A shipment has new tracking updates."
-      end
-
-    {"Parcelio", body}
+      _ ->
+        "A shipment has new tracking updates."
+    end
   end
 
-  defp notification_text(notification, parcel, _) do
+  defp notification_status(notification, parcel, _) do
     with %Assessment{} = assessment <- DeliveryIntelligence.latest(parcel.id),
          true <- assessment.id == notification.assessment_id,
          config = DeliveryIntelligence.configuration(parcel.user_id),
@@ -504,10 +508,33 @@ defmodule Parcelio.Notifications do
              DeliveryIntelligence.facts(parcel, config, now),
              now
            ) do
-      {"Parcelio", "A shipment has a new delivery assessment."}
+      "A shipment has a new delivery assessment."
     else
       _ -> nil
     end
+  end
+
+  defp shipment_notification_text(parcel, status) do
+    carrier =
+      parcel.carrier_name || Engine.carrier_name(parcel.carrier || parcel.carrier_override)
+
+    labels =
+      [parcel.name, parcel.merchant, carrier]
+      |> Enum.map(&notification_label/1)
+      |> Enum.reject(&(&1 == ""))
+      |> Enum.uniq_by(&String.downcase/1)
+
+    case labels do
+      [title | details] -> {title, Enum.join([status | details], " · ")}
+      [] -> {"Parcelio", status}
+    end
+  end
+
+  defp notification_label(nil), do: ""
+
+  defp notification_label(value) do
+    label = value |> String.replace(~r/\s+/u, " ") |> String.trim()
+    if byte_size(label) <= 96, do: label, else: String.byte_slice(label, 0, 93) <> "…"
   end
 
   defp allowed_endpoint?(endpoint) when byte_size(endpoint) in 1..2048 do

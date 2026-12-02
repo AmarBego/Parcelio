@@ -1,8 +1,10 @@
 package io.github.amarbego.parcelio.ui
 
 import android.Manifest
+import android.app.ActivityManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.text.format.DateUtils
@@ -46,6 +48,10 @@ internal fun PushSettings(state: AppState, model: MainViewModel) {
     var pendingDistributor by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingBackground by rememberSaveable { mutableStateOf(false) }
     var permissionGranted by remember { mutableStateOf(context.canPostShipmentNotifications()) }
+    val activity = context.getSystemService(ActivityManager::class.java)
+    var backgroundRestricted by remember {
+        mutableStateOf(Build.VERSION.SDK_INT >= 28 && activity.isBackgroundRestricted)
+    }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         permissionGranted = context.canPostShipmentNotifications()
         if (granted) {
@@ -60,6 +66,7 @@ internal fun PushSettings(state: AppState, model: MainViewModel) {
         model.reloadAccount()
         distributors = model.distributors()
         permissionGranted = context.canPostShipmentNotifications()
+        backgroundRestricted = Build.VERSION.SDK_INT >= 28 && activity.isBackgroundRestricted
         onPauseOrDispose {}
     }
 
@@ -76,21 +83,51 @@ internal fun PushSettings(state: AppState, model: MainViewModel) {
 
         if (preference == null) {
             Text("Background checks", style = MaterialTheme.typography.titleSmall)
-            Text("Checks your server about every 15 minutes. Android may delay checks when your phone is idle.")
+            Text("Checks for alerts even when Parcelio isn’t open. Android may delay checks beyond 15 minutes.")
             val active = background
             if (active != null) {
                 when {
                     !permissionGranted -> Text("Android has blocked notifications for Parcelio.")
-                    !state.serverSupportsBackgroundAlerts || active.check == AlertCheck.ServerUpdate ->
+                    active.check == AlertCheck.ServerUpdate ||
+                        (state.compatibility != null && !state.serverSupportsBackgroundAlerts) ->
                         Text("Update your Parcelio server to use background checks.")
                     active.check == AlertCheck.SignIn -> {
-                        Text("Sign in again to resume checking for alerts.")
+                        Text("Your access gateway is blocking background checks.")
+                        TextButton(onClick = model::signInToGateway, enabled = !state.busy) {
+                            Text("Sign in to access gateway")
+                        }
+                    }
+                    active.check == AlertCheck.Reconnect -> {
+                        Text("This device’s Parcelio session ended.")
                         TextButton(onClick = model::reloadShipments, enabled = !state.busy) {
                             Text("Check server connection")
                         }
                     }
-                    active.check == AlertCheck.Failed -> Text("The last background check couldn’t read alerts.")
-                    else -> Text("Last checked ${DateUtils.getRelativeTimeSpanString(active.lastCheckedAt)}")
+                    active.check == AlertCheck.Unreachable -> Text("The last check couldn’t reach your server.")
+                    active.check == AlertCheck.Failed -> Text("The last check couldn’t read alerts.")
+                    active.lastCheckedAt > 0 ->
+                        Text("Last successful check ${DateUtils.getRelativeTimeSpanString(active.lastCheckedAt)}")
+                }
+                if (backgroundRestricted) {
+                    Text("Android has restricted background activity for Parcelio.")
+                    TextButton(onClick = {
+                        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                            .setData(Uri.fromParts("package", context.packageName, null)))
+                    }) { Text("Open Android app settings") }
+                }
+                val lastAutomatic = active.lastScheduledAt
+                if (lastAutomatic == null) {
+                    Text("Waiting for Android to run the first automatic check.")
+                } else {
+                    val result = when (active.scheduledCheck) {
+                        AlertCheck.Ready -> "successful"
+                        AlertCheck.SignIn -> "gateway sign-in needed"
+                        AlertCheck.Reconnect -> "device session ended"
+                        AlertCheck.ServerUpdate -> "server update needed"
+                        AlertCheck.Unreachable -> "server unavailable"
+                        else -> "failed"
+                    }
+                    Text("Last automatic check ${DateUtils.getRelativeTimeSpanString(lastAutomatic)} · $result")
                 }
                 TextButton(onClick = model::checkBackgroundAlerts, enabled = !state.busy && permissionGranted) {
                     Text("Check now")

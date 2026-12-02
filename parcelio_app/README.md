@@ -2,6 +2,8 @@
 
 Get the official signed APK from [GitHub Releases](https://github.com/AmarBego/Parcelio/releases/latest). GitHub Actions builds and signs it on version tags. Install official APKs over previous official releases to keep your connection and settings.
 
+Tap **Update app** in the Android app’s **Settings** to download the latest signed APK. Android still asks before installing it.
+
 Native companion for a self-hosted Parcelio instance. Browse active, delivered, and archived shipments, read carrier scans, add private or shared shipments, and request tracking refreshes.
 
 ## Connect
@@ -26,7 +28,7 @@ In the Access application editor, open **Additional settings** and select **OAut
 
 Open **Settings → Shipment notifications** in the Android app. Choose one delivery mode per phone and allow notifications when Android prompts you.
 
-- **Background checks** need no distributor, Firebase, or Web Push configuration. Android checks your Parcelio server about every 15 minutes and when you open the app if it hasn't checked recently. Android may delay checks while the phone is idle. Enabling the mode starts from the current point and won't replay old alerts.
+- **Background checks** need no distributor, Firebase, or Web Push configuration. Android schedules a check every 15 minutes, but may run it later while the phone is idle or Parcelio is battery-restricted. Force-stopping Parcelio pauses checks until you open it again. **Last automatic check** in the app distinguishes scheduled checks from opening the app or tapping **Check now**. The mode won't replay alerts from before it was enabled.
 - **UnifiedPush** requires [Web Push on the server](../docs/web-push.md) and a [UnifiedPush distributor](https://unifiedpush.org/users/distributors/) on the phone. Choose the distributor under **Shipment notifications**.
 
 If the distributor uses a host outside Parcelio’s built-in push hosts, add its endpoint hostname to `WEB_PUSH_EXTRA_HOSTS` on the server. Use exact hostnames separated by commas. Parcelio uses the same notification preferences for web and Android delivery.

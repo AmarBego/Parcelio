@@ -5,6 +5,7 @@ import io.github.amarbego.parcelio.api.HttpTransport
 import io.github.amarbego.parcelio.api.MOBILE_API_VERSION
 import io.github.amarbego.parcelio.api.ParcelioApiError
 import io.github.amarbego.parcelio.api.json
+import java.io.IOException
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -171,6 +172,7 @@ internal class CloudflareAccess(
             .build()
         val response = transport.send(request)
         if (!response.successful) {
+            if (response.status == 429 || response.status >= 500) throw IOException("Access token endpoint unavailable")
             if (response.status in 400..499) throw AccessSignInRequired()
             throw AccessSetupException()
         }

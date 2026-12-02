@@ -151,7 +151,9 @@ private fun ConnectedApp(state: AppState, model: MainViewModel) {
                 },
             ) { padding ->
                 Column(Modifier.padding(padding)) {
-                    CompatibilityNotice(state.compatibilityStatus, Modifier.padding(horizontal = 20.dp))
+                    CompatibilityNotice(
+                        state.compatibilityStatus, Modifier.padding(horizontal = 20.dp), showUpdateButton = true,
+                    )
                     ShipmentList(state, model::selectSection, model::reloadShipments, { nav.navigate("add") },
                         { nav.navigate("shipment/$it") })
                 }

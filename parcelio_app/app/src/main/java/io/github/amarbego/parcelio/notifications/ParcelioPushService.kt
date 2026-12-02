@@ -86,7 +86,9 @@ class PushWorker(context: Context, parameters: WorkerParameters) : CoroutineWork
 
 }
 
-internal data class PushAlert(val shipment: Long, val body: String, val tag: String) {
+internal data class PushAlert(val shipment: Long, val body: String, val tag: String, val title: String? = null) {
+    val displayTitle: String get() = title?.takeIf { it.isNotBlank() && it.length <= 120 } ?: "Parcelio"
+
     companion object {
         private val shipmentPath = Regex("/parcels/([1-9][0-9]{0,18})")
         private val notificationTag = Regex("parcelio-[0-9]{1,19}")
@@ -95,9 +97,9 @@ internal data class PushAlert(val shipment: Long, val body: String, val tag: Str
             val data = runCatching { json.decodeFromString<WireAlert>(payload) }.getOrNull() ?: return null
             val id = shipmentPath.matchEntire(data.url)?.groupValues?.get(1)?.toLongOrNull() ?: return null
             if (!notificationTag.matches(data.tag) || data.body.isBlank() || data.body.length > 255) return null
-            return PushAlert(id, data.body, data.tag)
+            return PushAlert(id, data.body, data.tag, data.title)
         }
     }
 }
 
-@Serializable private data class WireAlert(val url: String, val tag: String, val body: String)
+@Serializable private data class WireAlert(val url: String, val tag: String, val body: String, val title: String? = null)

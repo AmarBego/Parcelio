@@ -16,6 +16,7 @@ class AlertFeedTest {
             server.start()
             server.reply("""{"cursor":24,"alerts":[]}""")
             server.reply("""{"cursor":28,"alerts":[{"id":28,"parcel_id":4,"body":"Delivered"}]}""")
+            server.reply("""{"cursor":29,"alerts":[{"id":29,"parcel_id":5,"title":"Hiking boots","body":"Delivered · Alpine Outfitters · Swiss Post"}]}""")
 
             val api = ParcelioApi(HttpTransport(), server.url("/"), gateToken = "edge", deviceToken = "local")
             val baseline = api.alertFeed()
@@ -30,6 +31,9 @@ class AlertFeedTest {
             assertEquals("24", request.url.queryParameter("after"))
             assertEquals("local", request.headers["X-Parcelio-Device-Token"])
             assertEquals("Bearer edge", request.headers["Authorization"])
+
+            val richPage = api.alertFeed(page.cursor)
+            assertEquals(listOf(ShipmentAlert(29, 5, "Delivered · Alpine Outfitters · Swiss Post", "Hiking boots")), richPage.alerts)
         }
     }
 

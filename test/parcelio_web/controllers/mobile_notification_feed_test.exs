@@ -42,8 +42,17 @@ defmodule ParcelioWeb.MobileNotificationFeedTest do
     assert {:ok, _} =
              Notifications.save_preferences(scope, %{"events" => "true", "delivered" => "true"})
 
-    {:ok, parcel} = Tracking.create(scope, %{tracking_number: "POLLTEST001"})
-    {:ok, another} = Tracking.create(scope, %{tracking_number: "POLLTEST002"})
+    {:ok, parcel} =
+      Tracking.create(scope, %{
+        tracking_number: "POLLTEST001",
+        name: "Hiking boots",
+        merchant: "Alpine Outfitters",
+        carrier_override: "swiss-post"
+      })
+
+    {:ok, another} =
+      Tracking.create(scope, %{tracking_number: "POLLTEST002", merchant: "Bookshop"})
+
     {:ok, expired} = Tracking.create(scope, %{tracking_number: "POLLTEST003"})
     old = DateTime.add(Tracking.now(), -25, :hour)
     queue(expired, "events", old)
@@ -61,13 +70,37 @@ defmodule ParcelioWeb.MobileNotificationFeedTest do
     assert get_resp_header(conn, "cache-control") == ["private, no-store"]
     assert %{"cursor" => latest, "alerts" => [other, delivered]} = json_response(conn, 200)
     assert other["parcel_id"] == another.id
-    assert delivered == %{"id" => latest, "parcel_id" => parcel.id, "body" => "Delivered"}
+    assert other["title"] == "Bookshop"
+
+    assert delivered == %{
+             "id" => latest,
+             "parcel_id" => parcel.id,
+             "title" => "Hiking boots",
+             "body" => "Delivered · Alpine Outfitters · Swiss Post"
+           }
+
     assert %{"cursor" => ^latest, "alerts" => []} = feed(token, latest)
     assert Repo.aggregate(Delivery, :count) == 0
     refute Notifications.enabled?()
 
-    assert %{"alerts" => [%{"body" => "New tracking scans"}, %{"body" => "Delivered"}]} =
+    assert %{"alerts" => [%{"body" => "New tracking scans"}, ^delivered]} =
              feed(token, 0)
+  end
+
+  test "uses the carrier for an unnamed shipment without including its tracking number" do
+    scope = user_scope_fixture()
+    token = pair(scope)
+    assert {:ok, _} = Notifications.save_preferences(scope, %{"delivered" => "true"})
+
+    {:ok, parcel} =
+      Tracking.create(scope, %{
+        tracking_number: "POLLTEST004",
+        carrier_override: "swiss-post"
+      })
+
+    queue(parcel, "delivered")
+
+    assert %{"alerts" => [%{"title" => "Swiss Post", "body" => "Delivered"}]} = feed(token, 0)
   end
 
   test "checks current follow status, parcel visibility, and preferences at pickup" do

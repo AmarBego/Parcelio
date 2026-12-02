@@ -14,10 +14,12 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.await
 import io.github.amarbego.parcelio.ParcelioApplication
 import io.github.amarbego.parcelio.api.ParcelioApiError
 import io.github.amarbego.parcelio.api.json
 import io.github.amarbego.parcelio.auth.AccessSignInRequired
+import io.github.amarbego.parcelio.auth.AccessSetupException
 import io.github.amarbego.parcelio.auth.challenge
 import io.github.amarbego.parcelio.auth.nonce
 import io.github.amarbego.parcelio.data.Connection
@@ -38,7 +40,7 @@ private const val IMMEDIATE_WORK = "parcelio-shipment-alerts-now"
 private val network = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 private val Context.pollingData by preferencesDataStore("parcelio_background_alerts")
 
-internal enum class AlertCheck { Ready, SignIn, ServerUpdate, Failed }
+internal enum class AlertCheck { Ready, SignIn, Reconnect, ServerUpdate, Unreachable, Failed }
 
 @Serializable
 internal data class BackgroundAlertPreference(
@@ -47,6 +49,8 @@ internal data class BackgroundAlertPreference(
     val cursor: Long,
     val lastCheckedAt: Long,
     val check: AlertCheck = AlertCheck.Ready,
+    val lastScheduledAt: Long? = null,
+    val scheduledCheck: AlertCheck? = null,
 ) {
     fun belongsTo(connection: Connection?) = connection != null && connectionKey == challenge(connection.token)
 }
@@ -67,7 +71,7 @@ internal class BackgroundAlerts(
         val start = server.call(connection) { it.alertFeed() }.cursor
         stateLock.withLock {
             if (connections.readConnection()?.token != connection.token || settings.first() != null) return
-            save(BackgroundAlertPreference(nonce(), challenge(connection.token), start, System.currentTimeMillis()))
+            save(BackgroundAlertPreference(nonce(), challenge(connection.token), start, lastCheckedAt = 0))
             schedule()
         }
     }
@@ -75,10 +79,8 @@ internal class BackgroundAlerts(
     suspend fun disable() = stateLock.withLock {
         val old = settings.first() ?: return@withLock
         save(null)
-        WorkManager.getInstance(context).apply {
-            cancelUniqueWork(PERIODIC_WORK)
-            cancelUniqueWork(IMMEDIATE_WORK)
-        }
+        WorkManager.getInstance(context).cancelUniqueWork(PERIODIC_WORK).await()
+        WorkManager.getInstance(context).cancelUniqueWork(IMMEDIATE_WORK).await()
         val connection = connections.readConnection()
         if (connection == null || old.belongsTo(connection)) {
             context.getSystemService(NotificationManager::class.java).cancelAll()
@@ -94,7 +96,7 @@ internal class BackgroundAlerts(
                 IMMEDIATE_WORK,
                 ExistingWorkPolicy.KEEP,
                 OneTimeWorkRequestBuilder<BackgroundAlertWorker>().setConstraints(network).build(),
-            )
+            ).await()
         }
     }
 
@@ -103,7 +105,7 @@ internal class BackgroundAlerts(
     }
 
     // One bounded request per run. Serialize scheduled and on-open checks so both can't read the same cursor.
-    suspend fun check(): Boolean = checkLock.withLock {
+    suspend fun check(scheduled: Boolean): Boolean = checkLock.withLock {
         val preference = settings.first() ?: return@withLock true
         val connection = connections.readConnection() ?: return@withLock true
         if (!preference.belongsTo(connection) || !context.canPostShipmentNotifications()) return@withLock true
@@ -111,18 +113,24 @@ internal class BackgroundAlerts(
         val page = try {
             server.call(connection) { it.alertFeed(preference.cursor) }
         } catch (_: IOException) {
+            recordFailure(preference, scheduled, AlertCheck.Unreachable)
             return@withLock false
         } catch (_: AccessSignInRequired) {
-            setFailure(preference, AlertCheck.SignIn)
+            recordFailure(preference, scheduled, AlertCheck.SignIn)
+            return@withLock true
+        } catch (_: AccessSetupException) {
+            recordFailure(preference, scheduled, AlertCheck.Failed)
             return@withLock true
         } catch (error: ParcelioApiError) {
-            when {
-                error.status >= 500 || error.status == 429 -> return@withLock false
-                error.status == 401 || error.status in listOf(302, 303, 307, 308) -> AlertCheck.SignIn
+            val state = when {
+                error.status >= 500 || error.status == 429 -> AlertCheck.Unreachable
+                error.code == "device_unauthorized" -> AlertCheck.Reconnect
+                error.status in listOf(401, 403, 302, 303, 307, 308) -> AlertCheck.SignIn
                 error.status == 404 -> AlertCheck.ServerUpdate
                 else -> AlertCheck.Failed
-            }.let { setFailure(preference, it) }
-            return@withLock true
+            }
+            recordFailure(preference, scheduled, state)
+            return@withLock state != AlertCheck.Unreachable
         }
 
         stateLock.withLock applyResult@{
@@ -132,30 +140,34 @@ internal class BackgroundAlerts(
             if (!context.canPostShipmentNotifications()) return@applyResult
             for (alert in page.alerts) {
                 val displayed = context.showShipmentNotification(
-                    PushAlert(alert.parcelId, alert.body, "parcelio-${alert.id}"), preference.instance,
+                    PushAlert(alert.parcelId, alert.body, "parcelio-${alert.id}", alert.title), preference.instance,
                 )
                 if (!displayed) return@applyResult
             }
-            save(preference.copy(cursor = page.cursor, lastCheckedAt = System.currentTimeMillis(), check = AlertCheck.Ready))
+            val now = System.currentTimeMillis()
+            save(preference.record(scheduled, AlertCheck.Ready, now).copy(cursor = page.cursor, lastCheckedAt = now))
         }
         true
     }
 
-    private suspend fun setFailure(preference: BackgroundAlertPreference, state: AlertCheck) = stateLock.withLock {
+    private suspend fun recordFailure(
+        preference: BackgroundAlertPreference, scheduled: Boolean, state: AlertCheck,
+    ) = stateLock.withLock {
         if (settings.first()?.instance == preference.instance && preference.belongsTo(connections.readConnection())) {
-            save(preference.copy(check = state))
+            save(preference.record(scheduled, state, System.currentTimeMillis()))
         }
     }
 
-    private fun schedule() {
+    private suspend fun schedule() {
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
             PERIODIC_WORK,
-            ExistingPeriodicWorkPolicy.KEEP,
+            // Adopt the current job spec without resetting the interval for existing enrollments.
+            ExistingPeriodicWorkPolicy.UPDATE,
             PeriodicWorkRequestBuilder<BackgroundAlertWorker>(INTERVAL_MINUTES, TimeUnit.MINUTES)
-                .setInitialDelay(INTERVAL_MINUTES, TimeUnit.MINUTES)
+                .addTag(PERIODIC_WORK)
                 .setConstraints(network)
                 .build(),
-        )
+        ).await()
     }
 
     private suspend fun save(value: BackgroundAlertPreference?) {
@@ -165,11 +177,14 @@ internal class BackgroundAlerts(
     }
 }
 
+internal fun BackgroundAlertPreference.record(scheduled: Boolean, result: AlertCheck, now: Long) =
+    if (scheduled) copy(check = result, lastScheduledAt = now, scheduledCheck = result) else copy(check = result)
+
 class BackgroundAlertWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result {
         val application = applicationContext as ParcelioApplication
         val completed = try {
-            application.backgroundAlerts.check()
+            application.backgroundAlerts.check(scheduled = PERIODIC_WORK in tags)
         } catch (_: IOException) {
             false
         }

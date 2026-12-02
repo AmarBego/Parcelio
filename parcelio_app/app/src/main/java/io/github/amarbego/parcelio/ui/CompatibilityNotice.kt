@@ -18,16 +18,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import io.github.amarbego.parcelio.AppState
 import io.github.amarbego.parcelio.BuildConfig
 import io.github.amarbego.parcelio.api.CompatibilityStatus
 
-private const val ANDROID_RELEASES = "https://github.com/AmarBego/Parcelio/releases/latest"
-
 @Composable
-internal fun CompatibilityNotice(status: CompatibilityStatus, modifier: Modifier = Modifier) {
+internal fun CompatibilityNotice(
+    status: CompatibilityStatus,
+    modifier: Modifier = Modifier,
+    showUpdateButton: Boolean = false,
+) {
     val message = when (status) {
         CompatibilityStatus.Compatible -> return
         CompatibilityStatus.UpdateRecommended -> "Update the Android app to use the latest features from this server."
@@ -36,15 +37,12 @@ internal fun CompatibilityNotice(status: CompatibilityStatus, modifier: Modifier
         CompatibilityStatus.NoSharedApi -> "The app and server don’t share a compatible API. Check for updates on both."
     }
 
-    val browser = LocalUriHandler.current
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
             message,
             color = if (status.blocking) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (status in setOf(CompatibilityStatus.UpdateRecommended, CompatibilityStatus.UpdateAndroid, CompatibilityStatus.NoSharedApi)) {
-            TextButton(onClick = { browser.openUri(ANDROID_RELEASES) }) { Text("Get the Android update") }
-        }
+        if (showUpdateButton && status == CompatibilityStatus.UpdateRecommended) UpdateAppButton()
     }
 }
 
@@ -56,6 +54,7 @@ internal fun VersionInfo(state: AppState) {
             state.compatibility?.let { "Parcelio server ${it.serverVersion}" } ?: "Server version not reported",
             style = MaterialTheme.typography.bodyMedium,
         )
+        UpdateAppButton()
     }
 }
 

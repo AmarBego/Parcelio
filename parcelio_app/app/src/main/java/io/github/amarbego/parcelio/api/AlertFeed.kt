@@ -20,4 +20,5 @@ internal data class ShipmentAlert(
     val id: Long,
     @SerialName("parcel_id") val parcelId: Long,
     val body: String,
+    val title: String? = null,
 )
