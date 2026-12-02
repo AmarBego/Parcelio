@@ -18,6 +18,10 @@ internal class ServerClient(
 ) {
     private val accessLock = Mutex()
 
+    suspend fun acceptGrant(connection: Connection, grant: AccessGrant) = accessLock.withLock {
+        store.updateAccess(connection.token, grant)
+    }
+
     suspend fun <T> call(connection: Connection, action: suspend (ParcelioApi) -> T): T {
         val origin = checkNotNull(InstanceUrl.parse(connection.origin, BuildConfig.DEBUG))
         val grant = activeGrant(connection)

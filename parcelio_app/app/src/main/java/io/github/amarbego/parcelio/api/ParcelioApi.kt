@@ -41,6 +41,14 @@ internal class ParcelioApi(
         request("DELETE", "session")
     }
 
+    suspend fun registerPush(subscription: PushSubscription) {
+        request("PUT", "notifications/subscription", subscription.body())
+    }
+
+    suspend fun removePush() {
+        request("DELETE", "notifications/subscription")
+    }
+
     suspend fun parcels(section: ShipmentSection): List<Shipment> =
         decode<ShipmentList>(request("GET", "parcels", query = section.wireValue)).parcels
 
@@ -96,7 +104,14 @@ internal enum class ShipmentSection(val wireValue: String, val label: String) {
 internal data class DeviceAccount(
     @SerialName("display_name") val displayName: String? = null,
     @SerialName("push_public_key") val pushPublicKey: String? = null,
+    @SerialName("push_registered") val pushRegistered: Boolean = false,
 )
+
+@Serializable
+internal data class PushSubscription(val endpoint: String, val keys: PushKeys)
+
+@Serializable
+internal data class PushKeys(val p256dh: String, val auth: String)
 
 @Serializable
 internal data class Shipment(

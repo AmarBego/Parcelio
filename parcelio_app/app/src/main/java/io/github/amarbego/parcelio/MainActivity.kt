@@ -12,6 +12,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.amarbego.parcelio.ui.ParcelioApp
 import io.github.amarbego.parcelio.ui.theme.ParcelioTheme
+import io.github.amarbego.parcelio.notifications.OPEN_SHIPMENT
+import io.github.amarbego.parcelio.notifications.PUSH_INSTANCE
+import io.github.amarbego.parcelio.notifications.SHIPMENT_ID
 
 class MainActivity : ComponentActivity() {
     private val model: MainViewModel by viewModels()
@@ -19,7 +22,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (savedInstanceState == null) model.receiveCallback(intent.data)
+        if (savedInstanceState == null) handleIntent(intent)
         setContent {
             val state = model.state.collectAsStateWithLifecycle()
             LaunchedEffect(model) {
@@ -40,6 +43,15 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        model.receiveCallback(intent.data)
+        handleIntent(intent)
+    }
+
+    private fun handleIntent(intent: Intent) {
+        if (intent.action == OPEN_SHIPMENT) {
+            val instance = intent.getStringExtra(PUSH_INSTANCE) ?: return
+            model.openNotification(instance, intent.getLongExtra(SHIPMENT_ID, 0))
+        } else {
+            model.receiveCallback(intent.data)
+        }
     }
 }

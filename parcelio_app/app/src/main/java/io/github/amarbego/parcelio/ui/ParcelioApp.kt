@@ -130,6 +130,10 @@ private fun ConnectedApp(state: AppState, model: MainViewModel) {
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
+    LaunchedEffect(nav, model) {
+        model.requestedShipments.collect { id -> nav.navigate("shipment/$id") { launchSingleTop = true } }
+    }
+
     NavHost(nav, startDestination = "shipments") {
         composable("shipments") {
             Scaffold(
@@ -184,6 +188,7 @@ private fun ConnectedApp(state: AppState, model: MainViewModel) {
                     TextButton(onClick = { state.origin?.let { uriHandler.openUri(it + "settings/devices") } }) {
                         Text("Manage devices in browser")
                     }
+                    PushSettings(state, model)
                     Button(onClick = model::disconnect, enabled = !state.busy) { Text("Disconnect this device") }
                     state.connectionError?.let { ErrorText(it) }
                 }

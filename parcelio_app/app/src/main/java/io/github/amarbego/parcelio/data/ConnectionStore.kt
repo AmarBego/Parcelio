@@ -118,7 +118,7 @@ internal class ConnectionStore(context: Context) {
     }
 }
 
-private class LocalCipher {
+internal class LocalCipher {
     fun encrypt(value: String, tag: String): String {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key())
@@ -135,18 +135,21 @@ private class LocalCipher {
         return cipher.doFinal(bytes, 12, bytes.size - 12).toString(Charsets.UTF_8)
     }
 
-    @Synchronized
-    private fun key(): SecretKey {
+    private fun key(): SecretKey = synchronized(keyLock) {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         val alias = "parcelio-local-v1"
-        (store.getKey(alias, null) as? SecretKey)?.let { return it }
+        (store.getKey(alias, null) as? SecretKey)?.let { return@synchronized it }
         val config = KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
             .setKeySize(256)
             .build()
-        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
+        KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
             init(config)
         }.generateKey()
+    }
+
+    private companion object {
+        val keyLock = Any()
     }
 }

@@ -1,0 +1,44 @@
+# Parcelio for Android
+
+Native companion for a self-hosted Parcelio instance. Browse active, delivered, and archived shipments, read carrier scans, add private or shared shipments, and request tracking refreshes.
+
+## Connect
+
+Use a Parcelio server built from a revision that includes the Android API. The app shows an error if the configured server predates the API.
+
+1. Open the Android app and enter your instance’s HTTPS address.
+2. Sign in to Parcelio in the browser and approve the connection.
+3. Select **Open Parcelio for Android** on the approval page.
+
+Each connection belongs to one household member and expires after 90 days. Sign in again to pair a device when its session expires. To revoke a lost device, open the web app and go to **Settings → Devices → Manage Android sessions**.
+
+### Cloudflare Access
+
+For a Cloudflare Access-protected hostname, enable Managed OAuth and dynamic client registration on the Access application. Add `io.github.amarbego.parcelio:/access` to **Allowed redirect URIs**. Keep the existing Access policies and the Parcelio sign-in. The Android app opens the browser for Access and then for Parcelio device approval. [Cloudflare Managed OAuth](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/managed-oauth/)
+
+### Notifications
+
+Enable [Web Push on the server](../docs/web-push.md) and install a [UnifiedPush distributor](https://unifiedpush.org/users/distributors/) on the phone. In the Android app, open **Settings** and choose the distributor under **Shipment notifications**. Allow notifications when Android prompts you.
+
+If the distributor uses a host outside Parcelio’s built-in push hosts, add its endpoint hostname to `WEB_PUSH_EXTRA_HOSTS` on the server. Use exact hostnames separated by commas. Parcelio uses the same notification preferences for web and Android delivery.
+
+## Build
+
+Use JDK 17 and install Android SDK Platform 36 and Build Tools 36.0.0. Open this directory in Android Studio or run the Gradle wrapper from here.
+
+```sh
+./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+```
+
+The debug APK is at `app/build/outputs/apk/debug/app-debug.apk`. For emulator testing, the debug app also accepts `http://localhost` through `adb reverse`, or the emulator host address at `http://10.0.2.2`. Release builds use HTTPS.
+
+To make a release APK, build and sign it with your Android release keystore.
+
+```sh
+./gradlew :app:assembleRelease
+"$ANDROID_HOME/build-tools/36.0.0/apksigner" sign --ks "$SIGNING_KEYSTORE" \
+  --out parcelio.apk app/build/outputs/apk/release/app-release-unsigned.apk
+"$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose parcelio.apk
+```
+
+Keep the signing key to install updates over existing copies of the app. The Android build is independent of the Parcelio container build.

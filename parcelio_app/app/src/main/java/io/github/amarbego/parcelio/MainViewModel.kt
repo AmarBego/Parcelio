@@ -5,7 +5,6 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.amarbego.parcelio.api.DeviceAccount
-import io.github.amarbego.parcelio.api.HttpTransport
 import io.github.amarbego.parcelio.api.InstanceUrl
 import io.github.amarbego.parcelio.api.NewShipment
 import io.github.amarbego.parcelio.api.ParcelioApi
@@ -17,12 +16,9 @@ import io.github.amarbego.parcelio.auth.APP_SCHEME
 import io.github.amarbego.parcelio.auth.AccessGrant
 import io.github.amarbego.parcelio.auth.AccessSetupException
 import io.github.amarbego.parcelio.auth.AccessSignInRequired
-import io.github.amarbego.parcelio.auth.CloudflareAccess
 import io.github.amarbego.parcelio.auth.PendingPairing
 import io.github.amarbego.parcelio.auth.validNonce
 import io.github.amarbego.parcelio.data.Connection
-import io.github.amarbego.parcelio.data.ConnectionStore
-import io.github.amarbego.parcelio.data.ServerClient
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -54,15 +50,20 @@ internal data class AppState(
 )
 
 internal class MainViewModel(application: Application) : AndroidViewModel(application) {
-    private val transport = HttpTransport()
-    private val store = ConnectionStore(application)
-    private val gateway = CloudflareAccess(transport)
-    private val server = ServerClient(transport, store, gateway)
+    private val services = application as ParcelioApplication
+    private val transport = services.transport
+    private val store = services.store
+    private val gateway = services.gateway
+    private val server = services.server
+    private val push = services.push
+    val pushSettings = push.settings
     private val mutableState = MutableStateFlow(AppState())
     val state = mutableState.asStateFlow()
 
     private val browserRequests = Channel<Uri>(Channel.BUFFERED)
     val browserUrls = browserRequests.receiveAsFlow()
+    private val notificationRequests = Channel<Long>(Channel.BUFFERED)
+    val requestedShipments = notificationRequests.receiveAsFlow()
 
     private var connection: Connection? = null
     private var accountJob: Job? = null
@@ -153,7 +154,7 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
         val current = connection
         if (current != null) {
             if (current.origin != pending.origin) return@connectionAction
-            store.updateAccess(current.token, grant)
+            server.acceptGrant(current, grant)
             mutableState.update { it.copy(gatewaySignInRequired = false, waitingForBrowser = false) }
             loadHome()
         } else {
@@ -185,6 +186,30 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
 
     fun browserUnavailable() {
         mutableState.update { it.copy(connectionError = "Install a browser to approve this connection.") }
+    }
+
+    fun distributors() = push.distributors()
+
+    fun enableNotifications(distributor: String) = connectionAction {
+        val key = mutableState.value.account?.pushPublicKey ?: return@connectionAction
+        push.enroll(distributor, key)
+    }
+
+    fun disableNotifications() = connectionAction {
+        val current = connection ?: return@connectionAction
+        try {
+            push.disable(current)
+        } catch (e: Exception) {
+            if (checkFailure(current, e)) throw e
+        }
+    }
+
+    fun openNotification(instance: String, shipment: Long) {
+        if (shipment <= 0) return
+        viewModelScope.launch {
+            startup.join()
+            if (connection != null && push.canNotify(instance)) notificationRequests.send(shipment)
+        }
     }
 
     fun selectSection(section: ShipmentSection) {
@@ -268,13 +293,19 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
         val current = connection ?: return@connectionAction
         try {
             server.call(current) { it.disconnect() }
-        } catch (e: ParcelioApiError) {
-            if (e.code != "device_unauthorized") throw e
+        } catch (e: Exception) {
+            if (checkFailure(current, e)) throw e
+            return@connectionAction
         }
         clearConnection()
     }
 
     private fun loadHome() {
+        reloadAccount()
+        reloadShipments()
+    }
+
+    fun reloadAccount() {
         val current = connection ?: return
         accountJob?.cancel()
         accountJob = viewModelScope.launch {
@@ -285,7 +316,6 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
                 checkFailure(current, e)
             }
         }
-        reloadShipments()
     }
 
     private suspend fun checkFailure(current: Connection, error: Exception): Boolean {
@@ -312,6 +342,7 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
         val current = mutableState.value
         mutableState.value = AppState(starting = false, origin = current.origin, connectionError = error)
         store.saveConnection(null)
+        push.forgetLocal()
     }
 
     private fun connectionAction(block: suspend () -> Unit) {
