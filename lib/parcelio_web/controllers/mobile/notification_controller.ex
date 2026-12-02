@@ -1,0 +1,26 @@
+defmodule ParcelioWeb.Mobile.NotificationController do
+  use ParcelioWeb, :controller
+
+  alias Parcelio.Notifications
+
+  def index(conn, params) do
+    case cursor(params["after"]) do
+      {:ok, cursor} ->
+        json(conn, Notifications.mobile_alerts(conn.assigns.current_scope, cursor))
+
+      :error ->
+        conn |> put_status(:bad_request) |> json(%{error: "invalid_cursor"})
+    end
+  end
+
+  defp cursor(nil), do: {:ok, nil}
+
+  defp cursor(value) when is_binary(value) and byte_size(value) in 1..19 do
+    case Integer.parse(value) do
+      {id, ""} when id in 0..9_223_372_036_854_775_807 -> {:ok, id}
+      _ -> :error
+    end
+  end
+
+  defp cursor(_), do: :error
+end

@@ -70,8 +70,13 @@ internal class ParcelioApi(
         request("DELETE", "notifications/subscription")
     }
 
+    suspend fun alertFeed(after: Long? = null): AlertFeed =
+        decode<AlertFeed>(request("GET", "notifications", query = after?.let { "after" to it.toString() })).also {
+            if (!it.validAfter(after)) throw ParcelioApiError(0, "invalid_response", emptyMap())
+        }
+
     suspend fun parcels(section: ShipmentSection): List<Shipment> =
-        decode<ShipmentList>(request("GET", "parcels", query = section.wireValue)).parcels
+        decode<ShipmentList>(request("GET", "parcels", query = "section" to section.wireValue)).parcels
 
     suspend fun parcel(id: Long): ShipmentDetail = decode(request("GET", "parcels/$id"))
 
@@ -86,10 +91,10 @@ internal class ParcelioApi(
         method: String,
         path: String,
         body: RequestBody? = null,
-        query: String? = null,
+        query: Pair<String, String>? = null,
     ): String {
         val url = origin.newBuilder().addPathSegments("api/v$MOBILE_API_VERSION/$path").apply {
-            query?.let { addQueryParameter("section", it) }
+            query?.let { addQueryParameter(it.first, it.second) }
         }.build()
         return send(method, url, body, includeDeviceToken = true)
     }

@@ -15,7 +15,7 @@ defmodule ParcelioWeb.MobileAPITest do
     assert json_response(conn, 200) == %{
              "server_version" => version,
              "api_versions" => [1],
-             "features" => %{"android_push" => 1},
+             "features" => %{"android_push" => 1, "android_alert_polling" => 1},
              "minimum_android_build" => nil,
              "recommended_android_build" => nil
            }

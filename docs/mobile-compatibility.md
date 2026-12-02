@@ -6,9 +6,9 @@ Android and the server ship independently. A release version tells you what is i
 
 ```json
 {
-  "server_version": "0.3.0",
+  "server_version": "0.4.0",
   "api_versions": [1],
-  "features": {"android_push": 1},
+  "features": {"android_push": 1, "android_alert_polling": 1},
   "minimum_android_build": null,
   "recommended_android_build": null
 }
@@ -20,3 +20,5 @@ Android and the server ship independently. A release version tells you what is i
 - The optional build fields are Android's integer `versionCode` values. Leave them unset for ordinary releases. Set a recommendation only when an older client would miss an advertised feature. Require a newer build only when the current client cannot safely use the server. These are compatibility hints, not authorization rules. APKs published before this endpoint do not read them.
 
 Android checks on connection, after proxy sign-in when needed, and when refreshing the shipment overview. A `404` on the compatibility route falls back to the original v1 API and its known features. A proxy sign-in challenge is not treated as a legacy server or a compatibility failure. An incompatible server does not revoke a saved device session. The corresponding app and server versions are available in Settings when the server reports them.
+
+`android_alert_polling` enables the authenticated `GET /api/v1/notifications` feed. A request without an `after` cursor returns an empty batch and the current cursor. Later requests pass that cursor to get only newer alerts. The response has a `cursor` and an `alerts` array with `id`, `parcel_id` and `body`. Parcelio considers at most the 100 most recent eligible events from the last 24 hours and sends at most one alert per parcel in a batch. Preferences and parcel visibility are checked when the feed is read.

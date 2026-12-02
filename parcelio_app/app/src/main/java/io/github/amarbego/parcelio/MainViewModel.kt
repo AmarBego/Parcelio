@@ -28,6 +28,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -56,6 +57,7 @@ internal data class AppState(
 ) {
     val compatibilityStatus get() = compatibility?.status(BuildConfig.VERSION_CODE) ?: CompatibilityStatus.Compatible
     val serverSupportsPush get() = compatibility?.supports("android_push") != false
+    val serverSupportsBackgroundAlerts get() = compatibility?.supports("android_alert_polling") == true
 }
 
 internal class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -65,7 +67,9 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
     private val gateway = services.gateway
     private val server = services.server
     private val push = services.push
+    private val backgroundAlerts = services.backgroundAlerts
     val pushSettings = push.settings
+    val backgroundAlertSettings = backgroundAlerts.settings
     private val mutableState = MutableStateFlow(AppState())
     val state = mutableState.asStateFlow()
 
@@ -193,6 +197,7 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
             server.acceptGrant(current, grant)
             mutableState.update { it.copy(gatewaySignInRequired = false, waitingForBrowser = false) }
             loadHome()
+            backgroundAlerts.checkSoon(force = true)
         } else {
             val origin = InstanceUrl.parse(pending.origin, false) ?: return@connectionAction
             store.savePending(null)
@@ -230,8 +235,38 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
 
     fun enableNotifications(distributor: String) = connectionAction {
         if (usableConnection() == null || !mutableState.value.serverSupportsPush) return@connectionAction
+        if (backgroundAlertSettings.first() != null) return@connectionAction
         val key = mutableState.value.account?.pushPublicKey ?: return@connectionAction
         push.enroll(distributor, key)
+    }
+
+    fun enableBackgroundAlerts() = connectionAction {
+        val current = usableConnection() ?: return@connectionAction
+        if (!mutableState.value.serverSupportsBackgroundAlerts || pushSettings.first() != null) return@connectionAction
+        try {
+            backgroundAlerts.enable(current)
+        } catch (e: Exception) {
+            if (checkFailure(current, e)) throw e
+        }
+    }
+
+    fun disableBackgroundAlerts() = connectionAction {
+        backgroundAlerts.disable()
+    }
+
+    fun checkBackgroundAlerts() = connectionAction {
+        backgroundAlerts.checkSoon(force = true)
+    }
+
+    fun appResumed() {
+        viewModelScope.launch {
+            startup.join()
+            try {
+                if (connection != null) backgroundAlerts.checkSoon()
+            } catch (_: IOException) {
+                // The periodic worker will retry when local storage is available.
+            }
+        }
     }
 
     fun disableNotifications() = connectionAction {
@@ -247,7 +282,9 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
         if (shipment <= 0) return
         viewModelScope.launch {
             startup.join()
-            if (connection != null && !mutableState.value.compatibilityStatus.blocking && push.canNotify(instance)) {
+            if (connection != null && !mutableState.value.compatibilityStatus.blocking &&
+                (push.canNotify(instance) || backgroundAlerts.canNotify(instance))
+            ) {
                 notificationRequests.send(shipment)
             }
         }
@@ -429,6 +466,7 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
         mutableState.value = AppState(starting = false, origin = current.origin, connectionError = error)
         store.saveConnection(null)
         push.forgetLocal()
+        backgroundAlerts.disable()
     }
 
     private fun connectionAction(block: suspend () -> Unit) {

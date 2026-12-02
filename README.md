@@ -4,6 +4,15 @@
 
 # Parcelio
 
+<p>
+  <a href="https://github.com/AmarBego/Parcelio/releases/download/v0.4.0/parcelio-android-v0.4.0.apk">
+    <img src="docs/badges/android.svg" alt="Android APK v0.4.0">
+  </a>
+  <a href="https://github.com/AmarBego/Parcelio/releases/tag/v0.4.0">
+    <img src="docs/badges/server.svg" alt="Server v0.4.0">
+  </a>
+</p>
+
 Track deliveries, share parcels with your household, and get notified when things change.
 
 **Self-hosted only. There’s no official hosted instance.**
@@ -49,7 +58,7 @@ Save this as `compose.yaml`. Set your HTTPS hostname and replace `PLEASE_CHANGE_
 ```yaml
 services:
   app:
-    image: ghcr.io/amarbego/parcelio:v0.3.0
+    image: ghcr.io/amarbego/parcelio:v0.4.0
     restart: unless-stopped
     ports:
       - "127.0.0.1:4000:4000"

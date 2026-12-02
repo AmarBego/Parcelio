@@ -24,7 +24,10 @@ In the Access application editor, open **Additional settings** and select **OAut
 
 ### Notifications
 
-Enable [Web Push on the server](../docs/web-push.md) and install a [UnifiedPush distributor](https://unifiedpush.org/users/distributors/) on the phone. In the Android app, open **Settings** and choose the distributor under **Shipment notifications**. Allow notifications when Android prompts you.
+Open **Settings → Shipment notifications** in the Android app. Choose one delivery mode per phone and allow notifications when Android prompts you.
+
+- **Background checks** need no distributor, Firebase, or Web Push configuration. Android checks your Parcelio server about every 15 minutes and when you open the app if it hasn't checked recently. Android may delay checks while the phone is idle. Enabling the mode starts from the current point and won't replay old alerts.
+- **UnifiedPush** requires [Web Push on the server](../docs/web-push.md) and a [UnifiedPush distributor](https://unifiedpush.org/users/distributors/) on the phone. Choose the distributor under **Shipment notifications**.
 
 If the distributor uses a host outside Parcelio’s built-in push hosts, add its endpoint hostname to `WEB_PUSH_EXTRA_HOSTS` on the server. Use exact hostnames separated by commas. Parcelio uses the same notification preferences for web and Android delivery.
 

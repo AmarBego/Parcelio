@@ -1,15 +1,6 @@
 package io.github.amarbego.parcelio.notifications
 
-import android.Manifest
-import android.annotation.SuppressLint
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
@@ -18,9 +9,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
-import io.github.amarbego.parcelio.MainActivity
 import io.github.amarbego.parcelio.ParcelioApplication
-import io.github.amarbego.parcelio.R
 import io.github.amarbego.parcelio.api.PushKeys
 import io.github.amarbego.parcelio.api.PushSubscription
 import io.github.amarbego.parcelio.api.json
@@ -30,11 +19,6 @@ import org.unifiedpush.android.connector.FailedReason
 import org.unifiedpush.android.connector.PushService
 import org.unifiedpush.android.connector.data.PushEndpoint
 import org.unifiedpush.android.connector.data.PushMessage
-
-internal const val OPEN_SHIPMENT = "io.github.amarbego.parcelio.OPEN_SHIPMENT"
-internal const val SHIPMENT_ID = "shipment_id"
-internal const val PUSH_INSTANCE = "push_instance"
-private const val CHANNEL = "shipment_updates"
 
 class ParcelioPushService : PushService() {
     override fun onNewEndpoint(endpoint: PushEndpoint, instance: String) {
@@ -86,7 +70,7 @@ class PushWorker(context: Context, parameters: WorkerParameters) : CoroutineWork
 
         if (operation == "display") {
             val alert = value?.let(PushAlert::parse) ?: return Result.success()
-            if (application.push.canNotify(instance)) showNotification(alert, instance)
+            if (application.push.canNotify(instance)) applicationContext.showShipmentNotification(alert, instance)
             return Result.success()
         }
 
@@ -100,34 +84,6 @@ class PushWorker(context: Context, parameters: WorkerParameters) : CoroutineWork
         return Result.success()
     }
 
-    @SuppressLint("MissingPermission")
-    private fun showNotification(alert: PushAlert, instance: String) {
-        val context = applicationContext
-        if (Build.VERSION.SDK_INT >= 33 &&
-            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) return
-
-        val notifications = context.getSystemService(NotificationManager::class.java)
-        notifications.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Shipment updates", NotificationManager.IMPORTANCE_DEFAULT),
-        )
-        val intent = Intent(context, MainActivity::class.java)
-            .setAction(OPEN_SHIPMENT)
-            .putExtra(SHIPMENT_ID, alert.shipment)
-            .putExtra(PUSH_INSTANCE, instance)
-        val open = PendingIntent.getActivity(
-            context, alert.tag.hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        val notification = Notification.Builder(context, CHANNEL)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Parcelio")
-            .setContentText(alert.body)
-            .setVisibility(Notification.VISIBILITY_PRIVATE)
-            .setAutoCancel(true)
-            .setContentIntent(open)
-            .build()
-        notifications.notify(alert.tag, 1, notification)
-    }
 }
 
 internal data class PushAlert(val shipment: Long, val body: String, val tag: String) {

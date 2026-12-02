@@ -19,6 +19,8 @@ defmodule Parcelio.Notifications do
     {"Delivery Intelligence", "delivery_intelligence"}
   ]
   @push_hosts ~w(fcm.googleapis.com updates.push.services.mozilla.com web.push.apple.com)
+  @feed_limit 100
+  @feed_max_age_hours 24
 
   def kinds, do: @kinds
 
@@ -36,6 +38,60 @@ defmodule Parcelio.Notifications do
   end
 
   def enabled?, do: is_binary(public_key())
+
+  @doc "Read a bounded batch of recent, still-authorized alerts for the mobile account."
+  def mobile_alerts(%Scope{user: user}, nil) do
+    cursor = Repo.one(from n in Notification, where: n.user_id == ^user.id, select: max(n.id))
+    %{cursor: cursor || 0, alerts: []}
+  end
+
+  def mobile_alerts(%Scope{user: user}, cursor) when is_integer(cursor) and cursor >= 0 do
+    cutoff = DateTime.add(Tracking.now(), -@feed_max_age_hours, :hour)
+
+    rows =
+      Repo.all(
+        from n in Notification,
+          join: recipient in assoc(n, :user),
+          join: p in assoc(n, :parcel),
+          left_join: f in Follow,
+          on: f.parcel_id == p.id and f.user_id == recipient.id,
+          where: n.user_id == ^user.id and recipient.status == :active,
+          where: n.id > ^cursor and n.inserted_at >= ^cutoff and is_nil(p.archived_at),
+          where:
+            p.user_id == recipient.id or (p.visibility == :household and not is_nil(f.user_id)),
+          order_by: [desc: n.id],
+          limit: @feed_limit,
+          select: {n, p, recipient, f.preferences}
+      )
+
+    newest =
+      case rows do
+        [{notification, _, _, _} | _] -> notification.id
+        [] -> cursor
+      end
+
+    alerts =
+      rows
+      |> Enum.flat_map(fn {notification, parcel, recipient, follow_preferences} ->
+        preferences =
+          if parcel.user_id == recipient.id,
+            do: parcel.notification_preferences,
+            else: follow_preferences
+
+        kinds =
+          Enum.filter(notification.kinds["values"], &allowed_kind?(recipient, preferences, &1))
+
+        with [_ | _] <- kinds, {_title, body} <- notification_text(notification, parcel, kinds) do
+          [%{id: notification.id, parcel_id: parcel.id, body: body}]
+        else
+          _ -> []
+        end
+      end)
+      |> Enum.uniq_by(& &1.parcel_id)
+      |> Enum.reverse()
+
+    %{cursor: newest, alerts: alerts}
+  end
 
   def list_devices(%Scope{user: user}) do
     Repo.all(
@@ -241,31 +297,37 @@ defmodule Parcelio.Notifications do
   defp queue(notification, user, preferences, kinds) do
     allowed = Enum.filter(kinds, &allowed_kind?(user, preferences, &1))
 
-    if enabled?() and allowed != [] do
+    if allowed != [] do
       sessions = MobileDevices.active_session_ids(Scope.for_user(user))
+      devices = push_recipients(user, sessions)
 
-      devices =
-        Repo.all(
-          from d in Subscription,
-            where: d.user_id == ^user.id,
-            where: is_nil(d.mobile_session_id) or d.mobile_session_id in subquery(sessions),
-            select: d.id
-        )
-
-      if devices != [] do
+      if devices != [] or Repo.exists?(sessions) do
         record = %{notification | kinds: %{"values" => allowed}}
 
         case Repo.insert!(record, on_conflict: :nothing) do
-          %Notification{id: nil} ->
-            :ok
-
-          %Notification{id: id} ->
+          %Notification{id: id} when not is_nil(id) and devices != [] ->
             Repo.insert_all(
               Delivery,
               Enum.map(devices, &%{notification_id: id, subscription_id: &1})
             )
+
+          _ ->
+            :ok
         end
       end
+    end
+  end
+
+  defp push_recipients(user, sessions) do
+    if enabled?() do
+      Repo.all(
+        from d in Subscription,
+          where: d.user_id == ^user.id,
+          where: is_nil(d.mobile_session_id) or d.mobile_session_id in subquery(sessions),
+          select: d.id
+      )
+    else
+      []
     end
   end
 
