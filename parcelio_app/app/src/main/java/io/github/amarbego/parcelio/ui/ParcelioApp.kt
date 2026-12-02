@@ -1,211 +1,223 @@
 package io.github.amarbego.parcelio.ui
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import io.github.amarbego.parcelio.AppState
 import io.github.amarbego.parcelio.MainViewModel
 import io.github.amarbego.parcelio.R
-import io.github.amarbego.parcelio.ui.shipments.ShipmentDetailScreen
-import io.github.amarbego.parcelio.ui.shipments.ShipmentForm
-import io.github.amarbego.parcelio.ui.shipments.ShipmentList
+import io.github.amarbego.parcelio.api.ShipmentSection
+import io.github.amarbego.parcelio.ui.shipments.*
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
 internal fun ParcelioApp(state: AppState, model: MainViewModel) {
-    when {
-        state.starting -> Scaffold { padding ->
-            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
-        }
-        state.gatewaySignInRequired -> GatewaySignInScreen(state, model::signInToGateway)
-        state.connected && state.compatibilityStatus.blocking ->
-            CompatibilityProblemScreen(state, model::reloadShipments, model::forgetIncompatibleConnection)
-        state.connected -> key(state.origin) { ConnectedApp(state, model) }
-        else -> ConnectionScreen(state, model::connect)
-    }
-}
-
-@Composable
-private fun GatewaySignInScreen(state: AppState, signIn: () -> Unit) {
-    Scaffold { padding ->
-        Column(Modifier.padding(padding).padding(24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            Brand()
-            Text("Sign in to Cloudflare Access", style = MaterialTheme.typography.headlineSmall)
-            Text("Your server requires a new access session.")
-            Button(onClick = signIn, enabled = !state.busy) { Text("Continue in browser") }
-            ConnectionFeedback(state)
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        when {
+            state.starting -> Unit
+            state.gatewaySignInRequired -> GatewaySignInScreen(state, model::signInToGateway)
+            state.connected && state.compatibilityStatus.blocking ->
+                CompatibilityProblemScreen(state, model::reloadShipments, model::forgetIncompatibleConnection)
+            state.connected -> key(state.origin) { ConnectedApp(state, model) }
+            else -> ConnectionScreen(state, model::connect)
         }
     }
 }
 
-@Composable
-private fun ConnectionScreen(state: AppState, connect: (String) -> Unit) {
-    var address by rememberSaveable { mutableStateOf(state.origin.orEmpty().trimEnd('/')) }
-    Scaffold { padding ->
-        Box(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(24.dp),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            Column(
-                Modifier.widthIn(max = 440.dp).fillMaxWidth().padding(top = 42.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp),
-            ) {
-                Brand()
-                Text("Connect to your server", style = MaterialTheme.typography.headlineMedium)
-                Text(
-                    "Enter the HTTPS address of your Parcelio instance.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                OutlinedTextField(
-                    value = address,
-                    onValueChange = { address = it },
-                    label = { Text("Server address") },
-                    placeholder = { Text("parcelio.example.com") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (state.compatibilityStatus.blocking) {
-                    CompatibilityNotice(state.compatibilityStatus)
-                    VersionInfo(state)
-                }
-                ConnectionFeedback(state)
-                Button(
-                    onClick = { connect(address) },
-                    enabled = address.isNotBlank() && !state.busy,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(if (state.waitingForBrowser) "Open a new pairing request" else "Continue in browser")
-                }
-                if (state.waitingForBrowser) Text("Approve the connection in your browser, then open the app from that page.")
-                if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ConnectedApp(state: AppState, model: MainViewModel) {
     val nav = rememberNavController()
+    val entry by nav.currentBackStackEntryAsState()
+    val route = entry?.destination?.route ?: "shipments"
+    val atInbox = route == "shipments"
+    val atRoot = atInbox || route == "settings"
+    val latest = rememberUpdatedState(state)
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(nav, model) {
         model.requestedShipments.collect { id -> nav.navigate("shipment/$id") { launchSingleTop = true } }
     }
+    BackHandler(atInbox && state.section != ShipmentSection.Active) { model.selectSection(ShipmentSection.Active) }
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            HeaderBar(backLabel = when {
+                atRoot -> null
+                route == "notifications" -> "Settings"
+                else -> state.section.label
+            }, hasInboxActions = atInbox, onBack = { nav.popBackStack() }) {
+                if (atInbox) {
+                    ReloadAction("Reload shipments", state.loadingShipments, model::reloadShipments)
+                    SuggestedButton("Add parcel", {
+                        model.clearAddError()
+                        nav.navigate("add") { launchSingleTop = true }
+                    }, icon = R.drawable.ic_plus)
+                } else if (route == "shipment/{id}") {
+                    val id = entry?.arguments?.getLong("id")
+                    if (id != null) ReloadAction("Reload parcel details", state.loadingDetail || state.checkingServer) {
+                        model.loadDetail(id)
+                    }
+                }
+            }
+        },
+        bottomBar = {
+            if (atRoot && WindowInsets.ime.getBottom(LocalDensity.current) == 0) TabBar(if (atInbox) state.section else null, onSection = {
+                model.selectSection(it)
+                if (!atInbox) nav.popBackStack("shipments", inclusive = false)
+            }, onSettings = { if (atInbox) nav.navigate("settings") { launchSingleTop = true } })
+        },
+        snackbarHost = { SnackbarHost(snackbar) },
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(),
+            contentAlignment = Alignment.TopCenter) {
+            NavHost(
+                nav, startDestination = "shipments", modifier = Modifier.widthIn(max = 640.dp).fillMaxSize(),
+                enterTransition = { EnterTransition.None }, exitTransition = { ExitTransition.None },
+                popEnterTransition = { EnterTransition.None }, popExitTransition = { ExitTransition.None },
+            ) {
+                composable("shipments") {
+                    val current by latest
+                    val sections = rememberSaveableStateHolder()
+                    Column {
+                        CompatibilityNotice(current.compatibilityStatus, Modifier.padding(18.dp), showUpdateButton = true)
+                        sections.SaveableStateProvider(current.section.name) {
+                            ShipmentList(current, model::reloadShipments) { nav.navigate("shipment/$it") { launchSingleTop = true } }
+                        }
+                    }
+                }
+                composable("shipment/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { destination ->
+                    val id = requireNotNull(destination.arguments).getLong("id")
+                    ShipmentDetailRoute(id, latest.value, model) { message ->
+                        if (nav.currentBackStackEntry == destination) {
+                            scope.launch {
+                                snackbar.currentSnackbarData?.dismiss()
+                                snackbar.showSnackbar(message)
+                            }
+                        }
+                    }
+                }
+                composable("add") { destination ->
+                    val current by latest
+                    ShipmentForm(current.busy, !current.checkingServer, current.addError, model::clearAddError) { draft ->
+                        model.addShipment(draft) { id ->
+                            if (nav.currentBackStackEntry == destination) {
+                                nav.navigate("shipment/$id") { popUpTo("add") { inclusive = true } }
+                            }
+                        }
+                    }
+                }
+                composable("settings") {
+                    SettingsScreen(latest.value, model) { nav.navigate("notifications") { launchSingleTop = true } }
+                }
+                composable("notifications") { PushSettings(latest.value, model) }
+            }
+        }
+    }
+}
 
-    NavHost(nav, startDestination = "shipments") {
-        composable("shipments") {
-            Scaffold(
-                topBar = {
-                    TopAppBar(
-                        title = { Brand() },
-                        actions = { TextButton(onClick = { nav.navigate("settings") }) { Text("Settings") } },
-                    )
-                },
-            ) { padding ->
-                Column(Modifier.padding(padding)) {
-                    CompatibilityNotice(
-                        state.compatibilityStatus, Modifier.padding(horizontal = 20.dp), showUpdateButton = true,
-                    )
-                    ShipmentList(state, model::selectSection, model::reloadShipments, { nav.navigate("add") },
-                        { nav.navigate("shipment/$it") })
-                }
-            }
-        }
-        composable("shipment/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { route ->
-            val id = requireNotNull(route.arguments).getLong("id")
-            LaunchedEffect(id, state.checkingServer) {
-                if (!state.checkingServer) model.loadDetail(id)
-            }
-            Scaffold(topBar = { ScreenBar("Shipment") { nav.popBackStack() } },
-                snackbarHost = { SnackbarHost(snackbar) }) { padding ->
-                ShipmentDetailScreen(
-                    state.detail?.takeIf { it.parcel.id == id },
-                    state.loadingDetail,
-                    state.detailError,
-                    onLoad = { model.loadDetail(id) },
-                    onRefresh = {
-                        model.requestRefresh(id) { scope.launch { snackbar.showSnackbar("Tracking refresh queued") } }
-                    },
-                    modifier = Modifier.padding(padding),
-                )
-            }
-        }
-        composable("add") {
-            Scaffold(topBar = { ScreenBar("Add shipment") { nav.popBackStack() } }) { padding ->
-                ShipmentForm(state.busy, state.addError, Modifier.padding(padding)) { draft ->
-                    model.addShipment(draft) { id ->
-                        nav.popBackStack()
-                        nav.navigate("shipment/$id")
+@Composable
+private fun HeaderBar(
+    backLabel: String?,
+    hasInboxActions: Boolean,
+    onBack: () -> Unit,
+    actions: @Composable RowScope.() -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val sides = WindowInsetsSides.Top + WindowInsetsSides.Horizontal
+    Column(Modifier.fillMaxWidth().background(colors.surfaceContainerLow).windowInsetsPadding(WindowInsets.safeDrawing.only(sides))) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val compact = hasInboxActions && maxWidth < 278.dp * LocalDensity.current.fontScale
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = if (backLabel == null) 16.dp else 6.dp, end = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (backLabel == null) {
+                    Brand(showName = !compact)
+                } else {
+                    Row(
+                        Modifier.clickable(role = Role.Button, onClickLabel = "Go back", onClick = onBack)
+                            .heightIn(min = 48.dp).padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Glyph(R.drawable.ic_arrow_left, 20.dp)
+                        Text(backLabel, style = MaterialTheme.typography.titleMedium)
                     }
                 }
+                Spacer(Modifier.weight(1f))
+                actions()
             }
         }
-        composable("settings") {
-            Scaffold(topBar = { ScreenBar("Settings") { nav.popBackStack() } }) { padding ->
-                val uriHandler = LocalUriHandler.current
-                Column(
-                    Modifier.fillMaxWidth().padding(padding).verticalScroll(rememberScrollState()).padding(24.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    Text("Connected account", style = MaterialTheme.typography.titleLarge)
-                    state.account?.displayName?.let { Text(it, fontWeight = FontWeight.Medium) }
-                    state.origin?.let { Text(it.trimEnd('/'), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    VersionInfo(state)
-                    CompatibilityNotice(state.compatibilityStatus)
-                    TextButton(onClick = { state.origin?.let { uriHandler.openUri(it + "settings/devices") } }) {
-                        Text("Manage devices in browser")
+        HorizontalDivider(thickness = Dp.Hairline, color = colors.outlineVariant)
+    }
+}
+
+@Composable
+private fun ReloadAction(label: String, loading: Boolean, onClick: () -> Unit) {
+    var showProgress by remember(loading) { mutableStateOf(false) }
+    LaunchedEffect(loading) {
+        if (loading) {
+            delay(350)
+            showProgress = true
+        }
+    }
+    if (showProgress) {
+        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    } else IconAction(R.drawable.ic_arrow_path, label, enabled = !loading, onClick = onClick)
+}
+
+private val tabs = listOf(
+    ShipmentSection.Active to R.drawable.ic_inbox,
+    ShipmentSection.Delivered to R.drawable.ic_check_circle,
+    ShipmentSection.Archived to R.drawable.ic_archive_box,
+    null to R.drawable.ic_cog_6_tooth,
+)
+
+@Composable
+private fun TabBar(section: ShipmentSection?, onSection: (ShipmentSection) -> Unit, onSettings: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val sides = WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
+    Column(Modifier.fillMaxWidth().background(colors.surfaceContainerLow)) {
+        HorizontalDivider(thickness = Dp.Hairline, color = colors.outlineVariant)
+        BoxWithConstraints(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(sides))) {
+            val twoRows = maxWidth < 250.dp * LocalDensity.current.fontScale
+            Column(Modifier.selectableGroup()) {
+                val groups = if (twoRows) tabs.chunked(2) else listOf(tabs)
+                for (group in groups) {
+                    Row(Modifier.fillMaxWidth()) {
+                        for ((tab, icon) in group) {
+                            Tab(tab?.label ?: "Settings", icon, section == tab, inline = twoRows) {
+                                if (tab == null) onSettings() else onSection(tab)
+                            }
+                        }
                     }
-                    PushSettings(state, model)
-                    Button(onClick = model::disconnect, enabled = !state.busy) { Text("Disconnect this device") }
-                    state.connectionError?.let { ErrorText(it) }
                 }
             }
         }
@@ -213,20 +225,32 @@ private fun ConnectedApp(state: AppState, model: MainViewModel) {
 }
 
 @Composable
-private fun Brand() {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-        Image(painterResource(R.drawable.parcelio), contentDescription = null, modifier = Modifier.size(36.dp))
-        Text("Parcelio", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+private fun RowScope.Tab(label: String, icon: Int, selected: Boolean, inline: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val ink = if (selected) colors.primary else colors.onSurfaceVariant
+    val weight = if (selected) FontWeight.Bold else FontWeight.Medium
+    val modifier = Modifier.weight(1f).selectable(selected, role = Role.Tab, onClick = onClick)
+    if (inline) {
+        Row(
+            modifier.heightIn(min = 48.dp).padding(horizontal = 5.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
+        ) {
+            Glyph(icon, 20.dp, ink)
+            Text(label, color = ink, style = MaterialTheme.typography.labelMedium, fontWeight = weight)
+        }
+    } else {
+        Box(modifier, contentAlignment = Alignment.TopCenter) {
+            if (selected) Spacer(Modifier.width(32.dp).height(3.dp)
+                .background(ink, RoundedCornerShape(bottomStart = 2.dp, bottomEnd = 2.dp)))
+            Column(
+                Modifier.heightIn(min = 62.dp).padding(horizontal = 2.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+            ) {
+                Glyph(icon, 22.dp, ink)
+                Text(label, color = ink, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, fontWeight = weight)
+            }
+        }
     }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ScreenBar(title: String, goBack: () -> Unit) {
-    TopAppBar(title = { Text(title) }, navigationIcon = { TextButton(onClick = goBack) { Text("Back") } })
-}
-
-@Composable
-internal fun ErrorText(message: String) {
-    Text(message, color = MaterialTheme.colorScheme.error)
 }

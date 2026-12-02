@@ -2,8 +2,9 @@ defmodule ParcelioWeb.Mobile.ParcelController do
   use ParcelioWeb, :controller
 
   alias Parcelio.Tracking
+  alias ParcelioWeb.ParcelComponents
 
-  @summary_fields ~w(id tracking_number name carrier_name status status_text stage visibility
+  @summary_fields ~w(id tracking_number name merchant carrier_name status status_text stage visibility
                      archived_at delivered_at last_synced_at)a
   @event_fields ~w(id occurred_at carrier_time description location stage recipient_action)a
 
@@ -82,9 +83,19 @@ defmodule ParcelioWeb.Mobile.ParcelController do
   defp parcel_id(_), do: {:error, :not_found}
 
   defp summary(parcel, scope) do
+    now = Tracking.now()
+    delivery = ParcelComponents.delivery(parcel, now)
+    pending? = parcel.refresh_requested || Tracking.refreshing?(parcel)
+
     parcel
     |> Map.take(@summary_fields)
-    |> Map.put(:owned, parcel.user_id == scope.user.id)
+    |> Map.merge(%{
+      owned: parcel.user_id == scope.user.id,
+      delivery_label: if(delivery.exact, do: delivery.label),
+      delivery_detail: ParcelComponents.delivery_subtitle(delivery, now),
+      refresh_pending: pending?,
+      refresh_due_at: if(pending?, do: parcel.next_refresh_at)
+    })
   end
 
   defp failure(conn, status, code), do: conn |> put_status(status) |> json(%{error: code})

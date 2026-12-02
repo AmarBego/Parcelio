@@ -3,6 +3,7 @@ package io.github.amarbego.parcelio
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Bundle
+import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -23,6 +24,15 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) handleIntent(intent)
+        // Keep the launch window until local storage tells us which screen to draw.
+        val decor = window.decorView
+        decor.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                if (model.state.value.starting) return false
+                decor.viewTreeObserver.removeOnPreDrawListener(this)
+                return true
+            }
+        })
         setContent {
             val state = model.state.collectAsStateWithLifecycle()
             LaunchedEffect(model) {
@@ -34,7 +44,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-            ParcelioTheme {
+            ParcelioTheme(state.value.accentColor) {
                 ParcelioApp(state.value, model)
             }
         }

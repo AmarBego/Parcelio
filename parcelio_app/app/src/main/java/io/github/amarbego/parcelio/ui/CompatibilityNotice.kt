@@ -1,15 +1,8 @@
 package io.github.amarbego.parcelio.ui
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -21,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.amarbego.parcelio.AppState
 import io.github.amarbego.parcelio.BuildConfig
+import io.github.amarbego.parcelio.R
 import io.github.amarbego.parcelio.api.CompatibilityStatus
 
 @Composable
@@ -37,44 +31,38 @@ internal fun CompatibilityNotice(
         CompatibilityStatus.NoSharedApi -> "The app and server don’t share a compatible API. Check for updates on both."
     }
 
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            message,
-            color = if (status.blocking) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (showUpdateButton && status == CompatibilityStatus.UpdateRecommended) UpdateAppButton()
+    Column(modifier) {
+        if (status.blocking) ErrorText(message)
+        else GroupPanel {
+            SupportingText(message, Modifier.padding(14.dp))
+            if (showUpdateButton) {
+                RowDivider(0.dp)
+                UpdateAppButton()
+            }
+        }
     }
 }
 
 @Composable
 internal fun VersionInfo(state: AppState) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("Android app ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyMedium)
-        Text(
-            state.compatibility?.let { "Parcelio server ${it.serverVersion}" } ?: "Server version not reported",
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        UpdateAppButton()
+    GroupPanel("App & server") {
+        UpdateAppButton("Android app ${BuildConfig.VERSION_NAME}")
+        RowDivider()
+        PreferenceRow(R.drawable.ic_server_stack, "Parcelio server", state.compatibility?.serverVersion ?: "Version not reported")
     }
 }
 
 @Composable
 internal fun CompatibilityProblemScreen(state: AppState, retry: () -> Unit, forget: () -> Unit) {
     var confirming by rememberSaveable { mutableStateOf(false) }
-    Scaffold { padding ->
-        Column(
-            Modifier.fillMaxWidth().padding(padding).verticalScroll(rememberScrollState()).padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Text("Connection needs an update", style = MaterialTheme.typography.headlineSmall)
-            CompatibilityNotice(state.compatibilityStatus)
-            VersionInfo(state)
-            Text("Your connection is still saved.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            state.connectionError?.let { ErrorText(it) }
-            Button(onClick = retry, enabled = !state.checkingServer && !state.busy) { Text("Check again") }
-            TextButton(onClick = { confirming = true }, enabled = !state.checkingServer && !state.busy) {
-                Text("Forget this connection")
-            }
+    ConnectionLayout {
+        PageHeading("Connection needs an update", "Your connection is still saved.")
+        CompatibilityNotice(state.compatibilityStatus)
+        VersionInfo(state)
+        state.connectionError?.let { ErrorText(it) }
+        SuggestedButton("Check again", retry, enabled = !state.checkingServer && !state.busy)
+        TextButton(onClick = { confirming = true }, enabled = !state.checkingServer && !state.busy) {
+            Text("Forget this connection")
         }
     }
     if (confirming) {

@@ -1,0 +1,88 @@
+package io.github.amarbego.parcelio.ui.shipments
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.dp
+import io.github.amarbego.parcelio.R
+import io.github.amarbego.parcelio.api.NewShipment
+import io.github.amarbego.parcelio.ui.*
+
+@Composable
+internal fun ShipmentForm(
+    busy: Boolean,
+    serverReady: Boolean,
+    error: String?,
+    clearError: () -> Unit,
+    submit: (NewShipment) -> Unit,
+) {
+    var number by rememberSaveable { mutableStateOf("") }
+    var name by rememberSaveable { mutableStateOf("") }
+    var shared by rememberSaveable { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+    val numberLength = number.trim().length
+    val canAdd = serverReady && !busy && numberLength in 4..100
+    val add = {
+        if (canAdd) {
+            focus.clearFocus()
+            submit(NewShipment(number.trim(), name.trim().ifBlank { null }, if (shared) "household" else "private"))
+        }
+    }
+
+    PageColumn {
+        PageHeading("Add parcel")
+        GroupPanel {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(number, {
+                    number = it
+                    if (error != null) clearError()
+                }, Modifier.fillMaxWidth(),
+                    enabled = !busy, singleLine = true, label = { Text("Tracking number") },
+                    supportingText = {
+                        Text(when {
+                            numberLength in 1..3 -> "Use at least 4 characters."
+                            numberLength > 100 -> "Use 100 characters or fewer."
+                            else -> "From your order confirmation or shipping label."
+                        })
+                    },
+                    isError = numberLength > 100, shape = MaterialTheme.shapes.small,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters,
+                        autoCorrectEnabled = false, imeAction = ImeAction.Next))
+                OutlinedTextField(name, {
+                    name = it
+                    if (error != null) clearError()
+                }, Modifier.fillMaxWidth(),
+                    enabled = !busy, singleLine = true, label = { Text("Parcel name (optional)") },
+                    placeholder = { Text("e.g. Desk lamp") },
+                    shape = MaterialTheme.shapes.small,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }))
+            }
+        }
+        GroupPanel("Visibility") {
+            Row(Modifier.fillMaxWidth().toggleable(value = shared, enabled = !busy, role = Role.Switch,
+                onValueChange = { shared = it }).padding(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Glyph(R.drawable.ic_user_group, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Share with household", style = MaterialTheme.typography.titleMedium)
+                    SupportingText(if (shared) "Visible to everyone in your household." else "Only you can see this parcel.")
+                }
+                Switch(checked = shared, onCheckedChange = null, enabled = !busy)
+            }
+        }
+        error?.let { ErrorText(it) }
+        SuggestedButton(if (busy) "Adding parcel…" else "Add parcel", add, Modifier.fillMaxWidth(), enabled = canAdd,
+            icon = R.drawable.ic_plus)
+    }
+}

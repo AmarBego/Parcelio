@@ -133,6 +133,7 @@ internal enum class ShipmentSection(val wireValue: String, val label: String) {
 @Serializable
 internal data class DeviceAccount(
     @SerialName("display_name") val displayName: String? = null,
+    @SerialName("accent_color") val accentColor: String? = null,
     @SerialName("push_public_key") val pushPublicKey: String? = null,
     @SerialName("push_registered") val pushRegistered: Boolean = false,
 )
@@ -156,10 +157,13 @@ internal data class Shipment(
     val owned: Boolean,
     @SerialName("archived_at") val archivedAt: String? = null,
     @SerialName("last_synced_at") val lastSyncedAt: String? = null,
+    val merchant: String? = null,
+    @SerialName("delivery_label") val deliveryLabel: String? = null,
+    @SerialName("delivery_detail") val deliveryDetail: String? = null,
+    @SerialName("refresh_pending") val refreshPending: Boolean? = null,
+    @SerialName("refresh_due_at") val refreshDueAt: String? = null,
 ) {
-    val title get() = name ?: trackingNumber
-    val statusLabel get() = statusText ?: status?.replace('_', ' ')?.replaceFirstChar { it.uppercase() }
-        ?: "Awaiting tracking"
+    val title get() = name ?: merchant ?: trackingNumber
 }
 
 @Serializable

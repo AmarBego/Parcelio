@@ -60,7 +60,11 @@ defmodule ParcelioWeb.MobileAPITest do
     refute Repo.get_by(UserToken, token: code)
 
     assert %{"error" => "invalid_pairing"} = exchange(code, verifier) |> json_response(401)
-    assert %{"display_name" => _} = api(token) |> get(~p"/api/v1/session") |> json_response(200)
+    {:ok, _user} = Accounts.save_accent(Accounts.Scope.for_user(user), "#6954cd")
+
+    assert %{"display_name" => _, "accent_color" => "#6954cd"} =
+             api(token) |> get(~p"/api/v1/session") |> json_response(200)
+
     assert response(api(token) |> delete(~p"/api/v1/session"), 204) == ""
 
     assert %{"error" => "device_unauthorized"} =
@@ -129,6 +133,33 @@ defmodule ParcelioWeb.MobileAPITest do
     assert Tracking.get_owned(bob, id)
     refute Tracking.get(alice, id)
     assert response(api(token) |> post(~p"/api/v1/parcels/#{id}/refresh"), 202) == ""
+
+    assert %{"parcel" => %{"refresh_pending" => true, "refresh_due_at" => due}} =
+             api(token) |> get(~p"/api/v1/parcels/#{id}") |> json_response(200)
+
+    assert is_binary(due)
+  end
+
+  test "the inbox and detail share the site's delivery estimate" do
+    scope = user_scope_fixture()
+    token = paired_token(scope)
+    {:ok, parcel} = Tracking.create(scope, %{tracking_number: "MOBILEETA01"})
+    tomorrow = Date.utc_today() |> Date.add(1) |> Date.to_iso8601()
+
+    parcel
+    |> Ecto.Changeset.change(
+      metadata: %{
+        "expected_delivery" => tomorrow,
+        "destination_timezone" => "Etc/UTC"
+      }
+    )
+    |> Repo.update!()
+
+    assert %{"parcels" => [%{"delivery_label" => "Tomorrow"} = summary]} =
+             api(token) |> get(~p"/api/v1/parcels") |> json_response(200)
+
+    assert %{"parcel" => ^summary} =
+             api(token) |> get(~p"/api/v1/parcels/#{parcel.id}") |> json_response(200)
   end
 
   test "another member cannot revoke a device and existing account revocation invalidates it" do

@@ -3,6 +3,7 @@ defmodule ParcelioWeb.Mobile.SessionController do
 
   alias Parcelio.Accounts.MobileDevices
   alias Parcelio.Notifications
+  alias ParcelioWeb.Layouts
 
   def exchange(conn, params) do
     case MobileDevices.exchange(params["code"], params["verifier"]) do
@@ -19,6 +20,7 @@ defmodule ParcelioWeb.Mobile.SessionController do
 
     json(conn, %{
       display_name: user.display_name,
+      accent_color: user.accent_color || Layouts.default_accent(),
       push_public_key: Notifications.public_key(),
       push_registered:
         Notifications.mobile_registered?(

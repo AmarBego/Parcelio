@@ -1,0 +1,4 @@
+<resources>
+    <color name="parcelio_window">#1C1D1F</color>
+    <bool name="parcelio_light_bars">false</bool>
+</resources>

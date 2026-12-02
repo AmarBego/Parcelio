@@ -23,7 +23,12 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 
 @Serializable
-internal data class Connection(val origin: String, val token: String, val access: AccessGrant? = null)
+internal data class Connection(
+    val origin: String,
+    val token: String,
+    val access: AccessGrant? = null,
+    val accentColor: String? = null,
+)
 
 internal data class ConnectionSaved(
     val lastOrigin: String?,
@@ -86,6 +91,16 @@ internal class ConnectionStore(context: Context) {
             if (current?.token == token) {
                 it[sessionKey] = cipher.encrypt(json.encodeToString(current.copy(access = grant)), sessionKey.name)
                 it.remove(accessKey)
+            }
+        }
+        Unit
+    }
+
+    suspend fun saveAccent(token: String, color: String?) = withContext(Dispatchers.IO) {
+        preferences.edit {
+            val current = decode<Connection>(it[sessionKey], sessionKey.name)
+            if (current?.token == token && current.accentColor != color) {
+                it[sessionKey] = cipher.encrypt(json.encodeToString(current.copy(accentColor = color)), sessionKey.name)
             }
         }
         Unit

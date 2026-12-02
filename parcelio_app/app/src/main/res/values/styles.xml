@@ -1,7 +1,13 @@
 <resources>
-    <style name="Theme.Parcelio" parent="android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:windowLightStatusBar">true</item>
+    <color name="parcelio_window">#F5F5F6</color>
+    <bool name="parcelio_light_bars">true</bool>
+    <style name="Theme.Parcelio.Base" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowLightStatusBar">@bool/parcelio_light_bars</item>
         <item name="android:windowActionModeOverlay">true</item>
-        <item name="android:windowBackground">#F5F8F5</item>
+        <item name="android:colorBackground">@color/parcelio_window</item>
+        <item name="android:windowBackground">@color/parcelio_window</item>
+        <item name="android:statusBarColor">@color/parcelio_window</item>
+        <item name="android:navigationBarColor">@color/parcelio_window</item>
     </style>
+    <style name="Theme.Parcelio" parent="Theme.Parcelio.Base" />
 </resources>

@@ -10,20 +10,10 @@ import android.provider.Settings
 import android.text.format.DateUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
@@ -31,195 +21,175 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.amarbego.parcelio.AppState
 import io.github.amarbego.parcelio.MainViewModel
-import io.github.amarbego.parcelio.notifications.AlertCheck
-import io.github.amarbego.parcelio.notifications.Distributor
-import io.github.amarbego.parcelio.notifications.PushPhase
-import io.github.amarbego.parcelio.notifications.PushPreference
-import io.github.amarbego.parcelio.notifications.canPostShipmentNotifications
+import io.github.amarbego.parcelio.R
+import io.github.amarbego.parcelio.notifications.*
 
 @Composable
 internal fun PushSettings(state: AppState, model: MainViewModel) {
     val context = LocalContext.current
     val browser = LocalUriHandler.current
-    val preference by model.pushSettings.collectAsStateWithLifecycle(initialValue = null)
-    val background by model.backgroundAlertSettings.collectAsStateWithLifecycle(initialValue = null)
-    val registered = preference?.phase == PushPhase.Enabled && state.account?.pushRegistered == true
+    val settings by model.notificationSettings.collectAsStateWithLifecycle()
+    val push = settings?.push
+    val background = settings?.background
+    var expandPush by rememberSaveable { mutableStateOf(false) }
     var distributors by remember { mutableStateOf(model.distributors()) }
     var pendingDistributor by rememberSaveable { mutableStateOf<String?>(null) }
-    var pendingBackground by rememberSaveable { mutableStateOf(false) }
-    var permissionGranted by remember { mutableStateOf(context.canPostShipmentNotifications()) }
+    var askedPermission by rememberSaveable { mutableStateOf(false) }
+    var allowed by remember { mutableStateOf(context.canPostShipmentNotifications()) }
     val activity = context.getSystemService(ActivityManager::class.java)
-    var backgroundRestricted by remember {
-        mutableStateOf(Build.VERSION.SDK_INT >= 28 && activity.isBackgroundRestricted)
-    }
+    var restricted by remember { mutableStateOf(false) }
+
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        permissionGranted = context.canPostShipmentNotifications()
+        allowed = context.canPostShipmentNotifications()
         if (granted) {
-            if (pendingBackground) model.enableBackgroundAlerts()
-            else pendingDistributor?.let(model::enableNotifications)
+            val distributor = pendingDistributor
+            if (distributor == null) model.enableBackgroundAlerts() else model.enableNotifications(distributor)
         }
-        pendingBackground = false
         pendingDistributor = null
     }
-
+    val enable: (String?) -> Unit = { distributor ->
+        if (Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            pendingDistributor = distributor
+            askedPermission = true
+            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else if (distributor == null) model.enableBackgroundAlerts() else model.enableNotifications(distributor)
+    }
     LifecycleResumeEffect(Unit) {
         model.reloadAccount()
         distributors = model.distributors()
-        permissionGranted = context.canPostShipmentNotifications()
-        backgroundRestricted = Build.VERSION.SDK_INT >= 28 && activity.isBackgroundRestricted
+        allowed = context.canPostShipmentNotifications()
+        restricted = Build.VERSION.SDK_INT >= 28 && activity.isBackgroundRestricted
         onPauseOrDispose {}
     }
+    LaunchedEffect(push?.phase) { if (push?.phase == PushPhase.Enabled) model.reloadAccount() }
 
-    LaunchedEffect(preference?.phase) {
-        if (preference?.phase == PushPhase.Enabled) model.reloadAccount()
-    }
-
-    HorizontalDivider()
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Shipment notifications", style = MaterialTheme.typography.titleMedium)
-        TextButton(onClick = { state.origin?.let { browser.openUri(it + "settings/notifications") } }) {
-            Text("Choose which alerts to receive")
-        }
-
-        if (preference == null) {
-            Text("Background checks", style = MaterialTheme.typography.titleSmall)
-            Text("Checks for alerts even when Parcelio isn’t open. Android may delay checks beyond 15 minutes.")
-            val active = background
-            if (active != null) {
-                when {
-                    !permissionGranted -> Text("Android has blocked notifications for Parcelio.")
-                    active.check == AlertCheck.ServerUpdate ||
-                        (state.compatibility != null && !state.serverSupportsBackgroundAlerts) ->
-                        Text("Update your Parcelio server to use background checks.")
-                    active.check == AlertCheck.SignIn -> {
-                        Text("Your access gateway is blocking background checks.")
-                        TextButton(onClick = model::signInToGateway, enabled = !state.busy) {
-                            Text("Sign in to access gateway")
-                        }
-                    }
-                    active.check == AlertCheck.Reconnect -> {
-                        Text("This device’s Parcelio session ended.")
-                        TextButton(onClick = model::reloadShipments, enabled = !state.busy) {
-                            Text("Check server connection")
-                        }
-                    }
-                    active.check == AlertCheck.Unreachable -> Text("The last check couldn’t reach your server.")
-                    active.check == AlertCheck.Failed -> Text("The last check couldn’t read alerts.")
-                    active.lastCheckedAt > 0 ->
-                        Text("Last successful check ${DateUtils.getRelativeTimeSpanString(active.lastCheckedAt)}")
-                }
-                if (backgroundRestricted) {
-                    Text("Android has restricted background activity for Parcelio.")
-                    TextButton(onClick = {
-                        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
-                            .setData(Uri.fromParts("package", context.packageName, null)))
-                    }) { Text("Open Android app settings") }
-                }
-                val lastAutomatic = active.lastScheduledAt
-                if (lastAutomatic == null) {
-                    Text("Waiting for Android to run the first automatic check.")
-                } else {
-                    val result = when (active.scheduledCheck) {
-                        AlertCheck.Ready -> "successful"
-                        AlertCheck.SignIn -> "gateway sign-in needed"
-                        AlertCheck.Reconnect -> "device session ended"
-                        AlertCheck.ServerUpdate -> "server update needed"
-                        AlertCheck.Unreachable -> "server unavailable"
-                        else -> "failed"
-                    }
-                    Text("Last automatic check ${DateUtils.getRelativeTimeSpanString(lastAutomatic)} · $result")
-                }
-                TextButton(onClick = model::checkBackgroundAlerts, enabled = !state.busy && permissionGranted) {
-                    Text("Check now")
-                }
-                TextButton(onClick = model::disableBackgroundAlerts, enabled = !state.busy) {
-                    Text("Turn off background checks")
-                }
-            } else if (state.serverSupportsBackgroundAlerts) {
-                OutlinedButton(
-                    enabled = !state.busy && !state.checkingServer,
+    PageColumn {
+        PageHeading("Shipment notifications")
+        if (!allowed && (askedPermission || push != null || background != null)) {
+            GroupPanel {
+                PreferenceRow(R.drawable.ic_bell, "Allow Android notifications", "Android has blocked alerts for Parcelio.",
                     onClick = {
-                        if (Build.VERSION.SDK_INT >= 33 &&
-                            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-                        ) {
-                            pendingBackground = true
-                            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        } else {
-                            model.enableBackgroundAlerts()
-                        }
-                    },
-                ) { Text("Enable background checks") }
-            } else if (!state.checkingServer) {
-                Text("Update your Parcelio server to use background checks.")
+                        context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+                    }, endIcon = R.drawable.ic_arrow_top_right_on_square)
             }
         }
-
-        if (background == null) {
-            UnifiedPushSettings(state, preference, registered, permissionGranted, distributors, model, onSelect = { distributor ->
-                if (Build.VERSION.SDK_INT >= 33 &&
-                    context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-                ) {
-                    pendingDistributor = distributor
-                    permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                } else {
-                    model.enableNotifications(distributor)
+        when {
+            settings == null -> SupportingText("Loading notification settings…")
+            background != null -> {
+                GroupPanel("Background checks") {
+                    val scheduled = background.lastScheduledAt
+                    val lastRun = if (scheduled == null) "Waiting for Android to run the first automatic check."
+                        else "${relative(scheduled)} · ${checkLabel(background.scheduledCheck)}"
+                    PreferenceRow(R.drawable.ic_clock, "Last automatic check", lastRun)
+                    RowDivider()
+                    val latest = when {
+                        background.check == AlertCheck.Ready && background.lastCheckedAt > 0 ->
+                            "Last successful check ${relative(background.lastCheckedAt)}"
+                        background.check == AlertCheck.Ready -> "Waiting for the first successful check."
+                        else -> checkLabel(background.check).replaceFirstChar(Char::uppercase)
+                    }
+                    PreferenceRow(R.drawable.ic_arrow_path, "Check now", latest, onClick = model::checkBackgroundAlerts,
+                        enabled = !state.busy && allowed)
+                    if (background.check == AlertCheck.SignIn || background.check == AlertCheck.Reconnect) {
+                        RowDivider()
+                        if (background.check == AlertCheck.SignIn) {
+                            PreferenceRow(R.drawable.ic_link, "Sign in to access gateway", onClick = model::signInToGateway, enabled = !state.busy)
+                        } else {
+                            PreferenceRow(R.drawable.ic_link, "Check server connection", onClick = model::reloadShipments, enabled = !state.busy)
+                        }
+                    }
+                    if (state.compatibility != null && !state.serverSupportsBackgroundAlerts && background.check != AlertCheck.ServerUpdate) {
+                        SupportingText("Update your Parcelio server to use background checks.", Modifier.padding(16.dp))
+                    }
+                    if (restricted) {
+                        RowDivider()
+                        PreferenceRow(R.drawable.ic_cog_6_tooth, "Open Android app settings", "Android is restricting background activity.",
+                            onClick = { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                                .setData(Uri.fromParts("package", context.packageName, null))) },
+                            endIcon = R.drawable.ic_arrow_top_right_on_square)
+                    }
+                    RowDivider()
+                    PreferenceRow(R.drawable.ic_bell, "Turn off background checks", onClick = model::disableBackgroundAlerts, enabled = !state.busy)
                 }
-            })
+            }
+            push != null -> GroupPanel("UnifiedPush") {
+                UnifiedPushOptions(state, push, distributors, model, enable)
+            }
+            else -> GroupPanel("Delivery method") {
+                val available = state.serverSupportsBackgroundAlerts
+                val detail = when {
+                    available -> "Android checks for alerts about every 15 minutes. Checks may be delayed while idle."
+                    state.checkingServer -> "Checking server support…"
+                    else -> "Update your Parcelio server to use background checks."
+                }
+                PreferenceRow(R.drawable.ic_clock, if (available) "Enable background checks" else "Background checks", detail,
+                    onClick = if (available) { { enable(null) } } else null, enabled = !state.busy && !state.checkingServer)
+                RowDivider()
+                PreferenceRow(R.drawable.ic_signal, "UnifiedPush", "Receive alerts through a distributor on this device.",
+                    onClick = { expandPush = !expandPush }, endIcon = if (expandPush) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down)
+                if (expandPush) {
+                    RowDivider()
+                    UnifiedPushOptions(state, null, distributors, model, enable)
+                }
+            }
         }
-
-        if (!permissionGranted && (preference != null || background != null)) {
-            TextButton(onClick = {
-                context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
-            }) { Text("Open Android notification settings") }
+        GroupPanel("Alert preferences") {
+            PreferenceRow(R.drawable.ic_bell, "Choose which alerts to receive", "Manage delivery, delay and tracking alerts in your browser.",
+                onClick = { state.origin?.let { browser.openUri(it + "settings/notifications") } },
+                endIcon = R.drawable.ic_arrow_top_right_on_square)
         }
+        ConnectionFeedback(state)
     }
-    HorizontalDivider()
+}
+
+private fun relative(millis: Long) = DateUtils.getRelativeTimeSpanString(millis).toString()
+
+private fun checkLabel(check: AlertCheck?): String = when (check) {
+    AlertCheck.Ready -> "successful"
+    AlertCheck.SignIn -> "gateway sign-in needed"
+    AlertCheck.Reconnect -> "device session ended"
+    AlertCheck.ServerUpdate -> "server update needed"
+    AlertCheck.Unreachable -> "server unreachable"
+    else -> "check failed"
 }
 
 @Composable
-private fun UnifiedPushSettings(
+private fun UnifiedPushOptions(
     state: AppState,
-    preference: PushPreference?,
-    registered: Boolean,
-    permissionGranted: Boolean,
+    push: PushPreference?,
     distributors: List<Distributor>,
     model: MainViewModel,
-    onSelect: (String) -> Unit,
+    enable: (String?) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("UnifiedPush", style = MaterialTheme.typography.titleSmall)
-        when {
-            !state.serverSupportsPush -> Text("Update the Parcelio server to use UnifiedPush.")
-            state.account == null -> Text("Notification availability is checked when Parcelio connects.")
-            state.account.pushPublicKey == null -> Text("UnifiedPush requires Web Push on your Parcelio server.")
-            !permissionGranted && preference != null -> Text("Android has blocked notifications for Parcelio.")
-            preference?.phase == PushPhase.Connecting -> Text("Waiting for the UnifiedPush distributor.")
-            registered -> Text("Notifications are enabled on this device.")
-            preference?.phase == PushPhase.Enabled ->
-                Text("Your server no longer has this device’s notification registration. Reconnect the distributor.")
-            preference?.phase == PushPhase.DistributorUnavailable -> Text("The distributor couldn’t register. Try again.")
-            preference?.phase == PushPhase.ServerRejected ->
-                Text("Parcelio couldn’t register this distributor. Check the server’s allowed push hosts and try again.")
-            preference?.phase == PushPhase.NeedsSignIn -> Text("Sign in to your access gateway, then retry registration.")
-            distributors.isEmpty() -> Text("Install a UnifiedPush distributor such as ntfy or NextPush to receive alerts.")
+    val registered = push?.phase == PushPhase.Enabled && state.account?.pushRegistered == true
+    val status = when {
+        !state.serverSupportsPush -> "Update the Parcelio server to use UnifiedPush."
+        state.account == null -> "Notification availability is checked when Parcelio connects."
+        state.account.pushPublicKey == null -> "Enable Web Push on your Parcelio server to use a distributor."
+        push?.phase == PushPhase.Connecting -> "Waiting for the UnifiedPush distributor."
+        registered -> "Notifications are enabled on this device."
+        push?.phase == PushPhase.Enabled -> "Your server no longer has this registration. Reconnect the distributor."
+        push?.phase == PushPhase.DistributorUnavailable -> "The distributor couldn’t register. Try again."
+        push?.phase == PushPhase.ServerRejected -> "The server rejected this distributor. Check the allowed push hosts."
+        push?.phase == PushPhase.NeedsSignIn -> "Sign in to your access gateway, then retry registration."
+        distributors.isEmpty() -> "Install a UnifiedPush distributor such as ntfy or NextPush to receive alerts."
+        else -> "Choose a distributor."
+    }
+    SupportingText(status, Modifier.padding(16.dp))
+    if (state.serverSupportsPush && state.account?.pushPublicKey != null && !registered) {
+        distributors.forEach {
+            RowDivider()
+            PreferenceRow(R.drawable.ic_signal, "Use ${it.name}", onClick = { enable(it.id) }, enabled = !state.busy)
         }
-
-        if (state.serverSupportsPush && state.account?.pushPublicKey != null && !registered) {
-            for (distributor in distributors) {
-                OutlinedButton(
-                    enabled = !state.busy,
-                    onClick = { onSelect(distributor.id) },
-                ) { Text("Use ${distributor.name}") }
-            }
-        }
-
-        if (preference?.phase == PushPhase.NeedsSignIn) {
-            TextButton(onClick = model::signInToGateway, enabled = !state.busy) { Text("Sign in to access gateway") }
-        }
-
-        if (preference != null) {
-            TextButton(onClick = model::disableNotifications, enabled = !state.busy) { Text("Turn off UnifiedPush") }
-        }
+    }
+    if (push?.phase == PushPhase.NeedsSignIn) {
+        RowDivider()
+        PreferenceRow(R.drawable.ic_link, "Sign in to access gateway", onClick = model::signInToGateway, enabled = !state.busy)
+    }
+    if (push != null) {
+        RowDivider()
+        PreferenceRow(R.drawable.ic_bell, "Turn off UnifiedPush", onClick = model::disableNotifications, enabled = !state.busy)
     }
 }

@@ -22,14 +22,19 @@ import io.github.amarbego.parcelio.auth.AccessSignInRequired
 import io.github.amarbego.parcelio.auth.PendingPairing
 import io.github.amarbego.parcelio.auth.validNonce
 import io.github.amarbego.parcelio.data.Connection
+import io.github.amarbego.parcelio.notifications.BackgroundAlertPreference
+import io.github.amarbego.parcelio.notifications.PushPreference
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import okhttp3.HttpUrl
@@ -42,23 +47,49 @@ internal data class AppState(
     val gatewaySignInRequired: Boolean = false,
     val busy: Boolean = false,
     val account: DeviceAccount? = null,
+    val accentColor: String? = null,
     val compatibility: ServerCompatibility? = null,
     val checkingServer: Boolean = false,
     val connectionError: String? = null,
     val cloudflareSetupHelp: Boolean = false,
     val section: ShipmentSection = ShipmentSection.Active,
-    val shipments: List<Shipment> = emptyList(),
+    val lists: Map<ShipmentSection, List<Shipment>> = emptyMap(),
     val loadingShipments: Boolean = false,
     val listError: String? = null,
     val detail: ShipmentDetail? = null,
+    val detailId: Long? = null,
     val loadingDetail: Boolean = false,
     val detailError: String? = null,
     val addError: String? = null,
 ) {
+    val shipments get() = lists[section]
     val compatibilityStatus get() = compatibility?.status(BuildConfig.VERSION_CODE) ?: CompatibilityStatus.Compatible
     val serverSupportsPush get() = compatibility?.supports("android_push") != false
     val serverSupportsBackgroundAlerts get() = compatibility?.supports("android_alert_polling") == true
+
+    fun withSection(section: ShipmentSection, fresh: List<Shipment>): AppState {
+        val ids = fresh.mapTo(mutableSetOf()) { it.id }
+        val otherSections = (lists - section).mapValues { (_, rows) -> rows.filterNot { it.id in ids } }
+        return copy(lists = otherSections + (section to fresh), loadingShipments = false)
+    }
+
+    fun withParcel(parcel: Shipment): AppState {
+        val destination = when {
+            parcel.archivedAt != null -> ShipmentSection.Archived
+            parcel.status == "delivered" -> ShipmentSection.Delivered
+            else -> ShipmentSection.Active
+        }
+        return copy(lists = lists.mapValues { (section, rows) ->
+            when {
+                section != destination -> rows.filterNot { it.id == parcel.id }
+                rows.any { it.id == parcel.id } -> rows.map { if (it.id == parcel.id) parcel else it }
+                else -> listOf(parcel) + rows
+            }
+        })
+    }
 }
+
+internal data class NotificationSettings(val push: PushPreference?, val background: BackgroundAlertPreference?)
 
 internal class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val services = application as ParcelioApplication
@@ -68,8 +99,8 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
     private val server = services.server
     private val push = services.push
     private val backgroundAlerts = services.backgroundAlerts
-    val pushSettings = push.settings
-    val backgroundAlertSettings = backgroundAlerts.settings
+    val notificationSettings = combine(push.settings, backgroundAlerts.settings, ::NotificationSettings)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     private val mutableState = MutableStateFlow(AppState())
     val state = mutableState.asStateFlow()
 
@@ -92,6 +123,7 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
                     starting = false,
                     origin = saved.lastOrigin,
                     connected = connection != null,
+                    accentColor = connection?.accentColor,
                     waitingForBrowser = saved.pending?.current(System.currentTimeMillis()) == true ||
                         saved.accessRequest?.current(System.currentTimeMillis()) == true,
                 )
@@ -235,14 +267,14 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
 
     fun enableNotifications(distributor: String) = connectionAction {
         if (usableConnection() == null || !mutableState.value.serverSupportsPush) return@connectionAction
-        if (backgroundAlertSettings.first() != null) return@connectionAction
+        if (backgroundAlerts.settings.first() != null) return@connectionAction
         val key = mutableState.value.account?.pushPublicKey ?: return@connectionAction
         push.enroll(distributor, key)
     }
 
     fun enableBackgroundAlerts() = connectionAction {
         val current = usableConnection() ?: return@connectionAction
-        if (!mutableState.value.serverSupportsBackgroundAlerts || pushSettings.first() != null) return@connectionAction
+        if (!mutableState.value.serverSupportsBackgroundAlerts || push.settings.first() != null) return@connectionAction
         try {
             backgroundAlerts.enable(current)
         } catch (e: Exception) {
@@ -291,21 +323,22 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
     }
 
     fun selectSection(section: ShipmentSection) {
-        if (state.value.section == section && state.value.loadingShipments) return
-        val current = usableConnection() ?: return
-        listJob?.cancel()
-        mutableState.update {
-            it.copy(
-                section = section,
-                shipments = if (it.section == section) it.shipments else emptyList(),
-                loadingShipments = true,
-                listError = null,
-            )
+        if (state.value.section == section) return
+        if (state.value.checkingServer) {
+            mutableState.update { it.copy(section = section) }
+            return
         }
+        val current = usableConnection() ?: return
+        fetchSection(current, section)
+    }
+
+    private fun fetchSection(current: Connection, section: ShipmentSection) {
+        listJob?.cancel()
+        mutableState.update { it.copy(section = section, loadingShipments = true, listError = null) }
         listJob = viewModelScope.launch {
             try {
                 val shipments = server.call(current) { it.parcels(section) }
-                if (current == connection) mutableState.update { it.copy(shipments = shipments, loadingShipments = false) }
+                if (current == connection) mutableState.update { it.withSection(section, shipments) }
             } catch (e: Exception) {
                 if (checkFailure(current, e)) {
                     mutableState.update { it.copy(listError = message(e), loadingShipments = false) }
@@ -316,38 +349,37 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
 
     fun reloadShipments() = loadHome()
 
-    fun loadDetail(id: Long) {
+    fun loadDetail(id: Long, quietly: Boolean = false) = fetchDetail(id, quietly, null)
+
+    fun requestRefresh(id: Long, onQueued: () -> Unit) = fetchDetail(id, quietly = false, onQueued = onQueued)
+
+    private fun fetchDetail(id: Long, quietly: Boolean, onQueued: (() -> Unit)?) {
         val current = usableConnection() ?: return
+        if (detailJob?.isActive == true && state.value.detailId == id && (quietly || state.value.loadingDetail)) return
         detailJob?.cancel()
         mutableState.update {
-            it.copy(detail = it.detail?.takeIf { detail -> detail.parcel.id == id }, loadingDetail = true, detailError = null)
+            it.copy(detailId = id, detail = it.detail?.takeIf { detail -> detail.parcel.id == id },
+                loadingDetail = !quietly, detailError = null)
         }
         detailJob = viewModelScope.launch {
             try {
-                val detail = server.call(current) { it.parcel(id) }
-                if (current == connection) mutableState.update { it.copy(detail = detail, loadingDetail = false) }
-            } catch (e: Exception) {
-                if (checkFailure(current, e)) {
-                    mutableState.update { it.copy(detailError = message(e), loadingDetail = false) }
-                }
-            }
-        }
-    }
-
-    fun requestRefresh(id: Long, onQueued: () -> Unit) {
-        val current = usableConnection() ?: return
-        detailJob?.cancel()
-        mutableState.update { it.copy(loadingDetail = true, detailError = null) }
-        detailJob = viewModelScope.launch {
-            try {
-                server.call(current) { it.refresh(id) }
-                if (current == connection) {
-                    mutableState.update { it.copy(loadingDetail = false) }
+                if (onQueued != null) {
+                    server.call(current) { it.refresh(id) }
+                    if (current != connection) return@launch
                     onQueued()
                 }
+                val detail = server.call(current) { it.parcel(id) }
+                if (current == connection) mutableState.update {
+                    it.withParcel(detail.parcel).copy(detail = detail, loadingDetail = false)
+                }
             } catch (e: Exception) {
                 if (checkFailure(current, e)) {
-                    mutableState.update { it.copy(detailError = message(e), loadingDetail = false) }
+                    mutableState.update {
+                        val result = if (e is ParcelioApiError && e.code == "parcel_not_found") {
+                            it.copy(detail = null, lists = it.lists.mapValues { (_, rows) -> rows.filterNot { row -> row.id == id } })
+                        } else it
+                        result.copy(detailError = message(e), loadingDetail = false)
+                    }
                 }
             }
         }
@@ -359,13 +391,16 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
         try {
             val created = server.call(current) { it.create(parcel) }
             if (current == connection) {
-                selectSection(ShipmentSection.Active)
+                mutableState.update { it.withParcel(created) }
+                fetchSection(current, ShipmentSection.Active)
                 onAdded(created.id)
             }
         } catch (e: Exception) {
             if (checkFailure(current, e)) mutableState.update { it.copy(addError = message(e)) }
         }
     }
+
+    fun clearAddError() = mutableState.update { it.copy(addError = null) }
 
     fun disconnect() = connectionAction {
         val current = connection ?: return@connectionAction
@@ -406,7 +441,7 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
                         mutableState.update {
                             it.copy(
                                 compatibility = compatibility, checkingServer = false, account = null,
-                                shipments = emptyList(), detail = null, loadingShipments = false, loadingDetail = false,
+                                lists = emptyMap(), detail = null, loadingShipments = false, loadingDetail = false,
                             )
                         }
                         return@launch
@@ -415,10 +450,18 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
                 }
                 val account = server.call(current) { it.session() }
                 if (current == connection) {
-                    mutableState.update { it.copy(account = account) }
+                    val accentChanged = mutableState.value.accentColor != account.accentColor
+                    mutableState.update { it.copy(account = account, accentColor = account.accentColor) }
                     if (checkCompatibility) {
-                        mutableState.update { it.copy(checkingServer = false, loadingShipments = false) }
-                        selectSection(mutableState.value.section)
+                        mutableState.update { it.copy(checkingServer = false) }
+                        fetchSection(current, mutableState.value.section)
+                    }
+                    if (accentChanged) {
+                        try {
+                            store.saveAccent(current.token, account.accentColor)
+                        } catch (_: IOException) {
+                            // The session still supplies the accent if it can't be cached for the next launch.
+                        }
                     }
                 }
             } catch (e: Exception) {
@@ -451,7 +494,7 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
         ) {
             mutableState.update {
                 it.copy(
-                    gatewaySignInRequired = true, account = null, shipments = emptyList(), detail = null,
+                    gatewaySignInRequired = true, account = null, lists = emptyMap(), detail = null,
                     checkingServer = false, loadingShipments = false, loadingDetail = false,
                 )
             }
@@ -502,8 +545,11 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
         if (error !is ParcelioApiError) return "Parcelio couldn’t complete this action. Try again."
         return when (error.code) {
             "invalid_pairing" -> "This pairing request expired or was used. Start a new request."
-            "invalid_parcel" -> error.fields.values.flatten().firstOrNull()?.let { "Tracking number $it." }
-                ?: "Check the shipment details."
+            "invalid_parcel" -> when {
+                "tracking_number" in error.fields -> "Tracking number ${error.fields.getValue("tracking_number").joinToString(", ")}."
+                "name" in error.fields -> "Parcel name ${error.fields.getValue("name").joinToString(", ")}."
+                else -> "Check the shipment details."
+            }
             "parcel_not_found" -> "This shipment is unavailable."
             "parcel_archived" -> "Archived shipments aren’t refreshed."
             "invalid_response" -> "The server returned an unexpected response."

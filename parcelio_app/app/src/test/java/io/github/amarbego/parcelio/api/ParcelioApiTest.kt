@@ -1,8 +1,10 @@
 package io.github.amarbego.parcelio.api
 
+import io.github.amarbego.parcelio.AppState
 import io.github.amarbego.parcelio.auth.PendingPairing
 import io.github.amarbego.parcelio.auth.challenge
 import io.github.amarbego.parcelio.auth.validNonce
+import io.github.amarbego.parcelio.data.Connection
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -13,6 +15,41 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ParcelioApiTest {
+    @Test
+    fun updatingTrackingMovesTheParcelBetweenLoadedSections() {
+        val parcel = Shipment(id = 7, trackingNumber = "P007", visibility = "private", owned = true)
+        val other = parcel.copy(id = 8, trackingNumber = "P008")
+        val inbox = AppState(lists = mapOf(
+            ShipmentSection.Active to listOf(other, parcel),
+            ShipmentSection.Delivered to emptyList(),
+        ))
+        val updated = inbox.withParcel(parcel.copy(name = "Desk lamp"))
+        assertEquals(listOf(other, parcel.copy(name = "Desk lamp")), updated.shipments)
+
+        val delivered = parcel.copy(status = "delivered")
+        val completed = updated.withParcel(delivered).withParcel(delivered)
+        assertEquals(listOf(other), completed.shipments)
+        assertEquals(listOf(delivered), completed.lists[ShipmentSection.Delivered])
+        assertNull(completed.lists[ShipmentSection.Archived])
+
+        val fromList = inbox.withSection(ShipmentSection.Delivered, listOf(delivered))
+        assertEquals(completed.lists, fromList.lists)
+    }
+
+    @Test
+    fun sessionsAndParcelsFromOlderServersUseAppearanceAndTrackingFallbacks() {
+        val saved = json.decodeFromString<Connection>("""{"origin":"https://parcel.example/","token":"fixture"}""")
+        val account = json.decodeFromString<DeviceAccount>("""{"display_name":"Alex"}""")
+        val detail = json.decodeFromString<ShipmentDetail>(
+            """{"parcel":{"id":1,"tracking_number":"OLD1","visibility":"private","owned":true},"events":[]}"""
+        )
+        assertNull(saved.accentColor)
+        assertNull(account.accentColor)
+        assertNull(detail.parcel.refreshPending)
+        assertNull(detail.parcel.deliveryLabel)
+        assertEquals("OLD1", detail.parcel.title)
+    }
+
     @Test
     fun instanceAddressesAcceptOnlyRootUrlsAndRequireHttpsOutsideEmulator() {
         assertEquals("https://parcel.example/", InstanceUrl.parse("parcel.example", false).toString())

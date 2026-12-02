@@ -1,0 +1,75 @@
+package io.github.amarbego.parcelio.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import io.github.amarbego.parcelio.AppState
+import io.github.amarbego.parcelio.R
+
+@Composable
+internal fun ConnectionLayout(content: @Composable ColumnScope.() -> Unit) {
+    Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(), contentAlignment = Alignment.Center) {
+        Column(Modifier.widthIn(max = 460.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            Brand()
+            content()
+        }
+    }
+}
+
+@Composable
+internal fun ConnectionScreen(state: AppState, connect: (String) -> Unit) {
+    var address by rememberSaveable { mutableStateOf(state.origin.orEmpty().trimEnd('/')) }
+    val focus = LocalFocusManager.current
+    val enabled = address.isNotBlank() && !state.busy
+    val pair = {
+        if (enabled) {
+            focus.clearFocus()
+            connect(address)
+        }
+    }
+    ConnectionLayout {
+        PageHeading("Connect to your server", "Use the address where you sign in to Parcelio.")
+        GroupPanel {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth(), singleLine = true, enabled = !state.busy,
+                    label = { Text("Server address") }, placeholder = { Text("parcelio.example.com") },
+                    shape = MaterialTheme.shapes.small,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(onGo = { pair() }))
+                val label = when {
+                    state.busy -> "Connecting…"
+                    state.waitingForBrowser -> "Open a new pairing request"
+                    else -> "Continue in browser"
+                }
+                SuggestedButton(label, pair, Modifier.fillMaxWidth(), enabled = enabled)
+            }
+        }
+        if (state.waitingForBrowser) SupportingText("Approve this device in your browser, then choose Open Parcelio for Android.")
+        if (state.compatibilityStatus.blocking) {
+            CompatibilityNotice(state.compatibilityStatus)
+            VersionInfo(state)
+        }
+        ConnectionFeedback(state)
+    }
+}
+
+@Composable
+internal fun GatewaySignInScreen(state: AppState, signIn: () -> Unit) {
+    ConnectionLayout {
+        PageHeading("Sign in to Cloudflare Access", "Your server needs a new access session.")
+        SuggestedButton("Continue in browser", signIn, Modifier.fillMaxWidth(), enabled = !state.busy, icon = R.drawable.ic_link)
+        ConnectionFeedback(state)
+    }
+}

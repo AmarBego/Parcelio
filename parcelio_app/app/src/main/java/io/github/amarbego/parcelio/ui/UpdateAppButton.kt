@@ -9,20 +9,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalUriHandler
+import io.github.amarbego.parcelio.R
 import io.github.amarbego.parcelio.api.ANDROID_RELEASES_PAGE
 import io.github.amarbego.parcelio.api.AndroidReleases
 import java.io.IOException
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun UpdateAppButton() {
+internal fun UpdateAppButton(detail: String? = null) {
     val browser = LocalUriHandler.current
     val releases = remember { AndroidReleases() }
     val scope = rememberCoroutineScope()
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    TextButton(enabled = !loading, onClick = {
+    PreferenceRow(R.drawable.ic_arrow_down_tray, if (loading) "Finding the APK…" else "Update app",
+        detail, enabled = !loading, endIcon = R.drawable.ic_arrow_top_right_on_square, onClick = {
         loading = true
         error = null
         scope.launch {
@@ -38,7 +40,7 @@ internal fun UpdateAppButton() {
                 loading = false
             }
         }
-    }) { Text(if (loading) "Finding the APK…" else "Update app") }
+    })
 
     error?.let {
         ErrorText(it)
