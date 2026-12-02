@@ -88,6 +88,8 @@ defmodule ParcelioWeb.Router do
     post "/mobile/authorize", MobileDeviceController, :approve, log: false
     get "/settings/devices/android", MobileDeviceController, :index
     post "/settings/devices/android/:id/revoke", MobileDeviceController, :revoke
+    post "/auth/oidc/link", OIDCController, :link, log: false
+    delete "/auth/oidc/link", OIDCController, :unlink, log: false
   end
 
   scope "/", ParcelioWeb do
@@ -95,6 +97,8 @@ defmodule ParcelioWeb.Router do
 
     post "/users/delivery-intelligence/key", DeliveryCredentialController, :save
     delete "/users/delivery-intelligence/key", DeliveryCredentialController, :delete
+    get "/settings/account/single-sign-on", OIDCController, :settings
+    post "/settings/account/single-sign-on", OIDCController, :configure, log: false
   end
 
   scope "/", ParcelioWeb do
@@ -110,5 +114,7 @@ defmodule ParcelioWeb.Router do
     get "/household/accept/:kind", HouseholdAccessController, :form
     post "/household/accept/:kind", HouseholdAccessController, :submit, log: false
     post "/users/log-in", UserSessionController, :create
+    post "/auth/oidc", OIDCController, :start, log: false
+    get "/auth/oidc/callback", OIDCController, :callback, log: false
   end
 end

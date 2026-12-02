@@ -34,6 +34,7 @@ Open the app container’s `/bin/sh` console and run `/app/bin/parcelio eval 'Pa
 ## After installation
 
 - Enable browser alerts if you want them. [Web Push setup](web-push.md)
+- Optionally let household members use your identity provider without changing their Parcelio accounts. [OpenID Connect setup](single-sign-on.md)
 - Keep a verified backup off-host, and use the same Compose project and volumes when upgrading. [Maintenance guide](maintenance.md)
 
 ## Build from source

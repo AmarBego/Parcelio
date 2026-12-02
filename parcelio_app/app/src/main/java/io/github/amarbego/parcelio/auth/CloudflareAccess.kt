@@ -17,6 +17,7 @@ internal const val ACCESS_CALLBACK = "$APP_SCHEME:/access"
 private val mediaType = "application/json".toMediaType()
 
 internal class AccessSetupException : Exception()
+internal class AccessRegistrationUnavailable : Exception()
 internal class AccessSignInRequired : Exception()
 
 @Serializable
@@ -63,12 +64,34 @@ internal class CloudflareAccess(
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     fun isManagedChallenge(error: ParcelioApiError): Boolean =
-        error.status == 401 && error.code == null &&
-            error.headers.values("WWW-Authenticate").any { it.contains("resource_metadata=", ignoreCase = true) }
+        (error.code == null || error.code == "invalid_token") && metadataUrl(error) != null
 
-    suspend fun begin(origin: HttpUrl, existing: AccessClientRegistration? = null): AccessAuthorization {
+    fun isBrowserOnlyChallenge(error: ParcelioApiError): Boolean {
+        if (error.code != null || error.status !in listOf(302, 303, 307, 308) || metadataUrl(error) != null) return false
+        val location = error.headers["Location"]?.toHttpUrlOrNull() ?: return false
+        return location.isHttps && location.port == 443 &&
+            location.host.endsWith(".cloudflareaccess.com") &&
+            location.encodedPath.startsWith("/cdn-cgi/access/login/")
+    }
+
+    private fun metadataUrl(error: ParcelioApiError): String? =
+        error.headers.values("WWW-Authenticate").firstNotNullOfOrNull { header ->
+            val scheme = header.substringBefore(' ')
+            val isChallenge = when (error.status) {
+                401 -> scheme.equals("Bearer", true) || scheme.equals("Cloudflare-Access", true)
+                302, 303, 307, 308 -> scheme.equals("Cloudflare-Access", true)
+                else -> false
+            }
+            if (isChallenge) resourceMetadata.find(header)?.groupValues?.get(1) else null
+        }
+
+    suspend fun begin(
+        origin: HttpUrl,
+        existing: AccessClientRegistration? = null,
+        challenge: ParcelioApiError? = null,
+    ): AccessAuthorization {
         if (!origin.isHttps) throw AccessSetupException()
-        val registration = existing ?: register(origin)
+        val registration = existing ?: register(origin, challenge?.let(::metadataUrl))
         return AccessAuthorization(origin.toString(), registration, nonce(), nonce(), now())
     }
 
@@ -84,15 +107,36 @@ internal class CloudflareAccess(
             .add("grant_type", "refresh_token")
             .add("refresh_token", grant.refreshToken ?: throw AccessSignInRequired()), grant.refreshToken)
 
-    private suspend fun register(origin: HttpUrl): AccessClientRegistration {
-        val discovery = origin.newBuilder().addPathSegments(".well-known/oauth-authorization-server").build()
-        val metadata = transport.send(Request.Builder().url(discovery).header("Accept", "application/json").build())
-        if (!metadata.successful) throw AccessSetupException()
-        val config = parse<Metadata>(metadata.body)
+    private suspend fun register(origin: HttpUrl, metadataUrl: String?): AccessClientRegistration {
+        val protectedResource = metadataUrl?.let {
+            val endpoint = approvedEndpoint(it, origin)
+            if (!sameOrigin(endpoint, origin) || !endpoint.encodedPath.startsWith("/.well-known/")) {
+                throw AccessSetupException()
+            }
+            fetch<ResourceMetadata>(endpoint)
+        }
+        val resource = protectedResource?.let {
+            val url = approvedEndpoint(it.resource, origin)
+            if (!sameOrigin(url, origin) || url.query != null ||
+                url.encodedPath !in setOf("/", "/api/v1/session")
+            ) throw AccessSetupException()
+            it.resource
+        } ?: origin.toString().trimEnd('/')
+        val advertisedIssuer = protectedResource?.let {
+            val url = approvedEndpoint(it.authorizationServers.singleOrNull(), origin)
+            if (url.encodedPath != "/" || url.query != null) throw AccessSetupException()
+            url
+        }
+        val discovery = (advertisedIssuer ?: origin).newBuilder()
+            .addPathSegments(".well-known/oauth-authorization-server").build()
+        val config = fetch<Metadata>(discovery)
         val issuer = approvedEndpoint(config.issuer, origin)
+        if (advertisedIssuer != null && issuer != advertisedIssuer) throw AccessSetupException()
         val authorization = approvedEndpoint(config.authorizationEndpoint, origin, issuer)
         val token = approvedEndpoint(config.tokenEndpoint, origin, issuer)
-        val registration = approvedEndpoint(config.registrationEndpoint, origin, issuer)
+        val registration = approvedEndpoint(
+            config.registrationEndpoint ?: throw AccessRegistrationUnavailable(), origin, issuer,
+        )
         val clientMetadata = PublicClient(
             "Parcelio for Android", listOf(ACCESS_CALLBACK), "none", listOf("code"),
             listOf("authorization_code", "refresh_token"),
@@ -100,12 +144,19 @@ internal class CloudflareAccess(
         val request = Request.Builder().url(registration).header("Accept", "application/json")
             .post(json.encodeToString(clientMetadata).toRequestBody(mediaType)).build()
         val response = transport.send(request)
+        if (response.status in listOf(400, 401, 403, 404, 405)) throw AccessRegistrationUnavailable()
         if (!response.successful) throw AccessSetupException()
         val client = parse<ClientRegistration>(response.body)
         if (client.clientId.isBlank()) throw AccessSetupException()
         return AccessClientRegistration(
-            authorization.toString(), token.toString(), client.clientId, origin.toString().trimEnd('/'),
+            authorization.toString(), token.toString(), client.clientId, resource,
         )
+    }
+
+    private suspend inline fun <reified T> fetch(endpoint: HttpUrl): T {
+        val response = transport.send(Request.Builder().url(endpoint).header("Accept", "application/json").build())
+        if (!response.successful) throw AccessSetupException()
+        return parse(response.body)
     }
 
     private suspend fun token(
@@ -132,12 +183,15 @@ internal class CloudflareAccess(
     private fun approvedEndpoint(raw: String?, origin: HttpUrl, issuer: HttpUrl? = null): HttpUrl {
         val endpoint = raw?.toHttpUrlOrNull() ?: throw AccessSetupException()
         val publisher = endpoint.host.endsWith(".cloudflareaccess.com") && endpoint.port == 443
-        val local = endpoint.host == origin.host && endpoint.port == origin.port
+        val local = sameOrigin(endpoint, origin)
         if (!endpoint.isHttps || endpoint.username.isNotEmpty() || endpoint.password.isNotEmpty() ||
             endpoint.fragment != null || !(local || (publisher && (issuer == null || endpoint.host == issuer.host)))
         ) throw AccessSetupException()
         return endpoint
     }
+
+    private fun sameOrigin(left: HttpUrl, right: HttpUrl) =
+        left.host == right.host && left.port == right.port && left.scheme == right.scheme
 
     private inline fun <reified T> parse(body: String): T {
         try {
@@ -147,6 +201,14 @@ internal class CloudflareAccess(
         }
     }
 }
+
+private val resourceMetadata = Regex("""(?:^|[\s,])resource_metadata\s*=\s*"([^"]+)"""", RegexOption.IGNORE_CASE)
+
+@Serializable
+private data class ResourceMetadata(
+    val resource: String,
+    @SerialName("authorization_servers") val authorizationServers: List<String>,
+)
 
 @Serializable
 private data class Metadata(

@@ -16,6 +16,7 @@ config :phoenix, :filter_parameters, [
   "api_key",
   "sealed_key",
   "key_ciphertext",
+  "client_secret",
   "token",
   "tracking_number",
   "phone_digits",
@@ -24,7 +25,9 @@ config :phoenix, :filter_parameters, [
   "auth",
   "p256dh",
   "merchant",
-  "notes"
+  "notes",
+  "code",
+  "state"
 ]
 
 config :parcelio, :scopes,

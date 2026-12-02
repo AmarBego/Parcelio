@@ -42,7 +42,7 @@ Save this as `compose.yaml`. Set your HTTPS hostname and replace `PLEASE_CHANGE_
 ```yaml
 services:
   app:
-    image: ghcr.io/amarbego/parcelio:v0.1.1
+    image: ghcr.io/amarbego/parcelio:v0.2.0
     restart: unless-stopped
     ports:
       - "127.0.0.1:4000:4000"
@@ -80,11 +80,11 @@ The [self-hosting guide](docs/self-hosting.md) covers Cloudflare Access, Tailsca
 - **Recover an account.** Generate a password reset link from the member menu. To recover an administrator from the app container, run `/app/bin/parcelio eval 'Parcelio.Release.recover_admin("admin@example.com")'`.
 - **Upgrade.** Releases create a protected recovery point before applying pending migrations. [Upgrade and failed-start recovery](docs/maintenance.md#upgrade)
 
-## Local development
+## Development
 
-Requires Elixir, Erlang/OTP, Docker Compose, and `just`. Run `just dev`, then `just setup-admin` in another terminal for a fresh database. Run `mix precommit` to check your changes.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development requirements, local setup, Android builds, and testing.
 
-Built with Elixir, Phoenix LiveView, and SQLite. Carrier lookups use [Universal Parcel Scraper](https://github.com/plhery/universal-parcel-scraper).
+Built with Elixir, Phoenix LiveView, and SQLite. The Android client uses Kotlin and Jetpack Compose. Carrier lookups use [Universal Parcel Scraper](https://github.com/plhery/universal-parcel-scraper).
 
 ## License
 

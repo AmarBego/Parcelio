@@ -5,6 +5,7 @@ defmodule Parcelio.Accounts.Household do
   import Ecto.Changeset
   alias Parcelio.{Accounts, Repo}
   alias Parcelio.Accounts.{HouseholdLink, HouseholdState, User}
+  alias Parcelio.Accounts.OIDC.Identity
 
   def setup_available? do
     is_nil(Repo.get!(HouseholdState, 1).initialized_at) and not Repo.exists?(User)
@@ -230,6 +231,7 @@ defmodule Parcelio.Accounts.Household do
         with %HouseholdLink{user_id: ^id} <- form_link(:recovery, digest),
              %User{status: :active} <- Repo.get(User, id),
              {:ok, user} <- Repo.update(changeset) do
+          Repo.delete_all(from identity in Identity, where: identity.user_id == ^id)
           {:ok, {user, Accounts.revoke_credentials(id)}}
         else
           {:error, _} = error -> error

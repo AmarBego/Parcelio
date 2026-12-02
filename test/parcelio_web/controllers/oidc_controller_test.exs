@@ -1,0 +1,352 @@
+defmodule ParcelioWeb.OIDCControllerTest do
+  use ParcelioWeb.ConnCase, async: false
+
+  alias Parcelio.Accounts.{OIDC, Scope, User}
+  alias Parcelio.Repo
+
+  import Parcelio.AccountsFixtures
+  import Phoenix.LiveViewTest
+
+  @issuer "https://idp.example.test/household/"
+  @callback_url "https://parcelio.example.test/auth/oidc/callback"
+  @client_id "parcelio-test"
+  @secret "oidc-test-secret"
+  @settings "/settings/account/single-sign-on"
+  @attrs %{
+    "enabled" => "true",
+    "label" => "Household sign-in",
+    "issuer" => @issuer,
+    "client_id" => @client_id
+  }
+
+  setup do
+    saved = Application.get_env(:parcelio, :oidc_req_options)
+    Application.put_env(:parcelio, :oidc_req_options, plug: {Req.Test, __MODULE__})
+
+    on_exit(fn ->
+      if saved,
+        do: Application.put_env(:parcelio, :oidc_req_options, saved),
+        else: Application.delete_env(:parcelio, :oidc_req_options)
+    end)
+
+    admin = user_fixture()
+    member = user_fixture(%{role: :member})
+    %{admin: admin, member: member, scope: Scope.for_user(admin)}
+  end
+
+  test "only administrators with a local password can configure the encrypted secret", context do
+    assert redirected_to(get(build_conn(), @settings)) == ~p"/users/log-in"
+    assert response(get(log_in_user(build_conn(), context.member), @settings), 403)
+
+    attrs = Map.merge(@attrs, %{"client_secret" => @secret, "password" => "wrong"})
+    admin_conn = log_in_user(build_conn(), context.admin)
+    conn = post(admin_conn, @settings, %{"intent" => "save", "oidc" => attrs})
+    assert html_response(conn, 200) =~ "Confirm your local Parcelio password"
+    assert is_nil(OIDC.enabled_settings())
+
+    attrs = %{attrs | "password" => valid_user_password()}
+    conn = post(recycle(conn), @settings, %{"intent" => "save", "oidc" => attrs})
+    assert redirected_to(conn) == @settings
+    config = OIDC.enabled_settings()
+    assert config.secret_ciphertext != @secret
+    assert OIDC.Settings.open(config) == {:ok, @secret}
+
+    assert OIDC.Settings.open(%{config | issuer: "https://other.example.test/"}) ==
+             {:error, :secret_unavailable}
+
+    assert :binary.match(html_response(get(recycle(conn), @settings), 200), @secret) == :nomatch
+
+    assert {:error, :secret_required} =
+             OIDC.save_settings(context.scope, Map.put(@attrs, "client_id", "change"), "")
+  end
+
+  test "test connection verifies discovery and keys without saving or sending the client secret",
+       context do
+    stub_provider()
+
+    assert {:ok, {_config, _}} =
+             Oidcc.ProviderConfiguration.load_configuration(@issuer, %{
+               request_opts: %{http_adapter: {OIDC.HTTP, %{}}}
+             })
+
+    attrs = Map.merge(@attrs, %{"client_secret" => @secret, "password" => valid_user_password()})
+
+    conn =
+      post(log_in_user(build_conn(), context.admin), @settings, %{
+        "intent" => "test",
+        "oidc" => attrs
+      })
+
+    assert html_response(conn, 200) =~ "Discovery and signing keys verified"
+    assert is_nil(OIDC.enabled_settings())
+  end
+
+  test "uses local password to link an identity, then signs in and returns to Android pairing",
+       context do
+    config = enable(context.scope)
+    key = stub_provider()
+
+    {:ok, view, _} = live(log_in_user(build_conn(), context.member), ~p"/settings/account")
+    assert has_element?(view, "#oidc-link-form")
+    refute has_element?(view, "#manage-single-sign-on")
+
+    conn = log_in_user(build_conn(), context.member)
+    bad_password = post(conn, ~p"/auth/oidc/link", %{"identity" => %{"password" => "wrong"}})
+    assert redirected_to(bad_password) == ~p"/settings/account"
+    assert is_nil(get_session(bad_password, :oidc_attempt))
+
+    link =
+      post(recycle(bad_password), ~p"/auth/oidc/link", %{
+        "identity" => %{"password" => valid_user_password()}
+      })
+
+    params = authorization_params(link)
+    assert params["prompt"] == "login"
+    assert params["scope"] == "openid"
+    assert params["redirect_uri"] == @callback_url
+    assert params["code_challenge_method"] == "S256"
+
+    stub_provider(
+      key: key,
+      nonce: params["nonce"],
+      challenge: params["code_challenge"],
+      subject: "member-235"
+    )
+
+    linked =
+      get(recycle(link), ~p"/auth/oidc/callback", code: "provider-code", state: params["state"])
+
+    assert redirected_to(linked) == ~p"/settings/account"
+    assert OIDC.account_for(config, "member-235").id == context.member.id
+
+    pairing =
+      ~p"/mobile/authorize?#{%{challenge: String.duplicate("a", 43), state: String.duplicate("b", 43)}}"
+
+    waiting = get(build_conn(), pairing)
+    assert redirected_to(waiting) == ~p"/users/log-in"
+    {:ok, view, _} = live(recycle(waiting), ~p"/users/log-in")
+    assert has_element?(view, "#oidc-login-form")
+    assert has_element?(view, "#login-form")
+
+    login = post(recycle(waiting), ~p"/auth/oidc")
+    params = authorization_params(login)
+
+    stub_provider(
+      key: key,
+      nonce: params["nonce"],
+      challenge: params["code_challenge"],
+      subject: "member-235"
+    )
+
+    signed_in =
+      get(recycle(login), ~p"/auth/oidc/callback", code: "provider-code", state: params["state"])
+
+    assert redirected_to(signed_in) == pairing
+
+    assert Parcelio.Accounts.get_user_by_session_token(get_session(signed_in, :user_token))
+           |> elem(0)
+           |> Map.fetch!(:id) ==
+             context.member.id
+
+    unlinked =
+      delete(recycle(signed_in), ~p"/auth/oidc/link", %{
+        "identity" => %{"password" => valid_user_password()}
+      })
+
+    assert redirected_to(unlinked) == ~p"/settings/account"
+    assert is_nil(OIDC.account_for(config, "member-235"))
+  end
+
+  test "ignores email and role claims, refuses a duplicate identity and a disabled account",
+       context do
+    config = enable(context.scope)
+    key = stub_provider()
+    login = post(build_conn(), ~p"/auth/oidc")
+    params = authorization_params(login)
+
+    stub_provider(
+      key: key,
+      nonce: params["nonce"],
+      subject: "unlinked",
+      claims: %{
+        "email" => context.admin.email,
+        "email_verified" => true,
+        "role" => "administrator"
+      }
+    )
+
+    rejected =
+      get(recycle(login), ~p"/auth/oidc/callback", code: "provider-code", state: params["state"])
+
+    assert redirected_to(rejected) == ~p"/users/log-in"
+    refute get_session(rejected, :user_token)
+    assert Repo.aggregate(User, :count) == 2
+
+    assert {:ok, _} = OIDC.link(Scope.for_user(context.member), config, "unlinked")
+    assert {:error, %Ecto.Changeset{}} = OIDC.link(context.scope, config, "unlinked")
+    assert OIDC.account_for(config, "unlinked").role == :member
+    context.member |> Ecto.Changeset.change(status: :disabled) |> Repo.update!()
+    assert is_nil(OIDC.account_for(config, "unlinked"))
+  end
+
+  test "rejects missing browser state, mismatches, and configuration changes before contacting the provider",
+       context do
+    enable(context.scope)
+    stub_provider()
+    login = post(build_conn(), ~p"/auth/oidc")
+    params = authorization_params(login)
+    Req.Test.stub(__MODULE__, fn _ -> flunk("unexpected provider request") end)
+
+    denied =
+      get(build_conn(), ~p"/auth/oidc/callback", code: "provider-code", state: params["state"])
+
+    assert redirected_to(denied) == ~p"/users/log-in"
+
+    denied =
+      get(recycle(login), ~p"/auth/oidc/callback", code: "provider-code", state: "different")
+
+    assert redirected_to(denied) == ~p"/users/log-in"
+    refute get_session(denied, :oidc_attempt)
+
+    denied =
+      get(recycle(login), ~p"/auth/oidc/callback",
+        code: "provider-code",
+        state: params["state"],
+        iss: "https://other.example.test"
+      )
+
+    assert redirected_to(denied) == ~p"/users/log-in"
+    assert {:ok, _} = OIDC.save_settings(context.scope, @attrs, "")
+
+    denied =
+      get(recycle(login), ~p"/auth/oidc/callback", code: "provider-code", state: params["state"])
+
+    assert redirected_to(denied) == ~p"/users/log-in"
+  end
+
+  test "rejects a wrong nonce, audience, signing key and disabled provider while retaining local login",
+       context do
+    config = enable(context.scope)
+    assert {:ok, _} = OIDC.link(context.scope, config, "subject")
+    key = stub_provider()
+
+    for options <- [
+          [nonce: "wrong"],
+          [claims: %{"aud" => "another-client"}],
+          [signing_key: new_key()]
+        ] do
+      stub_provider(key: key)
+      login = post(build_conn(), ~p"/auth/oidc")
+      params = authorization_params(login)
+
+      stub_provider(
+        Keyword.merge([key: key, nonce: params["nonce"], subject: "subject"], options)
+      )
+
+      denied =
+        get(recycle(login), ~p"/auth/oidc/callback",
+          code: "provider-code",
+          state: params["state"]
+        )
+
+      assert redirected_to(denied) == ~p"/users/log-in"
+      refute get_session(denied, :user_token)
+    end
+
+    assert {:ok, _} = OIDC.save_settings(context.scope, Map.put(@attrs, "enabled", "false"), "")
+    {:ok, view, _} = live(build_conn(), ~p"/users/log-in")
+    refute has_element?(view, "#oidc-login-form")
+
+    signed_in =
+      post(build_conn(), ~p"/users/log-in",
+        user: %{email: context.admin.email, password: valid_user_password()}
+      )
+
+    assert redirected_to(signed_in) == ~p"/"
+    assert get_session(signed_in, :user_token)
+  end
+
+  defp enable(scope) do
+    {:ok, config} = OIDC.save_settings(scope, @attrs, @secret)
+    config
+  end
+
+  defp authorization_params(conn) do
+    assert %{host: "idp.example.test", path: "/authorize", query: query} =
+             conn |> redirected_to() |> URI.parse()
+
+    URI.decode_query(query)
+  end
+
+  defp new_key, do: JOSE.JWK.generate_key({:ec, "P-256"})
+
+  defp stub_provider(opts \\ []) do
+    key = Keyword.get_lazy(opts, :key, &new_key/0)
+    {_, public} = key |> JOSE.JWK.to_public() |> JOSE.JWK.to_map()
+
+    Req.Test.stub(__MODULE__, fn conn ->
+      case {conn.method, conn.request_path} do
+        {"GET", "/household/.well-known/openid-configuration"} ->
+          assert get_req_header(conn, "authorization") == []
+
+          Req.Test.json(conn, %{
+            issuer: @issuer,
+            authorization_endpoint: "https://idp.example.test/authorize",
+            token_endpoint: "https://idp.example.test/token",
+            jwks_uri: "https://idp.example.test/keys",
+            response_types_supported: ["code"],
+            scopes_supported: ["openid"],
+            subject_types_supported: ["public"],
+            code_challenge_methods_supported: ["S256"],
+            id_token_signing_alg_values_supported: ["ES256"],
+            token_endpoint_auth_methods_supported: ["client_secret_basic"]
+          })
+
+        {"GET", "/keys"} ->
+          assert get_req_header(conn, "authorization") == []
+          Req.Test.json(conn, %{keys: [public]})
+
+        {"POST", "/token"} ->
+          assert get_req_header(conn, "authorization") == [
+                   "Basic " <> Base.encode64(@client_id <> ":" <> @secret)
+                 ]
+
+          {:ok, body, conn} = read_body(conn)
+          form = URI.decode_query(body)
+          assert form["code"] == "provider-code"
+          assert form["redirect_uri"] == @callback_url
+
+          if challenge = opts[:challenge] do
+            assert challenge ==
+                     :crypto.hash(:sha256, form["code_verifier"])
+                     |> Base.url_encode64(padding: false)
+          end
+
+          now = System.system_time(:second)
+
+          claims =
+            Map.merge(
+              %{
+                "iss" => @issuer,
+                "aud" => @client_id,
+                "sub" => Keyword.fetch!(opts, :subject),
+                "nonce" => Keyword.fetch!(opts, :nonce),
+                "iat" => now,
+                "exp" => now + 300
+              },
+              Keyword.get(opts, :claims, %{})
+            )
+
+          {_, jwt} =
+            opts
+            |> Keyword.get(:signing_key, key)
+            |> JOSE.JWT.sign(%{"alg" => "ES256"}, claims)
+            |> JOSE.JWS.compact()
+
+          Req.Test.json(conn, %{id_token: jwt, access_token: "unused", token_type: "Bearer"})
+      end
+    end)
+
+    key
+  end
+end

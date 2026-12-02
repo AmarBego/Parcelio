@@ -1,0 +1,215 @@
+defmodule ParcelioWeb.OIDCController do
+  use ParcelioWeb, :controller
+
+  import Phoenix.Component, only: [to_form: 2]
+
+  alias Parcelio.Accounts
+  alias Parcelio.Accounts.{OIDC, User}
+  alias ParcelioWeb.{Endpoint, HouseholdRateLimit, UserAuth}
+
+  def settings(conn, _), do: settings_form(conn, OIDC.change_settings(OIDC.settings()))
+
+  def configure(conn, %{"oidc" => attrs} = params) when is_map(attrs) do
+    scope = conn.assigns.current_scope
+
+    case confirm_password(conn, attrs["password"]) do
+      :ok ->
+        case params["intent"] do
+          "test" ->
+            {kind, message} =
+              case OIDC.check_connection(attrs["issuer"]) do
+                :ok ->
+                  {:info,
+                   "Discovery and signing keys verified. A sign-in tests the client credentials."}
+
+                _ ->
+                  {:error, "Couldn’t verify discovery and signing keys for this issuer."}
+              end
+
+            conn
+            |> put_flash(kind, message)
+            |> settings_form(OIDC.change_settings(OIDC.settings(), attrs))
+
+          "save" ->
+            save(conn, OIDC.save_settings(scope, attrs, attrs["client_secret"] || ""), attrs)
+
+          _ ->
+            send_resp(conn, :bad_request, "Choose a settings action.")
+        end
+
+      :error ->
+        conn
+        |> put_flash(:error, "Confirm your local Parcelio password to continue.")
+        |> settings_form(OIDC.change_settings(OIDC.settings(), attrs))
+    end
+  end
+
+  def configure(conn, _), do: send_resp(conn, :bad_request, "Invalid sign-in settings.")
+
+  def start(%{assigns: %{current_scope: nil}} = conn, _params) do
+    if HouseholdRateLimit.allow?({:oidc_login, conn.remote_ip}),
+      do: begin_attempt(conn, :login),
+      else: send_resp(conn, :too_many_requests, "Try again in a minute.")
+  end
+
+  def start(conn, _), do: redirect(conn, to: ~p"/")
+
+  def link(conn, %{"identity" => %{"password" => password}}) do
+    scope = conn.assigns.current_scope
+
+    if confirm_password(conn, password) == :ok and is_nil(OIDC.identity(scope)) do
+      begin_attempt(conn, {:link, scope.user.id})
+    else
+      failure(
+        conn,
+        {:link, scope.user.id},
+        "Confirm your local password and check for an existing link."
+      )
+    end
+  end
+
+  def link(conn, _), do: send_resp(conn, :bad_request, "Confirm your local password.")
+
+  def unlink(conn, %{"identity" => %{"password" => password}}) do
+    scope = conn.assigns.current_scope
+
+    with :ok <- confirm_password(conn, password),
+         {:ok, _} <- OIDC.unlink(scope) do
+      conn
+      |> delete_session(:oidc_attempt)
+      |> put_flash(:info, "External sign-in disconnected.")
+      |> redirect(to: ~p"/settings/account")
+    else
+      _ ->
+        failure(
+          conn,
+          {:link, scope.user.id},
+          "Couldn’t disconnect external sign-in. Check your local password."
+        )
+    end
+  end
+
+  def unlink(conn, _), do: send_resp(conn, :bad_request, "Confirm your local password.")
+
+  def callback(conn, params) do
+    attempt = get_session(conn, :oidc_attempt)
+    conn = delete_session(conn, :oidc_attempt)
+    scope = conn.assigns.current_scope
+
+    with %{mode: mode} <- attempt,
+         true <- appropriate_session?(scope, mode),
+         %OIDC.Settings{} = config <- OIDC.enabled_settings(),
+         {:ok, subject} <- OIDC.finish_login(config, attempt, callback_url(), params) do
+      complete(conn, config, mode, subject)
+    else
+      _ ->
+        failure(
+          conn,
+          attempt && attempt.mode,
+          "Couldn’t complete external sign-in. Try again or use your password."
+        )
+    end
+  end
+
+  defp appropriate_session?(nil, :login), do: true
+  defp appropriate_session?(%{user: %{id: id}}, {:link, id}), do: true
+  defp appropriate_session?(_, _), do: false
+
+  defp begin_attempt(conn, mode) do
+    with %OIDC.Settings{} = config <- OIDC.enabled_settings(),
+         {:ok, url, attempt} <- OIDC.begin_login(config, callback_url(), mode) do
+      conn
+      |> put_session(:oidc_attempt, attempt)
+      |> redirect(external: url)
+    else
+      _ ->
+        failure(
+          conn,
+          mode,
+          "External sign-in is unavailable. You can still use your Parcelio password."
+        )
+    end
+  end
+
+  defp complete(conn, config, :login, subject) do
+    case OIDC.account_for(config, subject) do
+      %User{} = user ->
+        UserAuth.log_in_user(conn, user)
+
+      _ ->
+        failure(
+          conn,
+          :login,
+          "This identity isn’t linked to an active Parcelio account. Sign in with your password to link it."
+        )
+    end
+  end
+
+  defp complete(conn, config, {:link, _} = mode, subject) do
+    case OIDC.link(conn.assigns.current_scope, config, subject) do
+      {:ok, _} ->
+        conn
+        |> put_flash(:info, "External sign-in linked.")
+        |> redirect(to: ~p"/settings/account")
+
+      _ ->
+        failure(
+          conn,
+          mode,
+          "Couldn’t link this identity. It may already be linked to a Parcelio account."
+        )
+    end
+  end
+
+  defp confirm_password(conn, password)
+       when is_binary(password) and byte_size(password) in 1..1_024 do
+    %{id: id, email: email} = conn.assigns.current_scope.user
+
+    with true <- HouseholdRateLimit.allow?({:oidc_password, id}),
+         %User{id: ^id} <- Accounts.get_user_by_email_and_password(email, password) do
+      :ok
+    else
+      _ -> :error
+    end
+  end
+
+  defp confirm_password(_, _), do: :error
+
+  defp failure(conn, {:link, _}, message),
+    do: conn |> put_flash(:error, message) |> redirect(to: ~p"/settings/account")
+
+  defp failure(conn, _, message),
+    do: conn |> put_flash(:error, message) |> redirect(to: ~p"/users/log-in")
+
+  defp callback_url, do: Endpoint.url() <> ~p"/auth/oidc/callback"
+
+  defp save(conn, {:ok, _}, _) do
+    conn
+    |> put_flash(:info, "Single sign-on settings saved.")
+    |> redirect(to: ~p"/settings/account/single-sign-on")
+  end
+
+  defp save(conn, {:error, %Ecto.Changeset{} = changeset}, _), do: settings_form(conn, changeset)
+
+  defp save(conn, {:error, reason}, attrs) do
+    message =
+      case reason do
+        :secret_required -> "Enter the client secret for this issuer and client ID."
+        :secret_unavailable -> "Couldn’t encrypt the client secret."
+        _ -> "Couldn’t save single sign-on settings."
+      end
+
+    conn
+    |> put_flash(:error, message)
+    |> settings_form(OIDC.change_settings(OIDC.settings(), attrs))
+  end
+
+  defp settings_form(conn, changeset) do
+    render(conn, :settings,
+      page_title: "Single sign-on",
+      form: to_form(changeset, as: :oidc),
+      callback_url: callback_url(),
+      secret_saved?: is_binary(changeset.data.secret_ciphertext)
+    )
+  end
+end

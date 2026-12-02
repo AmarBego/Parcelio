@@ -4,6 +4,7 @@ defmodule Parcelio.HouseholdTest do
   import Parcelio.AccountsFixtures
   alias Parcelio.{Accounts, DeliveryIntelligence, Repo, Tracking}
   alias Parcelio.Accounts.{Household, HouseholdLink, HouseholdState, Scope, User}
+  alias Parcelio.Accounts.OIDC.Identity
   alias Parcelio.DeliveryIntelligence.{Settings, SharedProvider, Usage}
 
   test "setup stores a digest, replaces unused links, and stays closed after user deletion" do
@@ -88,6 +89,14 @@ defmodule Parcelio.HouseholdTest do
     admin = recent_administrator()
     member = member_scope()
     token = Accounts.generate_user_session_token(member.user)
+
+    identity =
+      Repo.insert!(%Identity{
+        user_id: member.user.id,
+        issuer: "https://idp.example.test",
+        subject: "external-test-user"
+      })
+
     old_auth = %{admin.user | authenticated_at: DateTime.add(DateTime.utc_now(), -601)}
 
     assert {:error, :recent_authentication} =
@@ -103,6 +112,7 @@ defmodule Parcelio.HouseholdTest do
     assert {:ok, {updated, [%{token: ^token}]}} = Household.reset_password(digest, attrs)
     assert updated.id == member.user.id
     refute Accounts.get_user_by_session_token(token)
+    refute Repo.get(Identity, identity.id)
     refute Accounts.get_user_by_email_and_password(member.user.email, valid_user_password())
 
     assert Accounts.get_user_by_email_and_password(member.user.email, attrs.password).id ==

@@ -16,6 +16,52 @@
       icon="hero-lock-closed"
     />
   </.settings_section>
+  <.settings_section
+    :if={@administrator? || @oidc_provider || @oidc_identity}
+    id="account-single-sign-on"
+    title="Single sign-on"
+  >
+    <div :if={@administrator?}>
+      <.link
+        href={~p"/settings/account/single-sign-on"}
+        id="manage-single-sign-on"
+        class="settings-text-action"
+      >
+        Configure OpenID Connect
+      </.link>
+    </div>
+    <.form
+      :if={@oidc_identity || @oidc_provider}
+      for={@oidc_link_form}
+      id="oidc-link-form"
+      action={~p"/auth/oidc/link"}
+      method={if(@oidc_identity, do: "delete", else: "post")}
+      class="form-stack mt-3"
+    >
+      <p class="settings-description">
+        <%= cond do %>
+          <% @oidc_identity && @oidc_provider && @oidc_identity.issuer == @oidc_provider.issuer -> %>
+            This account is linked to {@oidc_provider.label}.
+          <% @oidc_identity -> %>
+            This account has a link to an inactive provider. Disconnect to remove the link.
+          <% true -> %>
+            Connect your existing Parcelio account to {@oidc_provider.label}. Your local password stays active.
+        <% end %>
+      </p>
+      <.input
+        field={@oidc_link_form[:password]}
+        type="password"
+        label="Your Parcelio password"
+        autocomplete="current-password"
+        required
+      />
+      <div>
+        <button type="submit" class="button button-secondary">
+          {if(@oidc_identity, do: "Disconnect external sign-in", else: "Link external sign-in")}
+        </button>
+      </div>
+    </.form>
+  </.settings_section>
   <.settings_section id="account-session" title="Session">
     <.link href={~p"/users/log-out"} method="delete" class="button button-secondary">
       <.icon name="hero-arrow-right-on-rectangle" class="size-[18px]" /> Sign out

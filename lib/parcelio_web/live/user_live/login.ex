@@ -1,6 +1,8 @@
 defmodule ParcelioWeb.UserLive.Login do
   use ParcelioWeb, :live_view
 
+  alias Parcelio.Accounts.OIDC
+
   @impl true
   def mount(
         %{"confirm" => "household"},
@@ -11,6 +13,7 @@ defmodule ParcelioWeb.UserLive.Login do
      assign(socket,
        page_title: "Confirm your password",
        confirm?: true,
+       oidc_label: nil,
        form: to_form(%{"email" => user.email}, as: :user)
      )}
   end
@@ -23,14 +26,22 @@ defmodule ParcelioWeb.UserLive.Login do
     if Parcelio.Accounts.Household.setup_available?() do
       {:ok, redirect(socket, to: ~p"/setup")}
     else
-      {:ok, assign(socket, page_title: "Sign in", confirm?: false, form: to_form(%{}, as: :user))}
+      provider = OIDC.enabled_settings()
+
+      {:ok,
+       assign(socket,
+         page_title: "Sign in",
+         confirm?: false,
+         oidc_label: provider && provider.label,
+         form: to_form(%{}, as: :user)
+       )}
     end
   end
 
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash}>
+    <Layouts.app flash={@flash} current_scope={@current_scope}>
       <section class="login-panel">
         <div class="login-art" aria-hidden="true">
           <div class="art-grid"></div>
@@ -79,6 +90,11 @@ defmodule ParcelioWeb.UserLive.Login do
             <button class="button button-primary login-submit" type="submit">{if @confirm?,
               do: "Confirm password",
               else: "Sign in"}</button>
+          </.form>
+          <.form :if={@oidc_label} for={%{}} id="oidc-login-form" action={~p"/auth/oidc"} class="mt-4">
+            <button type="submit" class="button button-secondary login-submit">
+              Continue with {@oidc_label}
+            </button>
           </.form>
         </div>
       </section>

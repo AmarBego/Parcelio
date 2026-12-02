@@ -4,7 +4,7 @@ defmodule Parcelio.MixProject do
   def project do
     [
       app: :parcelio,
-      version: "0.1.1",
+      version: "0.2.0",
       elixir: "~> 1.17",
       elixirc_paths: elixirc_paths(Mix.env()),
       start_permanent: Mix.env() == :prod,
@@ -48,6 +48,7 @@ defmodule Parcelio.MixProject do
       {:ecto_sql, "~> 3.14.0"},
       {:ecto_sqlite3, "~> 0.24"},
       {:req, "~> 0.5"},
+      {:oidcc, "~> 3.9.2"},
       {:tz, "~> 0.28"},
       {:web_push_ex, "~> 0.2"},
       {:phoenix_html, "~> 4.1"},

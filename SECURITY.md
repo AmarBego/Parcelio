@@ -1,5 +1,25 @@
-# Reporting a vulnerability
+# Security
 
-In the GitHub repository, open **Security and quality** and select **Report a vulnerability** to send a private report. Include the affected Parcelio version, the impact, and enough detail to reproduce the issue with test data. Keep passwords, tokens, tracking numbers, and household details out of the report.
+## Reporting a vulnerability
 
-If private reporting is unavailable, open an issue asking for a private contact method and leave the vulnerability details out of the issue. [GitHub private reporting guide](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/report-privately)
+Use [private vulnerability reporting](https://github.com/AmarBego/Parcelio/security/advisories/new) to report security issues affecting Parcelio's server or Android client.
+
+Include:
+
+- The affected Parcelio version.
+- The impact of the vulnerability.
+- Steps to reproduce it using test data.
+
+Do not include passwords, API keys, authentication tokens, real tracking numbers, or private household information.
+
+Please keep vulnerability details out of public issues until a fix is available.
+
+If private reporting is unavailable, open an issue requesting a private contact method without disclosing the vulnerability.
+
+## Deployment
+
+Parcelio is intended for private, self-hosted installations. Keep it behind an authenticated HTTPS proxy or private network, as described in the [self-hosting guide](docs/self-hosting.md).
+
+## Upstream dependencies
+
+For vulnerabilities specific to an upstream dependency, report them to its maintainers. If the vulnerability also affects Parcelio's deployment or integration, report it here as well.

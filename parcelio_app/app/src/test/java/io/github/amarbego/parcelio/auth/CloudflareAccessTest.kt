@@ -1,6 +1,7 @@
 package io.github.amarbego.parcelio.auth
 
 import io.github.amarbego.parcelio.api.HttpTransport
+import io.github.amarbego.parcelio.api.ParcelioApi
 import io.github.amarbego.parcelio.api.ParcelioApiError
 import io.github.amarbego.parcelio.api.json
 import kotlinx.coroutines.test.runTest
@@ -73,10 +74,117 @@ class CloudflareAccessTest {
         val access = CloudflareAccess(HttpTransport())
         val challenge = headersOf("WWW-Authenticate", """Bearer resource_metadata="https://test.example/.well-known/oauth-protected-resource"""")
         assertTrue(access.isManagedChallenge(ParcelioApiError(401, null, emptyMap(), challenge)))
+        assertFalse(access.isManagedChallenge(ParcelioApiError(401, "invalid_token", emptyMap())))
         assertFalse(access.isManagedChallenge(ParcelioApiError(401, "device_unauthorized", emptyMap(), challenge)))
+        assertFalse(access.isManagedChallenge(ParcelioApiError(302, null, emptyMap(), challenge)))
+        assertFalse(access.isManagedChallenge(ParcelioApiError(302, null, emptyMap())))
+        val login = headersOf("Location", "https://team.cloudflareaccess.com/cdn-cgi/access/login/parcelio.example")
+        val browserOnly = ParcelioApiError(302, null, emptyMap(), login)
+        assertTrue(access.isBrowserOnlyChallenge(browserOnly))
+        assertFalse(access.isManagedChallenge(browserOnly))
+        assertFalse(access.isBrowserOnlyChallenge(
+            ParcelioApiError(302, null, emptyMap(), headersOf("Location", "https://not-cloudflare.example/login")),
+        ))
     }
 
-    private fun setup(server: MockWebServer): CloudflareAccess {
+    @Test
+    fun managedDiscoveryAcceptsCloudflareJsonInvalidTokenChallenge() = runTest {
+        MockWebServer().use { server ->
+            val transport = transport(server)
+            val access = CloudflareAccess(transport)
+            val origin = server.url("/")
+            val resource = server.url("/api/v1/session")
+            val metadata = server.url("/.well-known/cloudflare-access-protected-resource/api/v1/session")
+            server.enqueue(MockResponse.Builder().code(401)
+                .addHeader("Content-Type", "application/json")
+                .addHeader("WWW-Authenticate", """Bearer error="invalid_token", resource_metadata="$metadata"""")
+                .body("""{"error":"invalid_token","error_description":"Unauthorized","resource_metadata":"$metadata"}""")
+                .build())
+            server.reply("""{"resource":"$resource","authorization_servers":["$origin"]}""")
+            server.reply(
+                """{"issuer":"$origin","registration_endpoint":"${server.url("/register")}",
+                    "authorization_endpoint":"${server.url("/authorize")}",
+                    "token_endpoint":"${server.url("/token")}"}"""
+            )
+            server.reply("""{"client_id":"public-client"}""", 201)
+
+            val error = runCatching { ParcelioApi(transport, origin).session() }.exceptionOrNull()
+            check(error is ParcelioApiError)
+            assertEquals("invalid_token", error.code)
+            assertTrue(access.isManagedChallenge(error))
+            val pending = access.begin(origin, challenge = error)
+            assertEquals("/authorize", pending.browserUrl().encodedPath)
+            assertEquals(resource.toString(), pending.browserUrl().queryParameter("resource"))
+            assertEquals(4, server.requestCount)
+        }
+    }
+
+    @Test
+    fun followsDiscoveryFromCloudflareRedirectWithoutFollowingBrowserLocation() = runTest {
+        MockWebServer().use { server ->
+            val access = setup(server)
+            val origin = server.url("/")
+            val resource = server.url("/api/v1/session")
+            val probe = redirectChallenge(server.url("/.well-known/cloudflare-access-protected-resource/api/v1/session").toString())
+            server.reply("""{"resource":"$resource","authorization_servers":["$origin"]}""")
+            server.reply(
+                """{"issuer":"$origin","registration_endpoint":"${server.url("/register")}",
+                    "authorization_endpoint":"${server.url("/authorize")}",
+                    "token_endpoint":"${server.url("/token")}"}"""
+            )
+            server.reply("""{"client_id":"public-client"}""")
+
+            assertTrue(access.isManagedChallenge(probe))
+            val pending = access.begin(origin, challenge = probe)
+            assertEquals(resource.toString(), pending.browserUrl().queryParameter("resource"))
+            assertEquals("/.well-known/cloudflare-access-protected-resource/api/v1/session", server.takeRequest().url.encodedPath)
+            assertEquals("/.well-known/oauth-authorization-server", server.takeRequest().url.encodedPath)
+            assertEquals("/register", server.takeRequest().url.encodedPath)
+        }
+    }
+
+    @Test
+    fun distinguishesMissingRegistrationFromMissingManagedOAuth() = runTest {
+        MockWebServer().use { server ->
+            val access = setup(server)
+            val origin = server.url("/")
+            server.reply("""{"resource":"$origin","authorization_servers":["$origin"]}""")
+            server.reply(
+                """{"issuer":"$origin","authorization_endpoint":"${server.url("/authorize")}",
+                    "token_endpoint":"${server.url("/token")}"}"""
+            )
+
+            val error = runCatching {
+                access.begin(origin, challenge = redirectChallenge(server.url("/.well-known/resource").toString()))
+            }.exceptionOrNull()
+            assertTrue(error is AccessRegistrationUnavailable)
+            assertEquals(2, server.requestCount)
+        }
+    }
+
+    @Test
+    fun refusesOffOriginResourceMetadata() = runTest {
+        MockWebServer().use { server ->
+            val access = setup(server)
+            val error = runCatching {
+                access.begin(server.url("/"), challenge = redirectChallenge("https://unrelated.example/.well-known/resource"))
+            }.exceptionOrNull()
+            assertTrue(error is AccessSetupException)
+            assertEquals(0, server.requestCount)
+        }
+    }
+
+    private fun redirectChallenge(metadata: String) = ParcelioApiError(
+        302, null, emptyMap(),
+        headersOf(
+            "WWW-Authenticate", """Cloudflare-Access resource_metadata="$metadata"""",
+            "Location", "https://github.com/login/oauth/authorize",
+        ),
+    )
+
+    private fun setup(server: MockWebServer) = CloudflareAccess(transport(server)) { 100L }
+
+    private fun transport(server: MockWebServer): HttpTransport {
         val certificate = HeldCertificate.Builder().addSubjectAlternativeName("localhost").build()
         val host = HandshakeCertificates.Builder().heldCertificate(certificate).build()
         val client = HandshakeCertificates.Builder().addTrustedCertificate(certificate.certificate).build()
@@ -86,7 +194,7 @@ class CloudflareAccessTest {
             .sslSocketFactory(client.sslSocketFactory(), client.trustManager)
             .followRedirects(false)
             .build()
-        return CloudflareAccess(HttpTransport(http)) { 100L }
+        return HttpTransport(http)
     }
 
     private fun MockWebServer.reply(body: String, status: Int = 200) {

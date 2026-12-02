@@ -14,6 +14,7 @@ import io.github.amarbego.parcelio.api.ShipmentDetail
 import io.github.amarbego.parcelio.api.ShipmentSection
 import io.github.amarbego.parcelio.auth.APP_SCHEME
 import io.github.amarbego.parcelio.auth.AccessGrant
+import io.github.amarbego.parcelio.auth.AccessRegistrationUnavailable
 import io.github.amarbego.parcelio.auth.AccessSetupException
 import io.github.amarbego.parcelio.auth.AccessSignInRequired
 import io.github.amarbego.parcelio.auth.PendingPairing
@@ -39,6 +40,7 @@ internal data class AppState(
     val busy: Boolean = false,
     val account: DeviceAccount? = null,
     val connectionError: String? = null,
+    val cloudflareSetupHelp: Boolean = false,
     val section: ShipmentSection = ShipmentSection.Active,
     val shipments: List<Shipment> = emptyList(),
     val loadingShipments: Boolean = false,
@@ -101,7 +103,8 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
         } catch (error: ParcelioApiError) {
             when {
                 error.code == "device_unauthorized" -> beginPairing(origin)
-                gateway.isManagedChallenge(error) -> beginAccess(origin)
+                gateway.isManagedChallenge(error) -> beginAccess(origin, challenge = error)
+                gateway.isBrowserOnlyChallenge(error) -> throw AccessSetupException()
                 else -> throw error
             }
             return@connectionAction
@@ -112,12 +115,28 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
     fun signInToGateway() = connectionAction {
         val current = connection ?: return@connectionAction
         val origin = checkNotNull(InstanceUrl.parse(current.origin, BuildConfig.DEBUG))
-        beginAccess(origin, current)
+        if (store.readConnection()?.access != null) {
+            beginAccess(origin, current)
+        } else {
+            try {
+                ParcelioApi(transport, origin, deviceToken = current.token).session()
+                mutableState.update { it.copy(gatewaySignInRequired = false) }
+                loadHome()
+            } catch (error: ParcelioApiError) {
+                if (gateway.isBrowserOnlyChallenge(error)) throw AccessSetupException()
+                if (!gateway.isManagedChallenge(error)) throw error
+                beginAccess(origin, current, error)
+            }
+        }
     }
 
-    private suspend fun beginAccess(origin: HttpUrl, current: Connection? = null) {
+    private suspend fun beginAccess(
+        origin: HttpUrl,
+        current: Connection? = null,
+        challenge: ParcelioApiError? = null,
+    ) {
         val access = store.readConnection()?.takeIf { current?.token == it.token }?.access
-        val pending = gateway.begin(origin, access?.registration)
+        val pending = gateway.begin(origin, access?.registration, challenge)
         store.saveAccessRequest(pending)
         mutableState.update { it.copy(origin = pending.origin, waitingForBrowser = true) }
         browserRequests.send(Uri.parse(pending.browserUrl().toString()))
@@ -325,7 +344,9 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
             clearConnection("This device’s session ended. Connect again.")
             return false
         }
-        if (error is AccessSignInRequired || (error is ParcelioApiError && gateway.isManagedChallenge(error))) {
+        if (error is AccessSignInRequired ||
+            (error is ParcelioApiError && (gateway.isManagedChallenge(error) || gateway.isBrowserOnlyChallenge(error)))
+        ) {
             mutableState.update {
                 it.copy(
                     gatewaySignInRequired = true, account = null, shipments = emptyList(), detail = null,
@@ -349,11 +370,16 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
         viewModelScope.launch {
             startup.join()
             if (mutableState.value.busy) return@launch
-            mutableState.update { it.copy(busy = true, connectionError = null) }
+            mutableState.update { it.copy(busy = true, connectionError = null, cloudflareSetupHelp = false) }
             try {
                 block()
             } catch (e: Exception) {
-                mutableState.update { it.copy(connectionError = message(e)) }
+                mutableState.update {
+                    it.copy(
+                        connectionError = message(e),
+                        cloudflareSetupHelp = e is AccessRegistrationUnavailable || e is AccessSetupException,
+                    )
+                }
             } finally {
                 mutableState.update { it.copy(busy = false) }
             }
@@ -363,8 +389,11 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
     private fun message(error: Exception): String {
         if (error is CancellationException) throw error
         if (error is IOException) return "Couldn’t reach your instance. Check the address and network."
+        if (error is AccessRegistrationUnavailable) {
+            return "Cloudflare Access was found. Enable dynamic client registration and allow the Parcelio Android callback."
+        }
         if (error is AccessSetupException) {
-            return "Check that Cloudflare Managed OAuth allows the Parcelio Android callback."
+            return "Couldn’t read this hostname’s Cloudflare Managed OAuth configuration."
         }
         if (error is AccessSignInRequired) return "Complete Cloudflare Access sign-in and try again."
         if (error !is ParcelioApiError) return "Parcelio couldn’t complete this action. Try again."
@@ -377,7 +406,7 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
             "invalid_response" -> "The server returned an unexpected response."
             else -> when (error.status) {
                 302, 303, 307, 308, 401, 403 ->
-                    "Your instance’s access gateway blocked the app. Cloudflare Access needs Managed OAuth."
+                    "An access gateway blocked the app without offering a supported sign-in."
                 404 -> "This server doesn’t provide the Parcelio Android API."
                 else -> "Parcelio couldn’t complete the request. Try again."
             }

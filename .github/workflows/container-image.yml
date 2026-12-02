@@ -1,4 +1,4 @@
-name: Publish container image
+name: Publish Parcelio release
 
 on:
   push:
@@ -62,7 +62,7 @@ jobs:
           printf 'digest_%s=%s\n' "$ARCHITECTURE" "$digest" >> "$GITHUB_OUTPUT"
 
   publish:
-    needs: build
+    needs: [build, android_sign]
     runs-on: ubuntu-24.04
     steps:
       - name: Publish the version tag for both architectures
@@ -77,3 +77,99 @@ jobs:
           docker buildx imagetools create --dry-run "${sources[@]}" |
             jq -e '[.manifests[].platform | select(.os == "linux") | .architecture] | sort == ["amd64", "arm64"]'
           docker buildx imagetools create --tag "$image:$GITHUB_REF_NAME" "${sources[@]}"
+
+  android_build:
+    name: Build and test Android
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - name: Build release and run Android checks
+        working-directory: parcelio_app
+        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:lintRelease :app:assembleRelease
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-unsigned
+          path: parcelio_app/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  android_sign:
+    name: Sign Android release
+    needs: android_build
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-unsigned
+          path: unsigned
+      - name: Sign and verify the APK
+        env:
+          ANDROID_RELEASE_KEYSTORE: ${{ secrets.ANDROID_RELEASE_KEYSTORE }}
+          ANDROID_RELEASE_PASSWORD: ${{ secrets.ANDROID_RELEASE_PASSWORD }}
+          ANDROID_RELEASE_CERT_SHA256: ${{ vars.ANDROID_RELEASE_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          : "${ANDROID_RELEASE_KEYSTORE:?Android release keystore is not configured}"
+          : "${ANDROID_RELEASE_PASSWORD:?Android release password is not configured}"
+          : "${ANDROID_RELEASE_CERT_SHA256:?Android release certificate is not configured}"
+          umask 077
+          signing_dir=$(mktemp -d)
+          trap 'rm -rf "$signing_dir"' EXIT
+          printf '%s' "$ANDROID_RELEASE_KEYSTORE" | base64 --decode > "$signing_dir/release.p12"
+          unset ANDROID_RELEASE_KEYSTORE
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          apk="parcelio-android-$GITHUB_REF_NAME.apk"
+          "$tools/aapt" dump badging unsigned/app-release-unsigned.apk |
+            awk -v version="${GITHUB_REF_NAME#v}" '/^package:/ && index($0, "name=\047io.github.amarbego.parcelio\047") && index($0, "versionName=\047" version "\047") {ok=1} END {exit !ok}'
+          "$tools/zipalign" -f -P 16 4 unsigned/app-release-unsigned.apk "$signing_dir/aligned.apk"
+          mkdir assets
+          "$tools/apksigner" sign --ks "$signing_dir/release.p12" --ks-key-alias parcelio-release \
+            --ks-pass env:ANDROID_RELEASE_PASSWORD --out "assets/$apk" "$signing_dir/aligned.apk"
+          unset ANDROID_RELEASE_PASSWORD
+          certificate=$("$tools/apksigner" verify --print-certs "assets/$apk" |
+            awk -F ': ' '/^Signer #1 certificate SHA-256 digest: / {print $2}')
+          test "$certificate" = "$ANDROID_RELEASE_CERT_SHA256"
+          (cd assets && sha256sum "$apk" > "$apk.sha256")
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-release
+          path: assets/
+          if-no-files-found: error
+
+  github_release:
+    name: Publish GitHub release and signed APK
+    needs: [publish, android_sign]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-release
+          path: assets
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          apk="parcelio-android-$GITHUB_REF_NAME.apk"
+          (cd assets && sha256sum --check "$apk.sha256")
+          notes=(--generate-notes)
+          if [[ -f "docs/releases/$GITHUB_REF_NAME.md" ]]; then
+            notes=(--notes-file "docs/releases/$GITHUB_REF_NAME.md")
+          fi
+          gh release create "$GITHUB_REF_NAME" "assets/$apk" "assets/$apk.sha256" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "Parcelio $GITHUB_REF_NAME" "${notes[@]}"

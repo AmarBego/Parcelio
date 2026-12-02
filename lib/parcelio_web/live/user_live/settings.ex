@@ -6,6 +6,7 @@ defmodule ParcelioWeb.UserLive.Settings do
 
   alias Ecto.Changeset
   alias Parcelio.{Accounts, DeliveryIntelligence, Maintenance, Notifications, Tracking}
+  alias Parcelio.Accounts.OIDC
   alias Parcelio.Maintenance.{Preferences, Snapshot}
   alias Parcelio.DeliveryIntelligence.{Client, Context}
   alias Parcelio.DeliveryIntelligence.Settings, as: IntelligenceSettings
@@ -100,6 +101,14 @@ defmodule ParcelioWeb.UserLive.Settings do
 
   defp load_page(socket, :password, _scope),
     do: assign(socket, password_form: to_form(%{}, as: :user))
+
+  defp load_page(socket, :account, scope) do
+    assign(socket,
+      oidc_provider: OIDC.enabled_settings(),
+      oidc_identity: OIDC.identity(scope),
+      oidc_link_form: to_form(%{}, as: :identity)
+    )
+  end
 
   defp load_page(socket, :privacy, _scope) do
     socket

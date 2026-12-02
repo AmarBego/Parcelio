@@ -1,5 +1,7 @@
 # Parcelio for Android
 
+Get the official signed APK from [GitHub Releases](https://github.com/AmarBego/Parcelio/releases/latest). GitHub Actions builds and signs it on version tags. Install official APKs over previous official releases to keep your connection and settings.
+
 Native companion for a self-hosted Parcelio instance. Browse active, delivered, and archived shipments, read carrier scans, add private or shared shipments, and request tracking refreshes.
 
 ## Connect
@@ -15,6 +17,10 @@ Each connection belongs to one household member and expires after 90 days. Sign 
 ### Cloudflare Access
 
 For a Cloudflare Access-protected hostname, enable Managed OAuth and dynamic client registration on the Access application. Add `io.github.amarbego.parcelio:/access` to **Allowed redirect URIs**. Keep the existing Access policies and the Parcelio sign-in. The Android app opens the browser for Access and then for Parcelio device approval. [Cloudflare Managed OAuth](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/managed-oauth/)
+
+In the Access application editor, open **Additional settings** and select **OAuth** to jump to **Managed OAuth**. If registration fails, tap **Cloudflare setup help** in Parcelio to see the dashboard steps and copy the callback. Dashboard steps updated 2 December 2026.
+
+[Parcelio single sign-on](../docs/single-sign-on.md) is optional and does not replace the Access session.
 
 ### Notifications
 

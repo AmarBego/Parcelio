@@ -76,7 +76,7 @@ private fun GatewaySignInScreen(state: AppState, signIn: () -> Unit) {
             Text("Sign in to Cloudflare Access", style = MaterialTheme.typography.headlineSmall)
             Text("Your server requires a new access session.")
             Button(onClick = signIn, enabled = !state.busy) { Text("Continue in browser") }
-            state.connectionError?.let { ErrorText(it) }
+            ConnectionFeedback(state)
         }
     }
 }
@@ -108,7 +108,7 @@ private fun ConnectionScreen(state: AppState, connect: (String) -> Unit) {
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                state.connectionError?.let { ErrorText(it) }
+                ConnectionFeedback(state)
                 Button(
                     onClick = { connect(address) },
                     enabled = address.isNotBlank() && !state.busy,

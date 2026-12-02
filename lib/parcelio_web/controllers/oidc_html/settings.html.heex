@@ -1,0 +1,69 @@
+<Layouts.app flash={@flash} current_scope={@current_scope} section={:settings}>
+  <div class="settings-content">
+    <.link href={~p"/settings/account"} class="settings-back">
+      <.icon name="hero-arrow-left" class="size-4" /> Account
+    </.link>
+    <div class="settings-heading">
+      <h1>Single sign-on</h1>
+      <p>Let household members use your OpenID Connect provider.</p>
+    </div>
+    <div class="panel settings-surface">
+      <.settings_section id="oidc-provider" title="OpenID Connect provider">
+        <.form
+          for={@form}
+          id="oidc-configuration-form"
+          action={~p"/settings/account/single-sign-on"}
+          class="form-stack"
+        >
+          <.input field={@form[:enabled]} type="checkbox" label="Enable single sign-on" />
+          <.input field={@form[:label]} label="Provider name" placeholder="Authentik" required />
+          <.input field={@form[:issuer]} type="url" label="Issuer URL" required />
+          <.input field={@form[:client_id]} label="Client ID" required />
+          <.input
+            id="oidc-client-secret"
+            type="password"
+            name="oidc[client_secret]"
+            label="Client secret"
+            value=""
+            autocomplete="new-password"
+            placeholder={if(@secret_saved?, do: "Leave blank to keep the saved secret")}
+          />
+          <.input
+            id="oidc-callback-url"
+            name="callback_url"
+            label="Callback URL"
+            value={@callback_url}
+            readonly
+          />
+          <p class="settings-description">
+            Only existing household members can link a sign-in. Invitations and local
+            passwords keep working.
+          </p>
+          <.input
+            id="oidc-admin-password"
+            type="password"
+            name="oidc[password]"
+            label="Your Parcelio password"
+            value=""
+            autocomplete="current-password"
+            required
+          />
+          <div class="flex flex-wrap gap-2">
+            <button type="submit" name="intent" value="save" class="button button-primary">
+              Save configuration
+            </button>
+            <button
+              type="submit"
+              name="intent"
+              value="test"
+              class="button button-secondary"
+              formnovalidate
+            >
+              Test connection
+            </button>
+          </div>
+        </.form>
+      </.settings_section>
+    </div>
+  </div>
+</Layouts.app>
