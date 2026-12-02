@@ -63,7 +63,10 @@ defmodule ParcelioWeb.Router do
     pipe_through [:browser, :require_authenticated_user]
 
     live_session :require_authenticated_user,
-      on_mount: [{ParcelioWeb.UserAuth, :require_authenticated}] do
+      on_mount: [
+        {ParcelioWeb.UserAuth, :require_authenticated},
+        ParcelioWeb.BrowserAlerts
+      ] do
       live "/", ParcelLive.Index, :active
       live "/welcome", UserLive.Welcome, :index
       live "/settings/household", UserLive.Household, :index

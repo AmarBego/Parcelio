@@ -125,6 +125,7 @@ defmodule Parcelio.Tracking.Refresh do
 
         if match?({:ok, _, _}, outcome) do
           Scheduler.wake_notifications()
+          Notifications.wake_browsers(parcel)
           DeliveryIntelligence.tracking_changed(parcel)
         end
 

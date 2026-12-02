@@ -251,10 +251,10 @@ defmodule Parcelio.DeliveryIntelligence.Work do
             classify(job, parcel, config, facts, now)
           end
 
-        finish(job, parcel, config, facts, snapshot_id, reply, now)
+        finish(job, config, facts, snapshot_id, reply, now)
 
       {:error, :configuration_changed} ->
-        finish(job, parcel, config, nil, nil, :skip, now)
+        finish(job, config, nil, nil, :skip, now)
 
       {:error, :not_found} ->
         :worked
@@ -397,7 +397,7 @@ defmodule Parcelio.DeliveryIntelligence.Work do
     end
   end
 
-  defp finish(job, parcel, config, facts, snapshot_id, reply, now) do
+  defp finish(job, config, facts, snapshot_id, reply, now) do
     # Receipt can be later than the context time. Never claim freshness after a deadline.
     committed_at = PollingPolicy.later(Tracking.now(), now)
 
@@ -407,7 +407,7 @@ defmodule Parcelio.DeliveryIntelligence.Work do
           with %Job{lease_token: token} = current_job when token == job.lease_token <-
                  Repo.get(Job, job.parcel_id),
                %Parcel{user_id: owner} = current when owner == config.user_id <-
-                 Repo.get(Parcel, parcel.id),
+                 Repo.get(Parcel, job.parcel_id),
                %User{status: :active} <- Repo.get(User, owner) do
             latest_config = DeliveryIntelligence.assessment_configuration(config.user_id)
             current_facts = DeliveryIntelligence.facts(current, latest_config, committed_at)
@@ -439,7 +439,15 @@ defmodule Parcelio.DeliveryIntelligence.Work do
         mode: :immediate
       )
 
-    if match?({:ok, %Parcel{}}, result), do: Tracking.broadcast(parcel)
+    case result do
+      {:ok, %Parcel{} = current} ->
+        Tracking.broadcast(current)
+        Notifications.wake_browsers(current)
+
+      _ ->
+        :ok
+    end
+
     DeliveryIntelligence.broadcast(config.user_id)
     Scheduler.wake_notifications()
     :worked

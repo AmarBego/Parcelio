@@ -39,13 +39,13 @@ defmodule Parcelio.Notifications do
 
   def enabled?, do: is_binary(public_key())
 
-  @doc "Read a bounded batch of recent, still-authorized alerts for the mobile account."
-  def mobile_alerts(%Scope{user: user}, nil) do
+  @doc "Read a bounded batch of recent, still-authorized alerts for this account."
+  def alerts(%Scope{user: user}, nil) do
     cursor = Repo.one(from n in Notification, where: n.user_id == ^user.id, select: max(n.id))
     %{cursor: cursor || 0, alerts: []}
   end
 
-  def mobile_alerts(%Scope{user: user}, cursor) when is_integer(cursor) and cursor >= 0 do
+  def alerts(%Scope{user: user}, cursor) when is_integer(cursor) and cursor >= 0 do
     cutoff = DateTime.add(Tracking.now(), -@feed_max_age_hours, :hour)
 
     rows =
@@ -94,6 +94,24 @@ defmodule Parcelio.Notifications do
 
     %{cursor: newest, alerts: alerts}
   end
+
+  def subscribe_browser(%Scope{user: user}),
+    do: Phoenix.PubSub.subscribe(Parcelio.PubSub, browser_topic(user.id))
+
+  def unsubscribe_browser(%Scope{user: user}),
+    do: Phoenix.PubSub.unsubscribe(Parcelio.PubSub, browser_topic(user.id))
+
+  @doc "Wake connected browsers after the notification transaction has committed."
+  def wake_browsers(%Parcel{visibility: :private, user_id: id}), do: wake_browser(id)
+
+  def wake_browsers(%Parcel{} = parcel) do
+    Enum.each(recipients(parcel), fn {user, _preferences} -> wake_browser(user.id) end)
+  end
+
+  defp wake_browser(id),
+    do: Phoenix.PubSub.broadcast(Parcelio.PubSub, browser_topic(id), :browser_alerts_available)
+
+  defp browser_topic(id), do: "browser-alerts:#{id}"
 
   def list_devices(%Scope{user: user}) do
     Repo.all(
@@ -303,19 +321,17 @@ defmodule Parcelio.Notifications do
       sessions = MobileDevices.active_session_ids(Scope.for_user(user))
       devices = push_recipients(user, sessions)
 
-      if devices != [] or Repo.exists?(sessions) do
-        record = %{notification | kinds: %{"values" => allowed}}
+      record = %{notification | kinds: %{"values" => allowed}}
 
-        case Repo.insert!(record, on_conflict: :nothing) do
-          %Notification{id: id} when not is_nil(id) and devices != [] ->
-            Repo.insert_all(
-              Delivery,
-              Enum.map(devices, &%{notification_id: id, subscription_id: &1})
-            )
+      case Repo.insert!(record, on_conflict: :nothing) do
+        %Notification{id: id} when not is_nil(id) and devices != [] ->
+          Repo.insert_all(
+            Delivery,
+            Enum.map(devices, &%{notification_id: id, subscription_id: &1})
+          )
 
-          _ ->
-            :ok
-        end
+        _ ->
+          :ok
       end
     end
   end

@@ -5,11 +5,11 @@
 # Parcelio
 
 <p>
-  <a href="https://github.com/AmarBego/Parcelio/releases/download/v0.4.0/parcelio-android-v0.4.0.apk">
-    <img src="docs/badges/android.svg" alt="Android APK v0.4.0">
+  <a href="https://github.com/AmarBego/Parcelio/releases/download/v0.4.1/parcelio-android-v0.4.1.apk">
+    <img src="docs/badges/android.svg" alt="Android APK v0.4.1">
   </a>
-  <a href="https://github.com/AmarBego/Parcelio/releases/tag/v0.4.0">
-    <img src="docs/badges/server.svg" alt="Server v0.4.0">
+  <a href="https://github.com/AmarBego/Parcelio/releases/tag/v0.4.1">
+    <img src="docs/badges/server.svg" alt="Server v0.4.1">
   </a>
 </p>
 
@@ -45,7 +45,7 @@ Carrier support depends on the upstream tracking engine. Tracking detail varies 
 
 ## Mobile
 
-You can install Parcelio from your browser as a PWA or use the native [Android app](parcelio_app/README.md). Both connect to your own instance. Browser notifications can be enabled separately; see the [Web Push guide](docs/web-push.md).
+You can install Parcelio from your browser as a PWA or use the native [Android app](parcelio_app/README.md). Both connect to your own instance. For browser alerts, [keep Parcelio open or enable Web Push](docs/web-push.md).
 
 ## Self-host
 
@@ -58,7 +58,7 @@ Save this as `compose.yaml`. Set your HTTPS hostname and replace `PLEASE_CHANGE_
 ```yaml
 services:
   app:
-    image: ghcr.io/amarbego/parcelio:v0.4.0
+    image: ghcr.io/amarbego/parcelio:v0.4.1
     restart: unless-stopped
     ports:
       - "127.0.0.1:4000:4000"

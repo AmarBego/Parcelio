@@ -42,7 +42,7 @@ defmodule ParcelioWeb.SettingsComponents do
         title: "Devices",
         path: ~p"/settings/devices",
         icon: "hero-device-phone-mobile",
-        summary: "Browsers that receive push",
+        summary: "Tab alerts and Web Push",
         description: "Manage the browsers and devices that receive Parcelio notifications."
       },
       %{

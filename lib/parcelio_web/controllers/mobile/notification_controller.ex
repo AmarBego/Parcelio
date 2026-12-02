@@ -6,7 +6,7 @@ defmodule ParcelioWeb.Mobile.NotificationController do
   def index(conn, params) do
     case cursor(params["after"]) do
       {:ok, cursor} ->
-        json(conn, Notifications.mobile_alerts(conn.assigns.current_scope, cursor))
+        json(conn, Notifications.alerts(conn.assigns.current_scope, cursor))
 
       :error ->
         conn |> put_status(:bad_request) |> json(%{error: "invalid_cursor"})

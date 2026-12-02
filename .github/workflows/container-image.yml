@@ -62,9 +62,9 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Test the browser service worker
+      - name: Test browser notifications and the service worker
         if: matrix.architecture == 'amd64'
-        run: node --test test/js/service_worker_test.cjs
+        run: node --test test/js/*_test.cjs
 
       - name: Set up the release builder
         run: docker buildx create --name "$BUILDX_BUILDER" --driver docker-container --driver-opt default-load=true

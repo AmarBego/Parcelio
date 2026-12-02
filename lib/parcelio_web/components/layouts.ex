@@ -31,6 +31,14 @@ defmodule ParcelioWeb.Layouts do
   def app(assigns) do
     ~H"""
     <%= if @current_scope do %>
+      <div
+        id="browser-alerts"
+        phx-hook="BrowserAlerts"
+        phx-update="ignore"
+        data-account-id={@current_scope.user.id}
+        hidden
+      >
+      </div>
       <div class="app-shell" inert={@modal}>
         <a href="#main-content" class="skip-link">Skip to content</a>
         <aside class="sidebar">
