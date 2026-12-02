@@ -32,6 +32,27 @@ internal class ParcelioApi(
     private val gateToken: String? = null,
     private val deviceToken: String? = null,
 ) {
+    suspend fun compatibility(): ServerCompatibility? {
+        val url = origin.newBuilder().encodedPath(COMPATIBILITY_PATH).build()
+        return try {
+            decode<ServerCompatibility>(send("GET", url, null, includeDeviceToken = false)).also {
+                if (!it.valid()) throw ParcelioApiError(0, "invalid_response", emptyMap())
+            }
+        } catch (error: ParcelioApiError) {
+            if (error.status == 404) null else throw error
+        }
+    }
+
+    suspend fun checkPairingAccess() {
+        try {
+            session()
+        } catch (error: ParcelioApiError) {
+            if (error.status == 401 && error.code == "device_unauthorized") return
+            throw error
+        }
+        throw ParcelioApiError(0, "invalid_response", emptyMap())
+    }
+
     suspend fun exchange(code: String, verifier: String): String =
         decode<TokenReply>(request("POST", "session/exchange", Exchange(code, verifier).body())).token
 
@@ -67,13 +88,17 @@ internal class ParcelioApi(
         body: RequestBody? = null,
         query: String? = null,
     ): String {
-        val url = origin.newBuilder().addPathSegments("api/v1/$path").apply {
+        val url = origin.newBuilder().addPathSegments("api/v$MOBILE_API_VERSION/$path").apply {
             query?.let { addQueryParameter("section", it) }
         }.build()
+        return send(method, url, body, includeDeviceToken = true)
+    }
+
+    private suspend fun send(method: String, url: HttpUrl, body: RequestBody?, includeDeviceToken: Boolean): String {
         val request = Request.Builder().url(url).method(method, body)
             .header("Accept", "application/json")
             .apply {
-                deviceToken?.let { header("X-Parcelio-Device-Token", it) }
+                if (includeDeviceToken) deviceToken?.let { header("X-Parcelio-Device-Token", it) }
                 gateToken?.let { header("Authorization", "Bearer $it") }
             }
             .build()

@@ -1,6 +1,8 @@
 package io.github.amarbego.parcelio.auth
 
+import io.github.amarbego.parcelio.api.COMPATIBILITY_PATH
 import io.github.amarbego.parcelio.api.HttpTransport
+import io.github.amarbego.parcelio.api.MOBILE_API_VERSION
 import io.github.amarbego.parcelio.api.ParcelioApiError
 import io.github.amarbego.parcelio.api.json
 import kotlinx.serialization.SerialName
@@ -118,7 +120,7 @@ internal class CloudflareAccess(
         val resource = protectedResource?.let {
             val url = approvedEndpoint(it.resource, origin)
             if (!sameOrigin(url, origin) || url.query != null ||
-                url.encodedPath !in setOf("/", "/api/v1/session")
+                url.encodedPath !in setOf("/", COMPATIBILITY_PATH, "/api/v$MOBILE_API_VERSION/session")
             ) throw AccessSetupException()
             it.resource
         } ?: origin.toString().trimEnd('/')

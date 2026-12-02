@@ -61,6 +61,7 @@ internal fun PushSettings(state: AppState, model: MainViewModel) {
         Text("Shipment notifications", style = MaterialTheme.typography.titleMedium)
 
         when {
+            !state.serverSupportsPush -> Text("Update the Parcelio server to enable Android shipment notifications.")
             state.account == null -> Text("Notification availability is checked when Parcelio connects.")
             state.account.pushPublicKey == null -> Text("Enable Web Push on your Parcelio server to receive alerts.")
             !permissionGranted && preference != null -> Text("Android has blocked notifications for Parcelio.")
@@ -75,7 +76,7 @@ internal fun PushSettings(state: AppState, model: MainViewModel) {
             distributors.isEmpty() -> Text("Install a UnifiedPush distributor such as ntfy or NextPush to receive alerts.")
         }
 
-        if (state.account?.pushPublicKey != null && !registered) {
+        if (state.serverSupportsPush && state.account?.pushPublicKey != null && !registered) {
             for (distributor in distributors) {
                 OutlinedButton(
                     enabled = !state.busy,

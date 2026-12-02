@@ -4,11 +4,13 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.amarbego.parcelio.api.CompatibilityStatus
 import io.github.amarbego.parcelio.api.DeviceAccount
 import io.github.amarbego.parcelio.api.InstanceUrl
 import io.github.amarbego.parcelio.api.NewShipment
 import io.github.amarbego.parcelio.api.ParcelioApi
 import io.github.amarbego.parcelio.api.ParcelioApiError
+import io.github.amarbego.parcelio.api.ServerCompatibility
 import io.github.amarbego.parcelio.api.Shipment
 import io.github.amarbego.parcelio.api.ShipmentDetail
 import io.github.amarbego.parcelio.api.ShipmentSection
@@ -39,6 +41,8 @@ internal data class AppState(
     val gatewaySignInRequired: Boolean = false,
     val busy: Boolean = false,
     val account: DeviceAccount? = null,
+    val compatibility: ServerCompatibility? = null,
+    val checkingServer: Boolean = false,
     val connectionError: String? = null,
     val cloudflareSetupHelp: Boolean = false,
     val section: ShipmentSection = ShipmentSection.Active,
@@ -49,7 +53,10 @@ internal data class AppState(
     val loadingDetail: Boolean = false,
     val detailError: String? = null,
     val addError: String? = null,
-)
+) {
+    val compatibilityStatus get() = compatibility?.status(BuildConfig.VERSION_CODE) ?: CompatibilityStatus.Compatible
+    val serverSupportsPush get() = compatibility?.supports("android_push") != false
+}
 
 internal class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val services = application as ParcelioApplication
@@ -98,18 +105,17 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
             return@connectionAction
         }
 
+        store.savePending(null)
+        mutableState.update { it.copy(origin = origin.toString(), compatibility = null, waitingForBrowser = false) }
         try {
-            ParcelioApi(transport, origin).session()
+            preparePairing(origin)
         } catch (error: ParcelioApiError) {
             when {
-                error.code == "device_unauthorized" -> beginPairing(origin)
                 gateway.isManagedChallenge(error) -> beginAccess(origin, challenge = error)
                 gateway.isBrowserOnlyChallenge(error) -> throw AccessSetupException()
                 else -> throw error
             }
-            return@connectionAction
         }
-        throw ParcelioApiError(0, "invalid_response", emptyMap())
     }
 
     fun signInToGateway() = connectionAction {
@@ -119,7 +125,9 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
             beginAccess(origin, current)
         } else {
             try {
-                ParcelioApi(transport, origin, deviceToken = current.token).session()
+                val api = ParcelioApi(transport, origin, deviceToken = current.token)
+                val compatibility = api.compatibility()
+                if (compatibility?.status(BuildConfig.VERSION_CODE)?.blocking != true) api.session()
                 mutableState.update { it.copy(gatewaySignInRequired = false) }
                 loadHome()
             } catch (error: ParcelioApiError) {
@@ -142,7 +150,16 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
         browserRequests.send(Uri.parse(pending.browserUrl().toString()))
     }
 
-    private suspend fun beginPairing(origin: HttpUrl, access: AccessGrant? = null) {
+    private suspend fun preparePairing(origin: HttpUrl, access: AccessGrant? = null) {
+        val api = ParcelioApi(transport, origin, gateToken = access?.token)
+        val compatibility = api.compatibility()
+        mutableState.update { it.copy(compatibility = compatibility, waitingForBrowser = false) }
+        if (mutableState.value.compatibilityStatus.blocking) {
+            store.savePending(null)
+            return
+        }
+        api.checkPairingAccess()
+
         val pending = PendingPairing.start(origin, System.currentTimeMillis(), access)
         store.savePending(pending)
         mutableState.update { it.copy(origin = pending.origin, waitingForBrowser = true) }
@@ -178,7 +195,9 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
             loadHome()
         } else {
             val origin = InstanceUrl.parse(pending.origin, false) ?: return@connectionAction
-            beginPairing(origin, grant)
+            store.savePending(null)
+            mutableState.update { it.copy(waitingForBrowser = false) }
+            preparePairing(origin, grant)
         }
     }
 
@@ -210,12 +229,13 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
     fun distributors() = push.distributors()
 
     fun enableNotifications(distributor: String) = connectionAction {
+        if (usableConnection() == null || !mutableState.value.serverSupportsPush) return@connectionAction
         val key = mutableState.value.account?.pushPublicKey ?: return@connectionAction
         push.enroll(distributor, key)
     }
 
     fun disableNotifications() = connectionAction {
-        val current = connection ?: return@connectionAction
+        val current = usableConnection() ?: return@connectionAction
         try {
             push.disable(current)
         } catch (e: Exception) {
@@ -227,13 +247,15 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
         if (shipment <= 0) return
         viewModelScope.launch {
             startup.join()
-            if (connection != null && push.canNotify(instance)) notificationRequests.send(shipment)
+            if (connection != null && !mutableState.value.compatibilityStatus.blocking && push.canNotify(instance)) {
+                notificationRequests.send(shipment)
+            }
         }
     }
 
     fun selectSection(section: ShipmentSection) {
         if (state.value.section == section && state.value.loadingShipments) return
-        val current = connection ?: return
+        val current = usableConnection() ?: return
         listJob?.cancel()
         mutableState.update {
             it.copy(
@@ -255,10 +277,10 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
         }
     }
 
-    fun reloadShipments() = selectSection(state.value.section)
+    fun reloadShipments() = loadHome()
 
     fun loadDetail(id: Long) {
-        val current = connection ?: return
+        val current = usableConnection() ?: return
         detailJob?.cancel()
         mutableState.update {
             it.copy(detail = it.detail?.takeIf { detail -> detail.parcel.id == id }, loadingDetail = true, detailError = null)
@@ -276,7 +298,7 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
     }
 
     fun requestRefresh(id: Long, onQueued: () -> Unit) {
-        val current = connection ?: return
+        val current = usableConnection() ?: return
         detailJob?.cancel()
         mutableState.update { it.copy(loadingDetail = true, detailError = null) }
         detailJob = viewModelScope.launch {
@@ -295,7 +317,7 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
     }
 
     fun addShipment(parcel: NewShipment, onAdded: (Long) -> Unit) = connectionAction {
-        val current = connection ?: return@connectionAction
+        val current = usableConnection() ?: return@connectionAction
         mutableState.update { it.copy(addError = null) }
         try {
             val created = server.call(current) { it.create(parcel) }
@@ -319,22 +341,65 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
         clearConnection()
     }
 
-    private fun loadHome() {
-        reloadAccount()
-        reloadShipments()
+    fun forgetIncompatibleConnection() = connectionAction {
+        if (mutableState.value.compatibilityStatus.blocking) clearConnection()
     }
 
-    fun reloadAccount() {
+    private fun loadHome() = refreshAccount(checkCompatibility = true)
+
+    fun reloadAccount() = refreshAccount(checkCompatibility = false)
+
+    private fun refreshAccount(checkCompatibility: Boolean) {
         val current = connection ?: return
-        accountJob?.cancel()
-        accountJob = viewModelScope.launch {
-            try {
-                val account = server.call(current) { it.session() }
-                if (current == connection) mutableState.update { it.copy(account = account) }
-            } catch (e: Exception) {
-                checkFailure(current, e)
+        if (mutableState.value.checkingServer || (!checkCompatibility && accountJob?.isActive == true)) return
+        if (checkCompatibility) {
+            accountJob?.cancel()
+            listJob?.cancel()
+            mutableState.update {
+                it.copy(checkingServer = true, loadingShipments = true, listError = null, connectionError = null)
             }
         }
+        accountJob = viewModelScope.launch {
+            try {
+                if (checkCompatibility) {
+                    val compatibility = server.call(current) { it.compatibility() }
+                    if (current != connection) return@launch
+                    if (compatibility?.status(BuildConfig.VERSION_CODE)?.blocking == true) {
+                        detailJob?.cancel()
+                        mutableState.update {
+                            it.copy(
+                                compatibility = compatibility, checkingServer = false, account = null,
+                                shipments = emptyList(), detail = null, loadingShipments = false, loadingDetail = false,
+                            )
+                        }
+                        return@launch
+                    }
+                    mutableState.update { it.copy(compatibility = compatibility) }
+                }
+                val account = server.call(current) { it.session() }
+                if (current == connection) {
+                    mutableState.update { it.copy(account = account) }
+                    if (checkCompatibility) {
+                        mutableState.update { it.copy(checkingServer = false, loadingShipments = false) }
+                        selectSection(mutableState.value.section)
+                    }
+                }
+            } catch (e: Exception) {
+                if (checkFailure(current, e) && checkCompatibility) {
+                    mutableState.update {
+                        it.copy(
+                            checkingServer = false, loadingShipments = false,
+                            listError = message(e), connectionError = message(e),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun usableConnection() = connection?.takeUnless {
+        val current = mutableState.value
+        current.checkingServer || current.gatewaySignInRequired || current.compatibilityStatus.blocking
     }
 
     private suspend fun checkFailure(current: Connection, error: Exception): Boolean {
@@ -350,7 +415,7 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
             mutableState.update {
                 it.copy(
                     gatewaySignInRequired = true, account = null, shipments = emptyList(), detail = null,
-                    loadingShipments = false, loadingDetail = false,
+                    checkingServer = false, loadingShipments = false, loadingDetail = false,
                 )
             }
             return false
@@ -407,7 +472,7 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
             else -> when (error.status) {
                 302, 303, 307, 308, 401, 403 ->
                     "An access gateway blocked the app without offering a supported sign-in."
-                404 -> "This server doesn’t provide the Parcelio Android API."
+                404 -> "Couldn’t find the Parcelio Android API. Check the address or update the Parcelio server."
                 else -> "Parcelio couldn’t complete the request. Try again."
             }
         }

@@ -142,3 +142,5 @@ Security vulnerabilities should be reported privately according to [SECURITY.md]
 ## Releases
 
 Version tags publish the server image and GitHub release notes. Actions builds and signs an Android APK only if a commit since the last published APK touched `parcelio_app/`. When preparing an Android release, increase the version code and set the version name in `parcelio_app/app/build.gradle.kts` to match the new tag without the `v`. Leave both values unchanged for server-only releases.
+
+Keep the [mobile compatibility contract](docs/mobile-compatibility.md) stable as those release numbers diverge.

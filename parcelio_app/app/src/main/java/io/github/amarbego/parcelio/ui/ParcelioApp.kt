@@ -63,6 +63,8 @@ internal fun ParcelioApp(state: AppState, model: MainViewModel) {
             }
         }
         state.gatewaySignInRequired -> GatewaySignInScreen(state, model::signInToGateway)
+        state.connected && state.compatibilityStatus.blocking ->
+            CompatibilityProblemScreen(state, model::reloadShipments, model::forgetIncompatibleConnection)
         state.connected -> key(state.origin) { ConnectedApp(state, model) }
         else -> ConnectionScreen(state, model::connect)
     }
@@ -108,6 +110,10 @@ private fun ConnectionScreen(state: AppState, connect: (String) -> Unit) {
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (state.compatibilityStatus.blocking) {
+                    CompatibilityNotice(state.compatibilityStatus)
+                    VersionInfo(state)
+                }
                 ConnectionFeedback(state)
                 Button(
                     onClick = { connect(address) },
@@ -144,13 +150,18 @@ private fun ConnectedApp(state: AppState, model: MainViewModel) {
                     )
                 },
             ) { padding ->
-                ShipmentList(state, model::selectSection, model::reloadShipments, { nav.navigate("add") },
-                    { nav.navigate("shipment/$it") }, Modifier.padding(padding))
+                Column(Modifier.padding(padding)) {
+                    CompatibilityNotice(state.compatibilityStatus, Modifier.padding(horizontal = 20.dp))
+                    ShipmentList(state, model::selectSection, model::reloadShipments, { nav.navigate("add") },
+                        { nav.navigate("shipment/$it") })
+                }
             }
         }
         composable("shipment/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { route ->
             val id = requireNotNull(route.arguments).getLong("id")
-            LaunchedEffect(id) { model.loadDetail(id) }
+            LaunchedEffect(id, state.checkingServer) {
+                if (!state.checkingServer) model.loadDetail(id)
+            }
             Scaffold(topBar = { ScreenBar("Shipment") { nav.popBackStack() } },
                 snackbarHost = { SnackbarHost(snackbar) }) { padding ->
                 ShipmentDetailScreen(
@@ -185,6 +196,8 @@ private fun ConnectedApp(state: AppState, model: MainViewModel) {
                     Text("Connected account", style = MaterialTheme.typography.titleLarge)
                     state.account?.displayName?.let { Text(it, fontWeight = FontWeight.Medium) }
                     state.origin?.let { Text(it.trimEnd('/'), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    VersionInfo(state)
+                    CompatibilityNotice(state.compatibilityStatus)
                     TextButton(onClick = { state.origin?.let { uriHandler.openUri(it + "settings/devices") } }) {
                         Text("Manage devices in browser")
                     }

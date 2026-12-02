@@ -6,6 +6,27 @@ defmodule ParcelioWeb.MobileAPITest do
   alias Parcelio.Accounts.{MobileDevices, UserToken}
   alias Parcelio.Notifications.Subscription
 
+  test "compatibility metadata is available before pairing without exposing account data" do
+    conn =
+      build_conn() |> put_req_header("accept", "application/json") |> get(~p"/api/compatibility")
+
+    version = to_string(Application.spec(:parcelio, :vsn))
+
+    assert json_response(conn, 200) == %{
+             "server_version" => version,
+             "api_versions" => [1],
+             "features" => %{"android_push" => 1},
+             "minimum_android_build" => nil,
+             "recommended_android_build" => nil
+           }
+
+    assert get_resp_header(conn, "cache-control") == ["private, no-store"]
+    assert get_resp_header(conn, "set-cookie") == []
+
+    assert %{"error" => "device_unauthorized"} =
+             build_conn() |> get(~p"/api/v1/session") |> json_response(401)
+  end
+
   test "browser approval binds a short-lived one-use code to the Android app" do
     user = user_fixture()
     browser = log_in_user(build_conn(), user)

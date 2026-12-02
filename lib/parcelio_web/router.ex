@@ -33,6 +33,12 @@ defmodule ParcelioWeb.Router do
     plug :require_device
   end
 
+  scope "/api", ParcelioWeb.Mobile do
+    pipe_through :mobile_api
+
+    get "/compatibility", CompatibilityController, :show, log: false
+  end
+
   scope "/api/v1", ParcelioWeb.Mobile do
     pipe_through :mobile_api
 

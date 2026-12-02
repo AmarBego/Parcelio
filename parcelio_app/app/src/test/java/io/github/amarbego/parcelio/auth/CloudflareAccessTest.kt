@@ -1,5 +1,6 @@
 package io.github.amarbego.parcelio.auth
 
+import io.github.amarbego.parcelio.api.COMPATIBILITY_PATH
 import io.github.amarbego.parcelio.api.HttpTransport
 import io.github.amarbego.parcelio.api.ParcelioApi
 import io.github.amarbego.parcelio.api.ParcelioApiError
@@ -89,12 +90,16 @@ class CloudflareAccessTest {
 
     @Test
     fun managedDiscoveryAcceptsCloudflareJsonInvalidTokenChallenge() = runTest {
+        for (path in listOf("/api/v1/session", COMPATIBILITY_PATH)) checkManagedDiscovery(path)
+    }
+
+    private suspend fun checkManagedDiscovery(path: String) {
         MockWebServer().use { server ->
             val transport = transport(server)
             val access = CloudflareAccess(transport)
             val origin = server.url("/")
-            val resource = server.url("/api/v1/session")
-            val metadata = server.url("/.well-known/cloudflare-access-protected-resource/api/v1/session")
+            val resource = server.url(path)
+            val metadata = server.url("/.well-known/cloudflare-access-protected-resource$path")
             server.enqueue(MockResponse.Builder().code(401)
                 .addHeader("Content-Type", "application/json")
                 .addHeader("WWW-Authenticate", """Bearer error="invalid_token", resource_metadata="$metadata"""")
@@ -108,7 +113,10 @@ class CloudflareAccessTest {
             )
             server.reply("""{"client_id":"public-client"}""", 201)
 
-            val error = runCatching { ParcelioApi(transport, origin).session() }.exceptionOrNull()
+            val api = ParcelioApi(transport, origin)
+            val error = runCatching {
+                if (path == COMPATIBILITY_PATH) api.compatibility() else api.session()
+            }.exceptionOrNull()
             check(error is ParcelioApiError)
             assertEquals("invalid_token", error.code)
             assertTrue(access.isManagedChallenge(error))
