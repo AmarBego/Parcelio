@@ -15,6 +15,7 @@ internal data class PendingPairing(
     val state: String,
     val verifier: String,
     val startedAt: Long,
+    val access: AccessGrant? = null,
 ) {
     fun approvalUrl(instance: HttpUrl): HttpUrl = instance.newBuilder()
         .addPathSegments("mobile/authorize")
@@ -25,7 +26,8 @@ internal data class PendingPairing(
     fun current(now: Long) = now - startedAt in 0..PAIRING_WINDOW_MS
 
     companion object {
-        fun start(origin: HttpUrl, now: Long) = PendingPairing(origin.toString(), nonce(), nonce(), now)
+        fun start(origin: HttpUrl, now: Long, access: AccessGrant? = null) =
+            PendingPairing(origin.toString(), nonce(), nonce(), now, access)
     }
 }
 

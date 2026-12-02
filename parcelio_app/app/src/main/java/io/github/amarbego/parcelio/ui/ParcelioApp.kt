@@ -62,8 +62,22 @@ internal fun ParcelioApp(state: AppState, model: MainViewModel) {
                 CircularProgressIndicator()
             }
         }
+        state.gatewaySignInRequired -> GatewaySignInScreen(state, model::signInToGateway)
         state.connected -> key(state.origin) { ConnectedApp(state, model) }
         else -> ConnectionScreen(state, model::connect)
+    }
+}
+
+@Composable
+private fun GatewaySignInScreen(state: AppState, signIn: () -> Unit) {
+    Scaffold { padding ->
+        Column(Modifier.padding(padding).padding(24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            Brand()
+            Text("Sign in to Cloudflare Access", style = MaterialTheme.typography.headlineSmall)
+            Text("Your server requires a new access session.")
+            Button(onClick = signIn, enabled = !state.busy) { Text("Continue in browser") }
+            state.connectionError?.let { ErrorText(it) }
+        }
     }
 }
 

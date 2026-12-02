@@ -7,6 +7,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import io.github.amarbego.parcelio.api.json
+import io.github.amarbego.parcelio.auth.AccessAuthorization
+import io.github.amarbego.parcelio.auth.AccessGrant
 import io.github.amarbego.parcelio.auth.PendingPairing
 import java.security.GeneralSecurityException
 import java.security.KeyStore
@@ -21,12 +23,13 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 
 @Serializable
-internal data class Connection(val origin: String, val token: String)
+internal data class Connection(val origin: String, val token: String, val access: AccessGrant? = null)
 
 internal data class ConnectionSaved(
     val lastOrigin: String?,
     val connection: Connection?,
     val pending: PendingPairing?,
+    val accessRequest: AccessAuthorization?,
 )
 
 private val Context.parcelioData by preferencesDataStore("parcelio")
@@ -37,6 +40,7 @@ internal class ConnectionStore(context: Context) {
     private val originKey = stringPreferencesKey("last_origin")
     private val sessionKey = stringPreferencesKey("session_v1")
     private val pendingKey = stringPreferencesKey("pending_v1")
+    private val accessKey = stringPreferencesKey("access_request_v1")
 
     suspend fun read(): ConnectionSaved = withContext(Dispatchers.IO) {
         val saved = preferences.data.first()
@@ -44,12 +48,14 @@ internal class ConnectionStore(context: Context) {
             saved[originKey],
             decode<Connection>(saved[sessionKey], sessionKey.name),
             decode<PendingPairing>(saved[pendingKey], pendingKey.name),
+            decode<AccessAuthorization>(saved[accessKey], accessKey.name),
         )
     }
 
     suspend fun savePending(pending: PendingPairing?) = withContext(Dispatchers.IO) {
         val encrypted = pending?.let { cipher.encrypt(json.encodeToString(it), pendingKey.name) }
         preferences.edit {
+            it.remove(accessKey)
             if (pending != null && encrypted != null) {
                 it[originKey] = pending.origin
                 it[pendingKey] = encrypted
@@ -60,10 +66,36 @@ internal class ConnectionStore(context: Context) {
         Unit
     }
 
+    suspend fun readConnection(): Connection? = withContext(Dispatchers.IO) {
+        decode(preferences.data.first()[sessionKey], sessionKey.name)
+    }
+
+    suspend fun saveAccessRequest(pending: AccessAuthorization) = withContext(Dispatchers.IO) {
+        val encrypted = cipher.encrypt(json.encodeToString(pending), accessKey.name)
+        preferences.edit {
+            it.remove(pendingKey)
+            it[originKey] = pending.origin
+            it[accessKey] = encrypted
+        }
+        Unit
+    }
+
+    suspend fun updateAccess(token: String, grant: AccessGrant) = withContext(Dispatchers.IO) {
+        preferences.edit {
+            val current = decode<Connection>(it[sessionKey], sessionKey.name)
+            if (current?.token == token) {
+                it[sessionKey] = cipher.encrypt(json.encodeToString(current.copy(access = grant)), sessionKey.name)
+                it.remove(accessKey)
+            }
+        }
+        Unit
+    }
+
     suspend fun saveConnection(connection: Connection?) = withContext(Dispatchers.IO) {
         val encrypted = connection?.let { cipher.encrypt(json.encodeToString(it), sessionKey.name) }
         preferences.edit {
             it.remove(pendingKey)
+            it.remove(accessKey)
             if (connection != null && encrypted != null) {
                 it[originKey] = connection.origin
                 it[sessionKey] = encrypted
