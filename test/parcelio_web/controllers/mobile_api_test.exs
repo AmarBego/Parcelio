@@ -2,8 +2,9 @@ defmodule ParcelioWeb.MobileAPITest do
   use ParcelioWeb.ConnCase
 
   import Parcelio.AccountsFixtures
-  alias Parcelio.{Accounts, Repo, Tracking}
+  alias Parcelio.{Accounts, Notifications, Repo, Tracking}
   alias Parcelio.Accounts.{MobileDevices, UserToken}
+  alias Parcelio.Notifications.Subscription
 
   test "browser approval binds a short-lived one-use code to the Android app" do
     user = user_fixture()
@@ -122,6 +123,61 @@ defmodule ParcelioWeb.MobileAPITest do
 
     Accounts.revoke_credentials(scope.user.id)
     assert :error = MobileDevices.authenticate(token)
+  end
+
+  test "push registrations rotate on the same device and disappear when its session is revoked" do
+    previous = Application.get_env(:web_push_ex, :vapid)
+    {public, private} = :crypto.generate_key(:ecdh, :prime256v1)
+
+    Application.put_env(:web_push_ex, :vapid,
+      public_key: Base.url_encode64(public, padding: false),
+      private_key: Base.url_encode64(private, padding: false),
+      subject: "mailto:push@example.test"
+    )
+
+    on_exit(fn -> Application.put_env(:web_push_ex, :vapid, previous) end)
+    scope = user_scope_fixture()
+    token = paired_token(scope)
+    other_device = paired_token(scope)
+    path = ~p"/api/v1/notifications/subscription"
+    attrs = subscription("https://fcm.googleapis.com/fcm/send/android-test")
+    browser = subscription("https://web.push.apple.com/browser-test")
+    assert {:ok, browser} = Notifications.register_device(scope, browser)
+
+    assert response(put(api(token), path, attrs), 204) == ""
+
+    assert %{"push_registered" => true} =
+             api(token) |> get(~p"/api/v1/session") |> json_response(200)
+
+    assert %{"error" => "push_already_registered"} =
+             put(api(other_device), path, attrs) |> json_response(409)
+
+    assert %{"error" => "invalid_push_subscription"} =
+             put(api(token), path, %{attrs | "endpoint" => "https://127.0.0.1/blocked"})
+             |> json_response(422)
+
+    rotated = %{attrs | "endpoint" => "https://fcm.googleapis.com/fcm/send/android-rotated"}
+    assert response(put(api(token), path, rotated), 204) == ""
+    refute Repo.get_by(Subscription, endpoint: attrs["endpoint"])
+    assert Repo.get_by(Subscription, endpoint: rotated["endpoint"])
+    assert response(delete(api(other_device), path), 204) == ""
+    assert Repo.get_by(Subscription, endpoint: rotated["endpoint"])
+
+    assert response(delete(api(token), ~p"/api/v1/session"), 204) == ""
+    refute Repo.get_by(Subscription, endpoint: rotated["endpoint"])
+    assert Repo.get(Subscription, browser.id)
+  end
+
+  defp subscription(endpoint) do
+    {public, _} = :crypto.generate_key(:ecdh, :prime256v1)
+
+    %{
+      "endpoint" => endpoint,
+      "keys" => %{
+        "p256dh" => Base.url_encode64(public, padding: false),
+        "auth" => Base.url_encode64(:crypto.strong_rand_bytes(16), padding: false)
+      }
+    }
   end
 
   defp api(token), do: build_conn() |> put_req_header("x-parcelio-device-token", token)

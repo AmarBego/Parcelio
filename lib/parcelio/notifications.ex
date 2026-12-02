@@ -1,11 +1,11 @@
 defmodule Parcelio.Notifications do
-  @moduledoc "Notification preferences, browser subscriptions, and durable Web Push deliveries."
+  @moduledoc "Notification preferences, device subscriptions, and durable Web Push deliveries."
 
   import Ecto.Query
   import Ecto.Changeset
   alias Parcelio.{DeliveryIntelligence, Repo, Tracking}
   alias Parcelio.DeliveryIntelligence.{Assessment, Context}
-  alias Parcelio.Accounts.{Scope, User}
+  alias Parcelio.Accounts.{MobileDevices, Scope, User}
   alias Parcelio.Notifications.{Delivery, Notification, Subscription}
   alias Parcelio.Tracking.{Follow, Parcel}
 
@@ -46,34 +46,50 @@ defmodule Parcelio.Notifications do
     )
   end
 
-  def register_device(%Scope{user: user}, %{"endpoint" => endpoint, "keys" => keys} = attrs)
-      when is_binary(endpoint) and is_map(keys) do
+  def register_device(scope, attrs), do: register_subscription(scope, nil, attrs)
+
+  def register_mobile_device(%Scope{} = scope, session_id, attrs) when is_integer(session_id) do
+    if enabled?(),
+      do: register_subscription(scope, session_id, attrs),
+      else: {:error, :push_unavailable}
+  end
+
+  def mobile_registered?(%Scope{user: user}, session_id) do
+    Repo.exists?(
+      from d in Subscription, where: d.user_id == ^user.id and d.mobile_session_id == ^session_id
+    )
+  end
+
+  def remove_mobile_device(%Scope{user: user}, session_id) do
+    Repo.delete_all(
+      from d in Subscription, where: d.user_id == ^user.id and d.mobile_session_id == ^session_id
+    )
+
+    :ok
+  end
+
+  defp register_subscription(
+         %Scope{user: user} = scope,
+         session_id,
+         %{"endpoint" => endpoint, "keys" => keys} = attrs
+       )
+       when is_binary(endpoint) and is_map(keys) do
     with true <- allowed_endpoint?(endpoint),
          %{"p256dh" => p256dh, "auth" => auth} <- keys,
          true <- valid_keys?(p256dh, auth) do
-      label = label(attrs["label"])
+      changes = %{
+        endpoint: endpoint,
+        label: if(session_id, do: "Parcelio for Android", else: label(attrs["label"])),
+        p256dh: p256dh,
+        auth: auth
+      }
 
       Repo.transact(
         fn ->
-          case {Repo.get_by(User, id: user.id, status: :active),
-                Repo.get_by(Subscription, endpoint: endpoint)} do
-            {nil, _} ->
-              {:error, :forbidden}
-
-            {%User{}, nil} ->
-              Repo.insert(%Subscription{
-                user_id: user.id,
-                endpoint: endpoint,
-                label: label,
-                p256dh: p256dh,
-                auth: auth
-              })
-
-            {%User{}, %Subscription{user_id: owner} = device} when owner == user.id ->
-              device |> change(label: label, p256dh: p256dh, auth: auth) |> Repo.update()
-
-            _ ->
-              {:error, :already_registered}
+          if active_device?(scope, session_id) do
+            upsert_subscription(user.id, session_id, changes)
+          else
+            {:error, :forbidden}
           end
         end,
         mode: :immediate
@@ -83,7 +99,31 @@ defmodule Parcelio.Notifications do
     end
   end
 
-  def register_device(_, _), do: {:error, :invalid_subscription}
+  defp register_subscription(_, _, _), do: {:error, :invalid_subscription}
+
+  defp active_device?(scope, nil), do: match?(%User{}, Parcelio.Accounts.active_user(scope))
+  defp active_device?(scope, session_id), do: MobileDevices.active_session?(scope, session_id)
+
+  defp upsert_subscription(user_id, session_id, changes) do
+    case Repo.get_by(Subscription, endpoint: changes.endpoint) do
+      %Subscription{user_id: ^user_id, mobile_session_id: ^session_id} = existing ->
+        existing |> change(changes) |> Repo.update()
+
+      %Subscription{} ->
+        {:error, :already_registered}
+
+      nil ->
+        existing = session_id && Repo.get_by(Subscription, mobile_session_id: session_id)
+
+        if existing do
+          existing |> change(changes) |> Repo.update()
+        else
+          %Subscription{user_id: user_id, mobile_session_id: session_id}
+          |> struct!(changes)
+          |> Repo.insert()
+        end
+    end
+  end
 
   def remove_device(%Scope{user: user}, id) do
     case Ecto.Type.cast(:id, id) do
@@ -202,7 +242,15 @@ defmodule Parcelio.Notifications do
     allowed = Enum.filter(kinds, &allowed_kind?(user, preferences, &1))
 
     if enabled?() and allowed != [] do
-      devices = Repo.all(from d in Subscription, where: d.user_id == ^user.id, select: d.id)
+      sessions = MobileDevices.active_session_ids(Scope.for_user(user))
+
+      devices =
+        Repo.all(
+          from d in Subscription,
+            where: d.user_id == ^user.id,
+            where: is_nil(d.mobile_session_id) or d.mobile_session_id in subquery(sessions),
+            select: d.id
+        )
 
       if devices != [] do
         record = %{notification | kinds: %{"values" => allowed}}
@@ -292,6 +340,7 @@ defmodule Parcelio.Notifications do
          true <- notification.user_id == device.user_id,
          true <- allowed_endpoint?(device.endpoint),
          %User{status: :active} = recipient <- Repo.get(User, notification.user_id),
+         true <- active_device?(Scope.for_user(recipient), device.mobile_session_id),
          %Parcel{archived_at: nil} = parcel <-
            Tracking.get(Scope.for_user(recipient), notification.parcel_id),
          preferences when is_map(preferences) <- recipient_preferences(recipient, parcel),

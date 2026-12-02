@@ -3,6 +3,7 @@ defmodule Parcelio.Notifications.Subscription do
 
   schema "push_subscriptions" do
     belongs_to :user, Parcelio.Accounts.User
+    belongs_to :mobile_session, Parcelio.Accounts.UserToken
     field :endpoint, :string, redact: true
     field :p256dh, :string, redact: true
     field :auth, :string, redact: true

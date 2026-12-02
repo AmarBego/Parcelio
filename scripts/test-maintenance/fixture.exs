@@ -17,7 +17,7 @@ endpoint_config = Application.fetch_env!(:parcelio, endpoint)
   Ecto.Migrator.with_repo(Repo, fn repo ->
     case System.argv() do
       ["legacy"] ->
-        [_maintenance | earlier] = Enum.reverse(Parcelio.Maintenance.Database.known_migrations())
+        [_latest | earlier] = Enum.reverse(Parcelio.Maintenance.Database.known_migrations())
         [_ | _] = Ecto.Migrator.run(repo, :up, to: hd(earlier), log: false)
 
       ["seed"] ->

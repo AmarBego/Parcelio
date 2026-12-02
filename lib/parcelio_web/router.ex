@@ -44,6 +44,8 @@ defmodule ParcelioWeb.Router do
 
     get "/session", SessionController, :show
     delete "/session", SessionController, :delete
+    put "/notifications/subscription", SessionController, :register_push, log: false
+    delete "/notifications/subscription", SessionController, :remove_push
     get "/parcels", ParcelController, :index, log: false
     post "/parcels", ParcelController, :create, log: false
     get "/parcels/:id", ParcelController, :show

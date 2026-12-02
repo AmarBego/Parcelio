@@ -108,6 +108,16 @@ defmodule Parcelio.Accounts.MobileDevices do
     :ok
   end
 
+  def active_session?(scope, id),
+    do: Repo.exists?(from t in active_session_ids(scope), where: t.id == ^id)
+
+  def active_session_ids(%Scope{user: user}) do
+    from t in valid_sessions(),
+      join: u in assoc(t, :user),
+      where: t.user_id == ^user.id and u.status == :active,
+      select: t.id
+  end
+
   defp valid_sessions do
     from t in UserToken,
       where: t.context == @session and t.inserted_at > ago(@session_days, "day")
