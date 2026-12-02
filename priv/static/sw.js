@@ -5,9 +5,18 @@ self.addEventListener("activate", (event) =>
 )
 
 self.addEventListener("fetch", (event) => {
-  if (event.request.mode !== "navigate") return
+  const { request } = event
+  if (request.mode !== "navigate" || request.method !== "GET") return
+  const url = new URL(request.url)
+  // Cloudflare owns this namespace, including consent pages that may hand off to Android.
+  if (
+    url.origin !== self.location.origin ||
+    url.pathname === "/cdn-cgi" ||
+    url.pathname.startsWith("/cdn-cgi/")
+  ) return
+
   event.respondWith(
-    fetch(event.request).catch(
+    fetch(request).catch(
       () =>
         new Response(
           `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">

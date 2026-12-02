@@ -42,7 +42,7 @@ Save this as `compose.yaml`. Set your HTTPS hostname and replace `PLEASE_CHANGE_
 ```yaml
 services:
   app:
-    image: ghcr.io/amarbego/parcelio:v0.2.0
+    image: ghcr.io/amarbego/parcelio:v0.2.1
     restart: unless-stopped
     ports:
       - "127.0.0.1:4000:4000"
