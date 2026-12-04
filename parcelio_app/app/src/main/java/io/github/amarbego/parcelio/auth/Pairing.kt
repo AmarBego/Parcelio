@@ -36,7 +36,7 @@ internal data class PendingPairing(
 internal fun nonce(): String = base64.encodeToString(ByteArray(32).also(SecureRandom()::nextBytes))
 
 internal fun challenge(verifier: String): String =
-    base64.encodeToString(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII)))
+    base64.encodeToString(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.UTF_8)))
 
 internal fun validNonce(value: String?): Boolean {
     if (value == null || value.length != 43) return false

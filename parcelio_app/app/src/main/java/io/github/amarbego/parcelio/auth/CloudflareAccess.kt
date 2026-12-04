@@ -124,8 +124,8 @@ internal class CloudflareAccess(
 
     private suspend fun register(origin: HttpUrl, challenge: ParcelioApiError?): AccessClientRegistration {
         val protectedResource = challenge?.let { error ->
-            val it = metadataUrl(error) ?: throw AccessSetupException()
-            val endpoint = approvedEndpoint(it, origin)
+            val location = metadataUrl(error) ?: throw AccessSetupException()
+            val endpoint = approvedEndpoint(location, origin)
             if (!sameOrigin(endpoint, origin) || !endpoint.encodedPath.startsWith("/.well-known/")) {
                 throw AccessSetupException()
             }
@@ -145,7 +145,9 @@ internal class CloudflareAccess(
             .addPathSegments(".well-known/oauth-authorization-server").build()
         val config = fetch<Metadata>(discovery)
         val issuer = approvedEndpoint(config.issuer, origin)
-        if (advertisedIssuer != null && issuer != advertisedIssuer) throw AccessSetupException()
+        if (protectedResource != null && protectedResource.authorizationServers.single() != config.issuer) {
+            throw AccessSetupException()
+        }
         val callback = accessCallback(config.issuer, config.requiresIssuer)
         val authorization = approvedEndpoint(config.authorizationEndpoint, origin, issuer)
         val token = approvedEndpoint(config.tokenEndpoint, origin, issuer)

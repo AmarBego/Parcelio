@@ -20,6 +20,8 @@ Each connection belongs to one household member and expires after 90 days. Sign 
 
 For a Cloudflare Access-protected hostname, enable Managed OAuth and dynamic client registration on the Access application. Add the exact callback shown in **Cloudflare setup help** to **Allowed redirect URIs**. It is `io.github.amarbego.parcelio:/access` when the authorization server supplies its issuer in the callback. Otherwise the app appends a per-issuer suffix to that URI. Older registrations are renewed on the next browser sign-in. Keep the existing Access policies and the Parcelio sign-in. The Android app opens the browser for Access and then for Parcelio device approval. [Cloudflare Managed OAuth](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/managed-oauth/)
 
+The stock Android app uses a private URI scheme so it can connect to independently hosted Parcelio domains. Android can offer another installed app that declares that scheme. Choose Parcelio when returning from the browser. Redeeming either authorization code requires the verifier held by the initiating app. A custom distribution with a fixed callback domain can use verified HTTPS App Links by associating its signing certificate and domain. [Android App Links](https://developer.android.com/training/app-links/about)
+
 In the Access application editor, open **Additional settings** and select **OAuth** to jump to **Managed OAuth**. If registration fails, tap **Cloudflare setup help** in Parcelio to see the dashboard steps and copy the callback. Dashboard steps updated 2 December 2026.
 
 [Parcelio single sign-on](../docs/single-sign-on.md) is optional and does not replace the Access session.

@@ -48,6 +48,7 @@ class CloudflareAccessTest {
 
             assertTrue(runCatching { access.exchange(pending, "code", "/access", listOf("https://different.example")) }.exceptionOrNull() is AccessSignInRequired)
             assertTrue(runCatching { access.exchange(pending, "code", "/access", emptyList()) }.exceptionOrNull() is AccessSignInRequired)
+            assertTrue(runCatching { access.exchange(pending, "code", "/access", listOf(origin.toString(), origin.toString())) }.exceptionOrNull() is AccessSignInRequired)
             val grant = access.exchange(pending, "browser-code", "/access", listOf(origin.toString()))
             val exchange = server.takeRequest()
             assertEquals("/token", exchange.url.encodedPath)
@@ -159,6 +160,8 @@ class CloudflareAccessTest {
             assertTrue(access.isManagedChallenge(probe))
             val pending = access.begin(origin, challenge = probe)
             assertEquals(resource.toString(), pending.browserUrl().queryParameter("resource"))
+            assertEquals(ACCESS_CALLBACK + "/" + challenge(origin.toString()), pending.registration.callback)
+            assertTrue(runCatching { access.exchange(pending, "code", "/access", emptyList()) }.exceptionOrNull() is AccessSignInRequired)
             assertEquals("/.well-known/cloudflare-access-protected-resource/api/v1/session", server.takeRequest().url.encodedPath)
             assertEquals("/.well-known/oauth-authorization-server", server.takeRequest().url.encodedPath)
             assertEquals("/register", server.takeRequest().url.encodedPath)
