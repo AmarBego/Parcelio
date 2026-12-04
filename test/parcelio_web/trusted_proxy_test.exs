@@ -12,6 +12,8 @@ defmodule ParcelioWeb.TrustedProxyTest do
       |> put_req_header("x-forwarded-for", "192.0.2.10, 192.0.2.20")
 
     assert TrustedProxy.call(conn, [peer]).remote_ip == {192, 0, 2, 20}
+    mapped = %{conn | remote_ip: {0, 0, 0, 0, 0, 65535, 0xC000, 0x0204}}
+    assert TrustedProxy.call(mapped, [peer]).remote_ip == {192, 0, 2, 20}
     direct = TrustedProxy.call(conn, [])
     assert direct.remote_ip == peer
     assert get_req_header(direct, "x-forwarded-proto") == []

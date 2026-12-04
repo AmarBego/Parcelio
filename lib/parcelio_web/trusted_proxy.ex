@@ -20,7 +20,7 @@ defmodule ParcelioWeb.TrustedProxy do
   end
 
   def call(conn, peers) do
-    if conn.remote_ip in peers do
+    if normalize(conn.remote_ip) in peers do
       chain = get_req_header(conn, "x-forwarded-for")
 
       case chain do
@@ -46,5 +46,15 @@ defmodule ParcelioWeb.TrustedProxy do
     end
   end
 
-  defp address(text), do: :inet.parse_strict_address(String.to_charlist(text))
+  defp address(text) do
+    case :inet.parse_strict_address(String.to_charlist(text)) do
+      {:ok, ip} -> {:ok, normalize(ip)}
+      error -> error
+    end
+  end
+
+  defp normalize({0, 0, 0, 0, 0, 65535, hi, lo}),
+    do: {div(hi, 256), rem(hi, 256), div(lo, 256), rem(lo, 256)}
+
+  defp normalize(ip), do: ip
 end
