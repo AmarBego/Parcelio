@@ -51,6 +51,7 @@ internal data class BackgroundAlertPreference(
     val check: AlertCheck = AlertCheck.Ready,
     val lastScheduledAt: Long? = null,
     val scheduledCheck: AlertCheck? = null,
+    val reminderCursor: Long? = null,
 ) {
     fun belongsTo(connection: Connection?) = connection != null && connectionKey == challenge(connection.token)
 }
@@ -69,9 +70,10 @@ internal class BackgroundAlerts(
 
     suspend fun enable(connection: Connection) {
         val start = server.call(connection) { it.alertFeed() }.cursor
+        val reminders = reminderPage(connection, null)
         stateLock.withLock {
             if (connections.readConnection()?.token != connection.token || settings.first() != null) return
-            save(BackgroundAlertPreference(nonce(), challenge(connection.token), start, lastCheckedAt = 0))
+            save(BackgroundAlertPreference(nonce(), challenge(connection.token), start, lastCheckedAt = 0, reminderCursor = reminders?.cursor))
             schedule()
         }
     }
@@ -104,14 +106,20 @@ internal class BackgroundAlerts(
         settings.first()?.let { it.instance == instance && it.belongsTo(connections.readConnection()) } == true
     }
 
-    // One bounded request per run. Serialize scheduled and on-open checks so both can't read the same cursor.
+    private suspend fun reminderPage(connection: Connection, after: Long?) = try {
+        server.call(connection) { it.reminders(after) }
+    } catch (error: ParcelioApiError) {
+        if (error.status == 404) null else throw error
+    }
+
+    // Serialize scheduled and on-open checks so both can't read the same cursors.
     suspend fun check(scheduled: Boolean): Boolean = checkLock.withLock {
         val preference = settings.first() ?: return@withLock true
         val connection = connections.readConnection() ?: return@withLock true
         if (!preference.belongsTo(connection) || !context.canPostShipmentNotifications()) return@withLock true
 
-        val page = try {
-            server.call(connection) { it.alertFeed(preference.cursor) }
+        val (page, reminders) = try {
+            server.call(connection) { it.alertFeed(preference.cursor) } to reminderPage(connection, preference.reminderCursor)
         } catch (_: IOException) {
             recordFailure(preference, scheduled, AlertCheck.Unreachable)
             return@withLock false
@@ -144,8 +152,11 @@ internal class BackgroundAlerts(
                 )
                 if (!displayed) return@applyResult
             }
+            for (reminder in reminders?.alerts.orEmpty()) {
+                if (!context.showShipmentNotification(PushAlert(0, reminder.body, "parcelio-reminder-${reminder.id}"), preference.instance)) return@applyResult
+            }
             val now = System.currentTimeMillis()
-            save(preference.record(scheduled, AlertCheck.Ready, now).copy(cursor = page.cursor, lastCheckedAt = now))
+            save(preference.record(scheduled, AlertCheck.Ready, now).copy(cursor = page.cursor, reminderCursor = reminders?.cursor ?: preference.reminderCursor, lastCheckedAt = now))
         }
         true
     }

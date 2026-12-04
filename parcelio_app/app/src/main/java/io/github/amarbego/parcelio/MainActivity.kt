@@ -67,7 +67,7 @@ class MainActivity : ComponentActivity() {
             intent.getCharSequenceExtra(extra)?.let(model::receiveSharedText)
         } else if (intent.action == OPEN_SHIPMENT) {
             val instance = intent.getStringExtra(PUSH_INSTANCE) ?: return
-            model.openNotification(instance, intent.getLongExtra(SHIPMENT_ID, 0))
+            model.openNotification(instance, intent.getLongExtra(SHIPMENT_ID, -1))
         } else if (intent.action == Intent.ACTION_VIEW) {
             val uri = intent.data
             if (uri?.scheme == "io.github.amarbego.parcelio" && uri.isHierarchical && uri.host == null && uri.path == "/connect") {

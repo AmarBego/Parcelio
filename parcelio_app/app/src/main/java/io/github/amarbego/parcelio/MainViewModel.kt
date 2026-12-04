@@ -69,6 +69,7 @@ internal data class AppState(
     val lists: Map<ShipmentSection, List<Shipment>> = emptyMap(),
     val loadingShipments: Boolean = false,
     val listError: String? = null,
+    val work: io.github.amarbego.parcelio.api.FollowUpList = io.github.amarbego.parcelio.api.FollowUpList(),
     val detail: ShipmentDetail? = null,
     val detailId: Long? = null,
     val loadingDetail: Boolean = false,
@@ -412,7 +413,7 @@ internal class MainViewModel(application: Application, private val savedState: S
     }
 
     fun openNotification(instance: String, shipment: Long) {
-        if (shipment <= 0) return
+        if (shipment < 0) return
         viewModelScope.launch {
             startup.join()
             if (connection != null && !mutableState.value.compatibilityStatus.blocking &&
@@ -484,6 +485,28 @@ internal class MainViewModel(application: Application, private val savedState: S
                 detailFailed(current, id, e)
             }
         }
+    }
+
+    fun showParcel(id: Long) { notificationRequests.trySend(id) }
+
+    fun reloadWork() {
+        val current = usableConnection() ?: return
+        if (state.value.compatibility?.supports("household_follow_ups") != true) return
+        viewModelScope.launch {
+            try {
+                val work = server.call(current) { it.followUps() }
+                if (current == connection) mutableState.update { it.copy(work = work) }
+            } catch (e: Exception) { checkFailure(current, e) }
+        }
+    }
+    suspend fun performWork(operation: String, values: Map<String, String>): Long? {
+        val current = usableConnection() ?: error("Reconnect to your server.")
+        val result = server.call(current) { it.work(operation, values) }
+        check(current == connection)
+        reloadWork()
+        reloadShipments()
+        state.value.detailId?.let { loadDetail(it) }
+        return result.parcelId
     }
 
     fun setMissing(id: Long, missing: Boolean) = connectionAction {

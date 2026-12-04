@@ -56,11 +56,12 @@ private fun ConnectedApp(state: AppState, model: MainViewModel) {
     val atInbox = route == "shipments"
     val atRoot = atInbox || route == "settings"
     val latest = rememberUpdatedState(state)
+    LaunchedEffect(state.checkingServer, route) { if (!state.checkingServer) model.reloadWork() }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(nav, model) {
-        model.requestedShipments.collect { id -> nav.navigate("shipment/$id") { launchSingleTop = true } }
+        model.requestedShipments.collect { id -> nav.navigate(if (id == 0L) "follow-ups" else "shipment/$id") { launchSingleTop = true } }
     }
     LaunchedEffect(nav, model) {
         model.sharedNumbers.collect { candidates ->
@@ -115,6 +116,11 @@ private fun ConnectedApp(state: AppState, model: MainViewModel) {
                     val sections = rememberSaveableStateHolder()
                     Column {
                         CompatibilityNotice(current.compatibilityStatus, Modifier.padding(18.dp), showUpdateButton = true)
+                        if (current.section == ShipmentSection.Active && current.compatibility?.supports("household_follow_ups") == true) {
+                            TextButton(onClick = { nav.navigate("follow-ups") }) {
+                                Text(if (current.work.entries.isEmpty()) "Order follow-ups" else "Follow-ups (${current.work.entries.size})")
+                            }
+                        }
                         sections.SaveableStateProvider(current.section.name) {
                             ShipmentList(current, model::reloadShipments) { nav.navigate("shipment/$it") { launchSingleTop = true } }
                         }
@@ -144,6 +150,7 @@ private fun ConnectedApp(state: AppState, model: MainViewModel) {
                         }
                     }
                 }
+                composable("follow-ups") { FollowUpPage(latest.value, model) { id -> nav.navigate("shipment/$id") } }
                 composable("settings") {
                     SettingsScreen(latest.value, model) { nav.navigate("notifications") { launchSingleTop = true } }
                 }

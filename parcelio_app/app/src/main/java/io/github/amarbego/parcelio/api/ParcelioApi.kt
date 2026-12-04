@@ -86,6 +86,14 @@ internal class ParcelioApi(
     suspend fun create(parcel: NewShipment): Shipment =
         decode<CreatedShipment>(request("POST", "parcels", CreateShipment(parcel).body())).parcel
 
+    suspend fun followUps(): FollowUpList = decode(request("GET", "follow-ups"))
+    suspend fun work(operation: String, values: Map<String, String>): WorkResult =
+        decode(request("POST", "follow-ups/$operation", mapOf("work" to values).body()))
+    suspend fun reminders(after: Long?): ReminderFeed =
+        decode<ReminderFeed>(request("GET", "reminders", query = after?.let { "after" to it.toString() })).also {
+            if (!it.validAfter(after)) throw ParcelioApiError(0, "invalid_response", emptyMap())
+        }
+
     suspend fun setMissing(id: Long, missing: Boolean) {
         request("PUT", "parcels/$id/missing", mapOf("missing" to missing).body())
     }
@@ -195,13 +203,17 @@ internal data class DeliveryNotice(
 )
 
 @Serializable
-internal data class ShipmentDetail(val parcel: Shipment, val events: List<TrackingEvent>, val pickup: Pickup? = null, @SerialName("carrier_url") val carrierUrl: String? = null, val legs: List<CarrierLeg> = emptyList())
+internal data class ShipmentDetail(val parcel: Shipment, val events: List<TrackingEvent>, val pickup: Pickup? = null, @SerialName("carrier_url") val carrierUrl: String? = null, val legs: List<CarrierLeg> = emptyList(),
+    @SerialName("follow_ups") val followUps: List<FollowUp> = emptyList(),
+    @SerialName("return_of_id") val returnOfId: Long? = null, @SerialName("handed_over_on") val handedOverOn: String? = null,
+    val returns: List<WorkChoice> = emptyList(), @SerialName("has_receipt") val hasReceipt: Boolean = false)
 
 @Serializable internal data class CarrierLeg(val number: String, val carrier: String, val url: String? = null)
 
 @Serializable
 internal data class Pickup(
     val point: String? = null,
+    val deadline: String? = null,
     val code: String? = null,
     val shared: Boolean = false,
     @SerialName("claimed_by") val claimedBy: String? = null,

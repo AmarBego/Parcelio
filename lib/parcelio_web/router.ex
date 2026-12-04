@@ -79,6 +79,9 @@ defmodule ParcelioWeb.Router do
 
     get "/session", SessionController, :show
     delete "/session", SessionController, :delete
+    get "/follow-ups", FollowUpController, :index, log: false
+    post "/follow-ups/:operation", FollowUpController, :update, log: false
+    get "/reminders", NotificationController, :reminders, log: false
     get "/notifications", NotificationController, :index, log: false
     put "/notifications/subscription", SessionController, :register_push, log: false
     delete "/notifications/subscription", SessionController, :remove_push
@@ -138,8 +141,13 @@ defmodule ParcelioWeb.Router do
     get "/settings/devices/android", MobileDeviceController, :index
     post "/settings/devices/android/:id/revoke", MobileDeviceController, :revoke
 
-    post "/auth/access/link", AccessController, :link, log: false, private: %{auth_admission: :confirmation}
-    delete "/auth/access/link", AccessController, :unlink, log: false, private: %{auth_admission: :confirmation}
+    post "/auth/access/link", AccessController, :link,
+      log: false,
+      private: %{auth_admission: :confirmation}
+
+    delete "/auth/access/link", AccessController, :unlink,
+      log: false,
+      private: %{auth_admission: :confirmation}
 
     post "/auth/oidc/link", OIDCController, :link,
       log: false,
@@ -180,7 +188,11 @@ defmodule ParcelioWeb.Router do
 
     delete "/users/log-out", UserSessionController, :delete
     post "/users/log-in", UserSessionController, :create, private: %{auth_admission: :signin}
-    post "/auth/access", AccessController, :login, log: false, private: %{auth_admission: :provider}
+
+    post "/auth/access", AccessController, :login,
+      log: false,
+      private: %{auth_admission: :provider}
+
     post "/auth/oidc", OIDCController, :start, log: false, private: %{auth_admission: :provider}
 
     get "/auth/oidc/callback", OIDCController, :callback,

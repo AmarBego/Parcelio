@@ -117,6 +117,7 @@ internal fun ShipmentDetailRoute(id: Long, state: AppState, model: MainViewModel
         pickup = detail?.pickup,
         carrierUrl = detail?.carrierUrl,
         legs = detail?.legs.orEmpty(),
+        workflow = { if (detail != null && state.compatibility?.supports("household_follow_ups") == true) ParcelWorkPanel(detail, state, model) },
         onMissing = { flag -> model.setMissing(id, flag) },
         onClaim = { claim -> model.setPickupClaim(id, claim) },
         loading = state.loadingDetail || state.checkingServer,
@@ -138,6 +139,7 @@ private fun ShipmentDetailScreen(
     pickup: Pickup?,
     carrierUrl: String?,
     legs: List<io.github.amarbego.parcelio.api.CarrierLeg>,
+    workflow: @Composable () -> Unit,
     onMissing: (Boolean) -> Unit,
     onClaim: (Boolean) -> Unit,
     loading: Boolean,
@@ -188,6 +190,7 @@ private fun ShipmentDetailScreen(
                         TextButton(onClick = { runCatching { uriHandler.openUri(url) } }) { Text("Track with ${leg.carrier}") }
                     }
                 }
+                workflow()
                 ShareDeliveryUpdate(parcel, events.orEmpty())
                 if (carrierUrl != null && Uri.parse(carrierUrl).scheme == "https") {
                     TextButton(onClick = { runCatching { uriHandler.openUri(carrierUrl) }.onFailure { notify("Couldn’t open the carrier page.") } }) {

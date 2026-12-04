@@ -95,6 +95,9 @@ internal data class PushAlert(val shipment: Long, val body: String, val tag: Str
 
         fun parse(payload: String): PushAlert? {
             val data = runCatching { json.decodeFromString<WireAlert>(payload) }.getOrNull() ?: return null
+            if (data.url == "/" && Regex("parcelio-reminder-[1-9][0-9]{0,18}").matches(data.tag) &&
+                data.body.isNotBlank() && data.body.length <= 512
+            ) return PushAlert(0, data.body, data.tag)
             val id = shipmentPath.matchEntire(data.url)?.groupValues?.get(1)?.toLongOrNull() ?: return null
             if (!notificationTag.matches(data.tag) || data.body.isBlank() || data.body.length > 255) return null
             return PushAlert(id, data.body, data.tag, data.title)

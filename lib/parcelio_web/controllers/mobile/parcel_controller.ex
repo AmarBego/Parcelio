@@ -29,8 +29,13 @@ defmodule ParcelioWeb.Mobile.ParcelController do
 
   def lookup(conn, %{"numbers" => numbers}) when is_list(numbers) and length(numbers) <= 6 do
     scope = conn.assigns.current_scope
-    json(conn, %{parcels: Enum.map(Tracking.match_numbers(scope, numbers), &summary(&1, scope, Tracking.now(), nil))})
+
+    json(conn, %{
+      parcels:
+        Enum.map(Tracking.match_numbers(scope, numbers), &summary(&1, scope, Tracking.now(), nil))
+    })
   end
+
   def lookup(conn, _), do: failure(conn, :bad_request, "invalid_numbers")
 
   def show(conn, %{"id" => id}) do
@@ -43,11 +48,35 @@ defmodule ParcelioWeb.Mobile.ParcelController do
 
       json(conn, %{
         parcel: summary(parcel, scope, now, assessment),
-        legs: Enum.map(Tracking.legs(scope, parcel.id), fn leg ->
-          %{number: leg.tracking_number, carrier: ParcelComponents.carrier(leg),
-            url: Parcelio.Tracking.Engine.carrier_url(leg.carrier_override || leg.carrier, leg.tracking_number)}
-        end),
-        carrier_url: Parcelio.Tracking.Engine.carrier_url(parcel.carrier_override || parcel.carrier, parcel.tracking_number),
+        follow_ups:
+          Enum.map(
+            Parcelio.Tracking.FollowUps.entries_for(scope, parcel.id),
+            &Parcelio.Tracking.FollowUps.present(&1, scope)
+          ),
+        return_of_id: if(scope.user.id == parcel.user_id, do: parcel.return_of_id),
+        handed_over_on: if(scope.user.id == parcel.user_id, do: parcel.handed_over_on),
+        returns:
+          Enum.map(
+            Parcelio.Tracking.FollowUps.returns(scope, parcel.id),
+            &%{id: &1.id, name: &1.tracking_number}
+          ),
+        legs:
+          Enum.map(Tracking.legs(scope, parcel.id), fn leg ->
+            %{
+              number: leg.tracking_number,
+              carrier: ParcelComponents.carrier(leg),
+              url:
+                Parcelio.Tracking.Engine.carrier_url(
+                  leg.carrier_override || leg.carrier,
+                  leg.tracking_number
+                )
+            }
+          end),
+        carrier_url:
+          Parcelio.Tracking.Engine.carrier_url(
+            parcel.carrier_override || parcel.carrier,
+            parcel.tracking_number
+          ),
         pickup: Tracking.pickup_details(scope, parcel),
         events:
           Enum.map(Tracking.events(scope, parcel.id), fn event ->
@@ -102,6 +131,7 @@ defmodule ParcelioWeb.Mobile.ParcelController do
       _ -> failure(conn, :not_found, "parcel_not_found")
     end
   end
+
   def missing(conn, _), do: failure(conn, :bad_request, "invalid_request")
 
   def claim_pickup(conn, %{"id" => id}), do: set_claim(conn, id, true)

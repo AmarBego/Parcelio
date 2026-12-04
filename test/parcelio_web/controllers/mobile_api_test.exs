@@ -18,6 +18,9 @@ defmodule ParcelioWeb.MobileAPITest do
              "features" => %{
                "android_push" => 1,
                "android_alert_polling" => 1,
+               "parcel_lookup" => 1,
+               "household_follow_ups" => 1,
+               "split_orders" => 1,
                "shared_pickup" => 1
              },
              "minimum_android_build" => nil,

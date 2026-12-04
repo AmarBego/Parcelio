@@ -13,6 +13,19 @@ defmodule ParcelioWeb.Mobile.NotificationController do
     end
   end
 
+  def reminders(conn, params) do
+    case cursor(params["after"]) do
+      {:ok, after_id} ->
+        json(
+          conn,
+          Parcelio.Notifications.FollowUpAlerts.feed(conn.assigns.current_scope, after_id)
+        )
+
+      :error ->
+        conn |> put_status(:bad_request) |> json(%{error: "invalid_cursor"})
+    end
+  end
+
   defp cursor(nil), do: {:ok, nil}
 
   defp cursor(value) when is_binary(value) and byte_size(value) in 1..19 do
