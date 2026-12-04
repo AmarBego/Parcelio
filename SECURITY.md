@@ -18,7 +18,7 @@ If private reporting is unavailable, open an issue requesting a private contact 
 
 ## Deployment
 
-Parcelio is intended for private, self-hosted installations. Keep it behind an authenticated HTTPS proxy or private network, as described in the [self-hosting guide](docs/self-hosting.md).
+Parcelio is designed for self-hosted households. Terminate public HTTPS at a trusted reverse proxy and restrict direct access to the application port. Parcelio enforces its own browser and Android authentication. Operators can also require MFA at a configured OpenID provider or add an identity gateway. [Self-hosting guide](docs/self-hosting.md) · [Account sign-in policy](docs/single-sign-on.md#require-provider-sign-in-for-selected-accounts)
 
 ## Upstream dependencies
 

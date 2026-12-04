@@ -17,7 +17,7 @@ config :parcelio, ParcelioWeb.Endpoint,
     rewrite_on: [:x_forwarded_proto],
     exclude: [
       paths: ["/livez", "/readyz"],
-      hosts: ["localhost", "127.0.0.1"]
+      hosts: []
     ]
   ]
 

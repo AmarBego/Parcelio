@@ -49,7 +49,7 @@ You can install Parcelio from your browser as a PWA or use the native [Android a
 
 ## Self-host
 
-**Keep Parcelio behind an access gate.** Use a private network or an authenticated HTTPS proxy. Parcelio still has its own sign-in.
+**Expose Parcelio through HTTPS.** An ordinary TLS reverse proxy can serve the application’s login directly. A private network or an identity gateway such as Cloudflare Access adds another access check. Keep the origin private and configure the trusted proxy address before starting the container. [Proxy and authentication setup](docs/self-hosting.md#connect-your-proxy-or-tunnel)
 
 Parcelio runs in a single container with SQLite and the bundled tracking engine. Images are available for Linux AMD64 and ARM64, including Raspberry Pis running a 64-bit OS and compatible NAS devices.
 
