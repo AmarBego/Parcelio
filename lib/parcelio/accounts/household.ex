@@ -240,7 +240,7 @@ defmodule Parcelio.Accounts.Household do
   def reset_password(digest, attrs) do
     with %HouseholdLink{user_id: id} <- form_link(:recovery, digest),
          %User{status: :active} = user <- Repo.get(User, id) do
-      changeset = User.password_changeset(user, attrs, require_confirmation: true)
+      changeset = user |> User.password_changeset(attrs, require_confirmation: true) |> change(access_issuer: nil, access_subject: nil)
 
       transaction(fn ->
         with %HouseholdLink{user_id: ^id} <- form_link(:recovery, digest),

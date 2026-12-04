@@ -31,3 +31,7 @@ For host-controlled recovery, temporarily remove only the affected email from th
 The Android app opens Parcelio sign-in in your browser. After single sign-on, the usual device approval still applies. The app receives a revocable Parcelio device token. It never receives the identity provider’s client secret or tokens.
 
 Authentication at a reverse proxy is separate. Parcelio’s single sign-on does not satisfy Cloudflare Access or another gateway. For Cloudflare Access, see [Android setup](../parcelio_app/README.md#cloudflare-access).
+
+## Sign in with an existing Cloudflare Access identity
+
+Set `PARCELIO_ACCESS_TEAM_DOMAIN` to your team hostname (for example `myteam.cloudflareaccess.com`) and `PARCELIO_ACCESS_AUDIENCE` to the 64-character application audience tag. Apply these settings to the server. Sign in with your Parcelio password through Access, then open **Settings → Account → Link my Cloudflare sign-in**. Each member links their own account. On later visits Parcelio verifies the application token and opens the linked account. Explicit logout returns to a sign-in choice. Accounts requiring the configured OIDC provider continue to use that provider. [Find the application audience in Cloudflare](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/)

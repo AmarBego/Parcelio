@@ -92,6 +92,9 @@ defmodule ParcelioWeb.UserLive.Login do
               do: "Confirm password",
               else: "Sign in"}</button>
           </.form>
+          <.form :if={!@confirm? && Parcelio.Accounts.Access.configuration()} for={%{}} id="access-login" action={~p"/auth/access"}>
+            <button type="submit" class="button">Continue with Cloudflare Access</button>
+          </.form>
           <details :if={!@confirm?} id="login-recovery">
             <summary>Can’t sign in?</summary>
             <p>Ask a household administrator for a password reset code. They can create one from your member menu in Settings.</p>

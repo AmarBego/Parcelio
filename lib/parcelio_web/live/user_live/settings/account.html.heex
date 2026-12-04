@@ -13,6 +13,12 @@
     <.input name="profile[display_name]" value={@current_scope.user.display_name} label="Display name (optional)" maxlength="80" />
     <button class="button" type="submit">Save name</button>
   </.form>
+  <.settings_section :if={Parcelio.Accounts.Access.configuration() && !Parcelio.Accounts.SignInPolicy.protected?(@current_scope.user.email)} id="access-link" title="Cloudflare sign-in">
+    <.form for={to_form(%{}, as: :identity)} id="access-identity-form" action={~p"/auth/access/link"} method={if @current_scope.user.access_subject, do: "delete", else: "post"}>
+      <.input name="identity[password]" type="password" label="Your Parcelio password" autocomplete="current-password" value="" required />
+      <button class="button" type="submit">{if @current_scope.user.access_subject, do: "Disconnect Cloudflare sign-in", else: "Link my Cloudflare sign-in"}</button>
+    </.form>
+  </.settings_section>
   <.settings_section id="account-security" title="Sign-in" rows>
     <.form
       :if={Parcelio.Accounts.SignInPolicy.protected?(@current_scope.user.email)}

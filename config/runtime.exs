@@ -1,5 +1,7 @@
 import Config
 
+config :parcelio, :access_identity, {System.get_env("PARCELIO_ACCESS_TEAM_DOMAIN"), System.get_env("PARCELIO_ACCESS_AUDIENCE")}
+
 config :parcelio,
        :oidc_required_emails,
        System.get_env("PARCELIO_OIDC_REQUIRED_EMAILS", "")

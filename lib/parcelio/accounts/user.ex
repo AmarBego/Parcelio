@@ -9,6 +9,8 @@ defmodule Parcelio.Accounts.User do
 
   schema "users" do
     field :grant_generation, :integer, default: 0
+    field :access_issuer, :string
+    field :access_subject, :string, redact: true
     field :email, :string
     field :display_name, :string
     field :accent_color, :string

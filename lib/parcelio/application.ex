@@ -33,6 +33,7 @@ defmodule Parcelio.Application do
       {Task.Supervisor, name: Parcelio.TaskSupervisor},
       ParcelioWeb.HouseholdRateLimit,
       ParcelioWeb.AuthAdmission,
+      Parcelio.Accounts.Access,
       Parcelio.Accounts.OIDC.Attempts,
       Parcelio.Accounts.OIDC.ProviderCache,
       {ParcelioWeb.TrustedProxy.Peers,

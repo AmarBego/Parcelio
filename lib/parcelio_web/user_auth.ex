@@ -73,6 +73,7 @@ defmodule ParcelioWeb.UserAuth do
 
     conn
     |> renew_session(nil)
+    |> put_session(:skip_access_login, true)
     |> delete_resp_cookie(@remember_me_cookie, @remember_me_options)
     |> redirect(to: ~p"/users/log-in")
   end
@@ -136,7 +137,11 @@ defmodule ParcelioWeb.UserAuth do
 
     if token = Accounts.generate_user_session_token(user, previous, mode) do
       if mode != :renew do
-        method = if match?({:oidc, _, _}, mode), do: :oidc_login, else: :local_login
+        method = case mode do
+          {:access, _} -> :access_login
+          {:oidc, _, _} -> :oidc_login
+          _ -> :local_login
+        end
         Parcelio.SecurityEvents.record(method, :success, user.id)
       end
 
