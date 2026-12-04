@@ -16,7 +16,7 @@ async function fixture(hash) {
   const form = {
     dataset: { publicKey: Buffer.from(spki).toString("base64") },
     elements: { namedItem(name) { assert.equal(name, "sealed_key"); return sealed } },
-    requestSubmit() { this.submitted = true },
+    submit() { this.submitted = true },
   }
   const entry = {}, input = { value: "" }, message = {}, replaced = []
   const elements = { "household-link-exchange": form, "household-link-message": message,

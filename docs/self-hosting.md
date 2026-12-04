@@ -24,6 +24,8 @@ Set the self-hosted Access application to cover the entire Parcelio hostname, in
 
 A tunnel on Parcelio’s private Docker network can forward to the app service name on port 4000. Enable **Protect with Access** on the tunnel route and select the expected Access application audience. Parcelio’s own login and device authentication run after the gateway. For Android, configure Managed OAuth for the same application across the mobile API. [Cloudflare origin settings](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/origin-parameters/#access) · [Android Access registration](../parcelio_app/README.md#cloudflare-access)
 
+If an iPhone shows **400 — Request Header or Cookie Too Large**, check the hostname in Safari’s address bar. For `github.com`, open a Private tab, sign in to GitHub directly with the allowed account, then open Parcelio in that same tab. If that works, remove just the `github.com` entry under **Settings → Safari → Advanced → Website Data** for regular browsing. On newer iOS versions, Safari settings are under **Settings → Apps**. Removing that entry signs the browser out of GitHub. If the 400 appears on the Access or Parcelio hostname even in a fresh Private tab, record the hostname, time and any request ID so the administrator can match the failure to the gateway or origin logs. [Cloudflare’s GitHub login guide](https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/github/) · [Safari’s per-site data controls](https://9to5mac.com/2022/11/11/how-to-clear-cache-iphone-ipad/)
+
 ## Create the administrator account
 
 After the app is healthy, run this from the directory containing `compose.yaml`.

@@ -34,7 +34,7 @@ async function exchange(form, message, token) {
       key, encoder.encode(token)
     )
     form.elements.namedItem("sealed_key").value = btoa(String.fromCharCode(...new Uint8Array(sealed)))
-    form.requestSubmit()
+    form.submit()
   } catch {
     message.textContent = "The secure link could not be opened. Reopen it using your Parcelio HTTPS address."
   }
