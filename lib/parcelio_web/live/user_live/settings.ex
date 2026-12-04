@@ -104,6 +104,8 @@ defmodule ParcelioWeb.UserLive.Settings do
 
   defp load_page(socket, :account, scope) do
     assign(socket,
+      profile_form: profile_form(scope.user),
+      access_link_form: to_form(%{}, as: :identity, id: "access-identity"),
       oidc_provider: OIDC.enabled_settings(),
       oidc_identity: OIDC.identity(scope),
       oidc_link_form: to_form(%{}, as: :identity)
@@ -152,8 +154,14 @@ defmodule ParcelioWeb.UserLive.Settings do
 
   def handle_event("save-name", %{"profile" => %{"display_name" => name}}, socket) do
     case Accounts.save_display_name(socket.assigns.current_scope, name) do
-      {:ok, user} -> {:noreply, saved_user(socket, user, "Display name saved.")}
-      _ -> {:noreply, put_flash(socket, :error, "Use a name up to 80 characters.")}
+      {:ok, user} ->
+        {:noreply,
+         socket
+         |> saved_user(user, "Display name saved.")
+         |> assign(:profile_form, profile_form(user))}
+
+      _ ->
+        {:noreply, put_flash(socket, :error, "Use a name up to 80 characters.")}
     end
   end
 
@@ -509,6 +517,8 @@ defmodule ParcelioWeb.UserLive.Settings do
     |> update(:drafts, &Map.drop(&1, [:intelligence, :advanced]))
     |> update(:dirty_pages, &MapSet.difference(&1, MapSet.new([:intelligence, :advanced])))
   end
+
+  defp profile_form(user), do: to_form(%{"display_name" => user.display_name}, as: :profile)
 
   defp saved_user(socket, user, message) do
     socket

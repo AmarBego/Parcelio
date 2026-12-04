@@ -1,27 +1,51 @@
 <div class="settings-surface">
-  <details class="settings-card" id="connect-my-phone">
-    <summary>Connect my phone</summary>
-    <p>In Parcelio for Android choose Scan server address. Confirm this server on your phone.</p>
-    <img
-      src={~p"/settings/devices/android/qr"}
-      alt="QR code for the Parcelio server address"
-      width="180"
-      height="180"
-    />
-    <p>{ParcelioWeb.Endpoint.url()}</p>
-    <a
-      class="button"
-      href={"io.github.amarbego.parcelio:/connect?" <> URI.encode_query(server: ParcelioWeb.Endpoint.url())}
-    >Open this server in Parcelio</a>
-  </details>
-  <div id="android-device-sessions" class="settings-card">
-    <.settings_link
-      id="manage-android-sessions"
-      page={:android_sessions}
-      description="View or disconnect paired phones"
-      icon="hero-device-phone-mobile"
-    />
-  </div>
+  <.settings_section id="android-pairing" title="Android" rows>
+    <details
+      id="connect-my-phone"
+      class="settings-disclosure"
+      phx-mounted={JS.ignore_attributes("open")}
+    >
+      <summary class="settings-link">
+        <span class="settings-link-icon"><.icon name="hero-qr-code" class="size-5" /></span>
+        <span class="settings-link-copy">
+          <strong class="settings-label">Connect a phone</strong>
+          <span class="settings-description">Scan a QR code or open Parcelio on this phone.</span>
+        </span>
+        <.icon name="hero-chevron-down" class="size-4 settings-link-chevron" />
+      </summary>
+      <div class="phone-pairing">
+        <img
+          src={~p"/settings/devices/android/qr"}
+          alt="QR code for this Parcelio server address"
+          width="180"
+          height="180"
+          loading="lazy"
+        />
+        <div>
+          <p>
+            In Parcelio for Android, choose <strong>Scan server address</strong>
+            and point your camera at this code.
+          </p>
+          <code class="pairing-address">{ParcelioWeb.Endpoint.url()}</code>
+          <a
+            id="open-android-app"
+            class="button button-secondary"
+            href={"io.github.amarbego.parcelio:/connect?" <> URI.encode_query(server: ParcelioWeb.Endpoint.url())}
+          >
+            <.icon name="hero-device-phone-mobile" class="size-4" /> Open in Parcelio
+          </a>
+        </div>
+      </div>
+    </details>
+    <div id="android-device-sessions">
+      <.settings_link
+        id="manage-android-sessions"
+        page={:android_sessions}
+        description="View or disconnect paired phones"
+        icon="hero-device-phone-mobile"
+      />
+    </div>
+  </.settings_section>
   <.settings_section id="browser-open-notifications" title="This browser" rows>
     <div
       id="browser-alert-settings"
@@ -78,7 +102,7 @@
       >
         <p id="push-device-state" class="settings-label" role="status">Checking this browser…</p>
         <p id="push-device-detail" class="settings-description"></p>
-        <button id="test-this-browser" type="button" class="button" hidden>Send a test to this device</button>
+        <button id="test-this-browser" type="button" class="button button-secondary" hidden>Send a test alert</button>
         <div id="push-device-activation" hidden>
           <.input
             field={@device_form[:name]}

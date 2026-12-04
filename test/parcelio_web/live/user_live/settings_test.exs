@@ -3,6 +3,24 @@ defmodule ParcelioWeb.UserLive.SettingsTest do
   import Phoenix.LiveViewTest
   alias ParcelioWeb.DeliveryCredentialController
 
+  test "the account editor saves a name and the Android pairing row offers both connection methods",
+       context do
+    %{conn: conn} = register_and_log_in_user(context)
+    {:ok, account, _} = live(conn, ~p"/settings/account")
+    account |> form("#account-display-name", profile: %{display_name: "Alex"}) |> render_submit()
+    assert has_element?(account, "#account-information .settings-profile strong", "Alex")
+
+    {:ok, devices, _} = live(conn, ~p"/settings/devices")
+    assert has_element?(devices, "#connect-my-phone img[src='/settings/devices/android/qr']")
+
+    assert has_element?(
+             devices,
+             "#connect-my-phone #open-android-app[href^='io.github.amarbego.parcelio:/connect?']"
+           )
+
+    assert has_element?(devices, "#android-pairing #manage-android-sessions")
+  end
+
   test "settings and their deep links require authentication", %{conn: conn} do
     for path <- [
           ~p"/users/settings",

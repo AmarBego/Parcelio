@@ -2541,6 +2541,33 @@ html:has(.app-shell[inert]) {
 .settings-device-row + .settings-device-row { border-top: 1px solid var(--settings-edge); }
 .settings-push-state { width: 100%; }
 
+#android-device-sessions, .profile-name-editor { border-top: 1px solid var(--settings-edge); }
+.profile-name-editor { padding-inline: var(--settings-inset); }
+.profile-name-form { align-items: end; }
+.phone-pairing {
+  display: grid;
+  grid-template-columns: minmax(7rem, 10rem) minmax(0, 1fr);
+  align-items: center;
+  gap: 1.15rem;
+  padding: .25rem var(--settings-inset) 1rem;
+}
+.phone-pairing img {
+  width: 100%;
+  height: auto;
+  padding: .5rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: white;
+  image-rendering: pixelated;
+}
+.phone-pairing p { font-size: .9rem; }
+.pairing-address { display: block; margin: .45rem 0 .8rem; color: var(--muted); font-size: .82rem; overflow-wrap: anywhere; }
+#test-this-browser { margin-top: .65rem; }
+@media (max-width: 480px) {
+  .phone-pairing { grid-template-columns: minmax(0, 1fr); gap: .65rem; }
+  .phone-pairing img { width: 9rem; }
+}
+
 .settings-backup-form {
   display: grid;
   width: 100%;

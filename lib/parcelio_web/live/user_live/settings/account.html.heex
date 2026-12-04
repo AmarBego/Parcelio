@@ -1,54 +1,38 @@
 <div class="settings-groups">
-  <div id="account-information" class="settings-card settings-profile">
-    <.account_avatar user={@current_scope.user} />
-    <div class="settings-link-copy">
-      <strong>{Parcelio.Accounts.User.display_name(@current_scope.user)}</strong>
-      <span :if={@current_scope.user.email} class="settings-description">{@current_scope.user.email}</span>
+  <div id="account-information" class="settings-card">
+    <div class="settings-profile">
+      <.account_avatar user={@current_scope.user} />
+      <div class="settings-link-copy">
+        <strong>{Parcelio.Accounts.User.display_name(@current_scope.user)}</strong>
+        <span :if={@current_scope.user.email} class="settings-description">{@current_scope.user.email}</span>
+      </div>
+      <span class="settings-profile-role">{if(@administrator?,
+        do: "Administrator",
+        else: "Member"
+      )}</span>
     </div>
-    <span class="settings-profile-role">{if(@administrator?, do: "Administrator", else: "Member")}</span>
-  </div>
-
-  <.form
-    for={to_form(%{"display_name" => @current_scope.user.display_name}, as: :profile)}
-    id="account-display-name"
-    phx-submit="save-name"
-    class="settings-card"
-  >
-    <.input
-      name="profile[display_name]"
-      value={@current_scope.user.display_name}
-      label="Display name (optional)"
-      maxlength="80"
-    />
-    <button class="button" type="submit">Save name</button>
-  </.form>
-  <.settings_section
-    :if={
-      Parcelio.Accounts.Access.configuration() &&
-        !Parcelio.Accounts.SignInPolicy.protected?(@current_scope.user.email)
-    }
-    id="access-link"
-    title="Cloudflare sign-in"
-  >
-    <.form
-      for={to_form(%{}, as: :identity)}
-      id="access-identity-form"
-      action={~p"/auth/access/link"}
-      method={if @current_scope.user.access_subject, do: "delete", else: "post"}
+    <.action_disclosure
+      id="profile-name-editor"
+      class="profile-name-editor"
+      title="Edit display name"
+      icon="hero-pencil-square"
     >
-      <.input
-        name="identity[password]"
-        type="password"
-        label="Your Parcelio password"
-        autocomplete="current-password"
-        value=""
-        required
-      />
-      <button class="button" type="submit">{if @current_scope.user.access_subject,
-        do: "Disconnect Cloudflare sign-in",
-        else: "Link my Cloudflare sign-in"}</button>
-    </.form>
-  </.settings_section>
+      <.form
+        for={@profile_form}
+        id="account-display-name"
+        phx-submit="save-name"
+        class="settings-fields profile-name-form"
+      >
+        <.input
+          field={@profile_form[:display_name]}
+          label="Display name (optional)"
+          autocomplete="nickname"
+          maxlength="80"
+        />
+        <button class="button button-primary" type="submit" phx-disable-with="Saving…">Save name</button>
+      </.form>
+    </.action_disclosure>
+  </div>
   <.settings_section id="account-security" title="Sign-in" rows>
     <.form
       :if={Parcelio.Accounts.SignInPolicy.protected?(@current_scope.user.email)}
@@ -68,6 +52,41 @@
     />
   </.settings_section>
 
+  <.settings_section
+    :if={
+      Parcelio.Accounts.Access.configuration() &&
+        !Parcelio.Accounts.SignInPolicy.protected?(@current_scope.user.email)
+    }
+    id="access-link"
+    title="Cloudflare sign-in"
+  >
+    <.form
+      for={@access_link_form}
+      id="access-identity-form"
+      action={~p"/auth/access/link"}
+      method={if(@current_scope.user.access_subject, do: "delete", else: "post")}
+      class="settings-fields settings-credential-form"
+    >
+      <p class="settings-description">
+        {if(@current_scope.user.access_subject,
+          do: "Your Cloudflare identity is linked to this account.",
+          else: "Link the Cloudflare identity you used to open Parcelio."
+        )}
+      </p>
+      <.input
+        field={@access_link_form[:password]}
+        type="password"
+        label="Your Parcelio password"
+        autocomplete="current-password"
+        required
+      />
+      <button class="button button-secondary" type="submit">{if(
+        @current_scope.user.access_subject,
+        do: "Disconnect Cloudflare sign-in",
+        else: "Link Cloudflare sign-in"
+      )}</button>
+    </.form>
+  </.settings_section>
   <.settings_section
     :if={@oidc_identity || @oidc_provider}
     id="account-single-sign-on"
