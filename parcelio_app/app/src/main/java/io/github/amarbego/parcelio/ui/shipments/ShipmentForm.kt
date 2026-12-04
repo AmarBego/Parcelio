@@ -33,7 +33,7 @@ internal fun ShipmentForm(
     var number by rememberSaveable { mutableStateOf(sharedNumbers?.firstOrNull().orEmpty()) }
     var handoff by rememberSaveable { mutableStateOf(false) }
     var original by rememberSaveable { mutableStateOf("") }
-    var additional by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var additional by rememberSaveable { mutableStateOf(listOf<String>()) }
     var name by rememberSaveable { mutableStateOf("") }
     var shared by rememberSaveable { mutableStateOf(false) }
     val focus = LocalFocusManager.current
@@ -114,7 +114,7 @@ internal fun ShipmentForm(
                     sharedNumbers.orEmpty().filter { it != number }.forEach { item ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(item in additional, onCheckedChange = { checked ->
-                                additional = ArrayList(if (checked) additional + item else additional - item)
+                                additional = if (checked) additional + item else additional - item
                             })
                             Text(item)
                         }

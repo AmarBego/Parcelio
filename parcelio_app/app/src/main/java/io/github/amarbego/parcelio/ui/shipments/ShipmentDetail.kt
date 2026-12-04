@@ -1,7 +1,7 @@
 package io.github.amarbego.parcelio.ui.shipments
 
 import android.content.ClipData
-import android.net.Uri
+import androidx.core.net.toUri
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -192,13 +192,13 @@ private fun ShipmentDetailScreen(
                 }
                 legs.forEach { leg ->
                     SupportingText("${leg.carrier} · ${leg.number}")
-                    leg.url?.takeIf { Uri.parse(it).scheme == "https" }?.let { url ->
+                    leg.url?.takeIf { it.toUri().scheme == "https" }?.let { url ->
                         TextButton(onClick = { runCatching { uriHandler.openUri(url) } }) { Text("Track with ${leg.carrier}") }
                     }
                 }
                 workflow()
                 ShareDeliveryUpdate(parcel, events.orEmpty())
-                if (carrierUrl != null && Uri.parse(carrierUrl).scheme == "https") {
+                if (carrierUrl != null && carrierUrl.toUri().scheme == "https") {
                     TextButton(onClick = { runCatching { uriHandler.openUri(carrierUrl) }.onFailure { notify("Couldn’t open the carrier page.") } }) {
                         Text("Check with the carrier")
                     }
@@ -253,7 +253,7 @@ private fun PickupPanel(id: Long, pickup: Pickup, loading: Boolean, onClaim: (Bo
             pickup.point?.let { point ->
                 Text(point, style = MaterialTheme.typography.titleMedium)
                 OutlinedButton(onClick = {
-                    val directions = Uri.parse("https://www.google.com/maps/dir/").buildUpon()
+                    val directions = "https://www.google.com/maps/dir/".toUri().buildUpon()
                         .appendQueryParameter("api", "1").appendQueryParameter("destination", point).build()
                     try { uriHandler.openUri(directions.toString()) }
                     catch (_: IllegalArgumentException) { notify("Install a maps app or browser to open directions.") }

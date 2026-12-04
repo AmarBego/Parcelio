@@ -35,6 +35,7 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.12.3")
     implementation("androidx.browser:browser:1.9.0")
     implementation("androidx.datastore:datastore-preferences:1.2.1")
+    implementation("androidx.exifinterface:exifinterface:1.4.2")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.10.0")
     implementation("androidx.navigation:navigation-compose:2.9.7")
