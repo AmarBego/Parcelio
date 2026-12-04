@@ -38,11 +38,11 @@ defmodule Parcelio.Accounts.OIDC.HTTP do
         )
 
       case result do
-        {:ok, %Req.Response{status: 200, body: body, headers: headers}} when is_binary(body) ->
+        {:ok, %Req.Response{status: status, body: body, headers: headers}} when status in [200, 201] and is_binary(body) ->
           headers =
             for {name, values} <- headers, value <- values, do: {String.to_charlist(name), value}
 
-          {:ok, {{~c"HTTP/1.1", 200, ~c"OK"}, headers, body}}
+          {:ok, {{~c"HTTP/1.1", status, []}, headers, body}}
 
         _ ->
           # Oidcc telemetry can include transport errors. Do not pass back response bodies,
@@ -55,7 +55,7 @@ defmodule Parcelio.Accounts.OIDC.HTTP do
   end
 
   defp collect({:data, data}, {req, resp}) do
-    if resp.status == 200 and byte_size(resp.body) + byte_size(data) <= @max_body,
+    if resp.status in [200, 201] and byte_size(resp.body) + byte_size(data) <= @max_body,
       do: {:cont, {req, %{resp | body: resp.body <> data}}},
       else: {:halt, {req, %{resp | body: :discarded}}}
   end

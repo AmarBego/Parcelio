@@ -60,6 +60,16 @@ defmodule ParcelioWeb.OIDCControllerTest do
              OIDC.save_settings(context.scope, Map.put(@attrs, "client_id", "change"), "")
   end
 
+  test "preserves a successful pushed authorization response status and body" do
+    Req.Test.stub(__MODULE__, fn conn ->
+      conn |> Plug.Conn.put_status(:created) |> Req.Test.json(%{request_uri: "urn:example:request", expires_in: 60})
+    end)
+
+    assert {:ok, {{_, 201, _}, _, body}} =
+             OIDC.HTTP.request(:post, {~c"https://idp.example.test/par", [], ~c"application/x-www-form-urlencoded", ""}, [timeout: 1000], [], %{})
+    assert %{"request_uri" => "urn:example:request"} = Jason.decode!(body)
+  end
+
   test "test connection verifies discovery and keys without saving or sending the client secret",
        context do
     stub_provider()
