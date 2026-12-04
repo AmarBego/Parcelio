@@ -51,31 +51,35 @@ defmodule Parcelio.Accounts.MobileDevices do
     if valid_nonce?(code) and valid_nonce?(verifier) do
       pairing_digest = digest([code, encode(digest(verifier))])
 
-      Repo.transact(
-        fn ->
-          query =
-            from t in UserToken,
-              join: u in assoc(t, :user),
-              where:
-                t.context == @pairing and t.token == ^pairing_digest and
-                  t.inserted_at > ago(@pairing_minutes, "minute") and u.status == :active
+      query =
+        from t in UserToken,
+          join: u in assoc(t, :user),
+          where:
+            t.context == @pairing and t.token == ^pairing_digest and
+              t.inserted_at > ago(@pairing_minutes, "minute") and u.status == :active
 
-          case Repo.one(query) do
-            %UserToken{} = pairing ->
-              Repo.delete!(pairing)
-              credential = nonce()
-              Repo.insert!(token(pairing.user_id, @session, digest(credential)))
-              {:ok, credential}
-
-            nil ->
-              {:error, :invalid_pairing}
-          end
-        end,
-        mode: :immediate
-      )
+      if Repo.exists?(query), do: redeem(query), else: {:error, :invalid_pairing}
     else
       {:error, :invalid_pairing}
     end
+  end
+
+  defp redeem(query) do
+    Repo.transact(
+      fn ->
+        case Repo.one(query) do
+          %UserToken{} = pairing ->
+            Repo.delete!(pairing)
+            credential = nonce()
+            Repo.insert!(token(pairing.user_id, @session, digest(credential)))
+            {:ok, credential}
+
+          nil ->
+            {:error, :invalid_pairing}
+        end
+      end,
+      mode: :immediate
+    )
   end
 
   def authenticate(credential) do

@@ -48,11 +48,35 @@ defmodule Parcelio.AccountsTest do
 
   test "rejects unsupported bcrypt input before creating or checking a hash" do
     user = user_fixture()
+
     for password <- [valid_user_password() <> <<0>>, String.duplicate("é", 37)] do
       changeset = Accounts.User.password_changeset(%Accounts.User{}, %{password: password})
       refute changeset.valid?
       refute Ecto.Changeset.get_change(changeset, :hashed_password)
       refute Accounts.User.valid_password?(user, password)
+    end
+  end
+
+  test "an unknown well-formed pairing code uses only a lookup" do
+    ref = make_ref()
+    owner = self()
+
+    :telemetry.attach(
+      ref,
+      [:parcelio, :repo, :query],
+      fn _, _, meta, _ ->
+        send(owner, {:pairing_query, meta.query})
+      end,
+      nil
+    )
+
+    try do
+      nonce = Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false)
+      assert {:error, :invalid_pairing} = Accounts.MobileDevices.exchange(nonce, nonce)
+      assert_receive {:pairing_query, "SELECT" <> _}
+      refute_received {:pairing_query, _}
+    after
+      :telemetry.detach(ref)
     end
   end
 
