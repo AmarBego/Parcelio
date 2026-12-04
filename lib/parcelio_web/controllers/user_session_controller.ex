@@ -63,7 +63,9 @@ defmodule ParcelioWeb.UserSessionController do
       conn
       |> put_session(:user_return_to, ~p"/settings/account")
       |> put_flash(:info, "Password updated.")
-      |> UserAuth.log_in_user(user)
+      |> delete_session(:user_token)
+      |> assign(:current_scope, nil)
+      |> UserAuth.log_in_user(%{user | authenticated_at: DateTime.utc_now(:second)})
     else
       false ->
         conn
