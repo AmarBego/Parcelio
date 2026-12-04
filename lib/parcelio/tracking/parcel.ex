@@ -24,6 +24,7 @@ defmodule Parcelio.Tracking.Parcel do
     field :metadata, :map, default: %{}
     field :carrier_candidates, :map, default: %{}
     field :notification_preferences, :map, default: %{}
+    field :missing_since, :utc_datetime
     field :delivered_at, :utc_datetime
     field :archived_at, :utc_datetime
     field :last_synced_at, :utc_datetime

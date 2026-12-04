@@ -116,6 +116,7 @@ internal fun ShipmentDetailRoute(id: Long, state: AppState, model: MainViewModel
         events = detail?.events,
         pickup = detail?.pickup,
         carrierUrl = detail?.carrierUrl,
+        onMissing = { flag -> model.setMissing(id, flag) },
         onClaim = { claim -> model.setPickupClaim(id, claim) },
         loading = state.loadingDetail || state.checkingServer,
         error = error,
@@ -135,6 +136,7 @@ private fun ShipmentDetailScreen(
     events: List<TrackingEvent>?,
     pickup: Pickup?,
     carrierUrl: String?,
+    onMissing: (Boolean) -> Unit,
     onClaim: (Boolean) -> Unit,
     loading: Boolean,
     error: String?,
@@ -165,6 +167,16 @@ private fun ShipmentDetailScreen(
                     }
                 }
                 Spacer(Modifier.height(10.dp))
+                if (parcel.status == "delivered" && parcel.archivedAt == null) {
+                    TextButton(enabled = !loading, onClick = { onMissing(parcel.missingSince == null) }) {
+                        Text(if (parcel.missingSince == null) "Can’t find this delivery" else "Found it")
+                    }
+                    if (parcel.missingSince != null) TextButton(onClick = {
+                        val last = events?.firstOrNull()
+                        val details = listOfNotNull(parcel.carrierName, parcel.trackingNumber, last?.description, last?.occurredAt ?: last?.carrierTime).joinToString("\n")
+                        scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Delivery details", details))) }
+                    }) { Text("Copy details for support") }
+                }
                 ShareDeliveryUpdate(parcel, events.orEmpty())
                 if (carrierUrl != null && Uri.parse(carrierUrl).scheme == "https") {
                     TextButton(onClick = { runCatching { uriHandler.openUri(carrierUrl) }.onFailure { notify("Couldn’t open the carrier page.") } }) {

@@ -46,9 +46,9 @@ defmodule Parcelio.Tracking do
     |> visible(selection)
     |> group_by([p], [
       fragment("? IS NOT NULL", p.archived_at),
-      fragment("? = 'delivered'", p.status)
+      fragment("? = 'delivered' AND ? IS NULL", p.status, p.missing_since)
     ])
-    |> select([p], {not is_nil(p.archived_at), p.status == "delivered", count(p.id)})
+    |> select([p], {not is_nil(p.archived_at), p.status == "delivered" and is_nil(p.missing_since), count(p.id)})
     |> Repo.all()
     |> Enum.reduce(%{active: 0, delivered: 0, archived: 0}, fn
       {true, _, count}, acc -> Map.update!(acc, :archived, &(&1 + count))
@@ -167,6 +167,16 @@ defmodule Parcelio.Tracking do
       mode: :immediate
     )
     |> publish_change()
+  end
+
+  def report_missing(scope, id, missing?) when is_boolean(missing?) do
+    Repo.transact(fn ->
+      case get(scope, id) do
+        %Parcel{status: "delivered", archived_at: nil} = p ->
+          p |> change(missing_since: if(missing?, do: p.missing_since || now())) |> Repo.update()
+        _ -> {:error, :unavailable}
+      end
+    end, mode: :immediate) |> publish_change()
   end
 
   def estimates(scope, id) do
@@ -470,11 +480,11 @@ defmodule Parcelio.Tracking do
   end
 
   defp section_query(query, :active) do
-    where(query, [p], is_nil(p.archived_at) and (is_nil(p.status) or p.status != "delivered"))
+    where(query, [p], is_nil(p.archived_at) and (is_nil(p.status) or p.status != "delivered" or not is_nil(p.missing_since)))
   end
 
   defp section_query(query, :delivered),
-    do: where(query, [p], is_nil(p.archived_at) and p.status == "delivered")
+    do: where(query, [p], is_nil(p.archived_at) and p.status == "delivered" and is_nil(p.missing_since))
 
   defp section_query(query, :archived), do: where(query, [p], not is_nil(p.archived_at))
 

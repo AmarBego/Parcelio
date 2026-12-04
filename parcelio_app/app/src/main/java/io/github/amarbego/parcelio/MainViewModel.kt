@@ -89,7 +89,7 @@ internal data class AppState(
     fun withParcel(parcel: Shipment): AppState {
         val destination = when {
             parcel.archivedAt != null -> ShipmentSection.Archived
-            parcel.status == "delivered" -> ShipmentSection.Delivered
+            parcel.status == "delivered" && parcel.missingSince == null -> ShipmentSection.Delivered
             else -> ShipmentSection.Active
         }
         return copy(lists = lists.mapValues { (section, rows) ->
@@ -484,6 +484,12 @@ internal class MainViewModel(application: Application, private val savedState: S
                 detailFailed(current, id, e)
             }
         }
+    }
+
+    fun setMissing(id: Long, missing: Boolean) = connectionAction {
+        val current = usableConnection() ?: return@connectionAction
+        server.call(current) { it.setMissing(id, missing) }
+        if (current == connection) loadDetail(id)
     }
 
     fun setPickupClaim(id: Long, claim: Boolean) {

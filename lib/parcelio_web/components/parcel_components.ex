@@ -215,7 +215,9 @@ defmodule ParcelioWeb.ParcelComponents do
 
   def shipment_group(parcel, delivery, alerts) do
     cond do
-      parcel.archived_at || parcel.status == "delivered" -> nil
+      parcel.archived_at -> nil
+      parcel.missing_since -> :attention
+      parcel.status == "delivered" -> nil
       Parcel.ready_for_pickup?(parcel) -> :pickup
       action_label(parcel.metadata["recipient_action"]) -> :action
       alerts != [] or exception?(stage(parcel)) -> :attention
@@ -226,6 +228,7 @@ defmodule ParcelioWeb.ParcelComponents do
   end
 
   def shipment_alerts(%{archived_at: archived_at}, _) when not is_nil(archived_at), do: []
+  def shipment_alerts(%{missing_since: at}, _) when not is_nil(at), do: ["Marked delivered, still missing"]
   def shipment_alerts(%{status: "delivered"}, _), do: []
 
   def shipment_alerts(parcel, notice) do

@@ -96,6 +96,11 @@ defmodule ParcelioWeb.ParcelLive.Show do
     end
   end
 
+  def handle_event("report-missing", %{"missing" => value}, socket) when value in ["true", "false"] do
+    Tracking.report_missing(socket.assigns.current_scope, socket.assigns.id, value == "true")
+    {:noreply, reload(socket)}
+  end
+
   def handle_event("archive", _params, socket) do
     archive? = is_nil(socket.assigns.parcel.archived_at)
 
@@ -469,6 +474,7 @@ defmodule ParcelioWeb.ParcelLive.Show do
     do: socket |> put_flash(:error, "Parcel not found.") |> push_navigate(to: ~p"/")
 
   def section(%{archived_at: archive}) when not is_nil(archive), do: :archived
+  def section(%{missing_since: at}) when not is_nil(at), do: :active
   def section(%{status: "delivered"}), do: :delivered
   def section(_), do: :active
 

@@ -5,7 +5,7 @@ defmodule ParcelioWeb.Mobile.ParcelController do
   alias ParcelioWeb.ParcelComponents
 
   @summary_fields ~w(id tracking_number name merchant carrier_name status status_text stage visibility
-                     archived_at delivered_at last_synced_at)a
+                     archived_at delivered_at missing_since last_synced_at)a
   @event_fields ~w(id occurred_at carrier_time description location stage recipient_action)a
 
   def index(conn, params) do
@@ -91,6 +91,14 @@ defmodule ParcelioWeb.Mobile.ParcelController do
       {:error, :not_found} -> failure(conn, :not_found, "parcel_not_found")
     end
   end
+
+  def missing(conn, %{"id" => id, "missing" => flag}) when is_boolean(flag) do
+    case Tracking.report_missing(conn.assigns.current_scope, id, flag) do
+      {:ok, _} -> send_resp(conn, :no_content, "")
+      _ -> failure(conn, :not_found, "parcel_not_found")
+    end
+  end
+  def missing(conn, _), do: failure(conn, :bad_request, "invalid_request")
 
   def claim_pickup(conn, %{"id" => id}), do: set_claim(conn, id, true)
   def release_pickup(conn, %{"id" => id}), do: set_claim(conn, id, false)

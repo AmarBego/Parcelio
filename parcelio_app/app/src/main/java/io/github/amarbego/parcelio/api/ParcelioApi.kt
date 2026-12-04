@@ -86,6 +86,10 @@ internal class ParcelioApi(
     suspend fun create(parcel: NewShipment): Shipment =
         decode<CreatedShipment>(request("POST", "parcels", CreateShipment(parcel).body())).parcel
 
+    suspend fun setMissing(id: Long, missing: Boolean) {
+        request("PUT", "parcels/$id/missing", mapOf("missing" to missing).body())
+    }
+
     suspend fun setPickupClaim(id: Long, claim: Boolean) {
         if (claim) request("PUT", "parcels/$id/pickup-claim", "{}".toRequestBody(jsonType))
         else request("DELETE", "parcels/$id/pickup-claim")
@@ -169,6 +173,7 @@ internal data class Shipment(
     @SerialName("archived_at") val archivedAt: String? = null,
     @SerialName("last_synced_at") val lastSyncedAt: String? = null,
     val merchant: String? = null,
+    @SerialName("missing_since") val missingSince: String? = null,
     @SerialName("delivery_label") val deliveryLabel: String? = null,
     @SerialName("delivery_detail") val deliveryDetail: String? = null,
     @SerialName("delivery_date") val deliveryDate: String? = null,

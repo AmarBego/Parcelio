@@ -17,6 +17,17 @@
       <.icon name="hero-arrow-left" class="size-4" /> {section_label(@return_section)}
     </.link>
 
+    <section :if={@parcel.status == "delivered" && !@parcel.archived_at} class="settings-card" id="missing-delivery">
+      <p :if={@parcel.missing_since}>Marked delivered, still missing</p>
+      <button class="button" type="button" phx-click="report-missing" phx-value-missing={to_string(is_nil(@parcel.missing_since))}>
+        {if @parcel.missing_since, do: "Found it", else: "Can’t find this delivery"}
+      </button>
+      <%= if @parcel.missing_since do %>
+        <pre id="support-details">{Enum.join(Enum.reject([carrier(@parcel), @parcel.tracking_number,
+          @latest_scan && event_description(@latest_scan), @latest_scan && (@latest_scan.occurred_at || @latest_scan.carrier_time)], &is_nil/1), "\n")}</pre>
+        <button class="button" type="button" data-copy-from="support-details">Copy details for support</button>
+      <% end %>
+    </section>
     <header class="parcel-heading">
       <div class="parcel-identity">
         <h1 id="parcel-title" tabindex="-1">
