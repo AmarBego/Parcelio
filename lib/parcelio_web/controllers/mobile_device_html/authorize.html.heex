@@ -1,6 +1,11 @@
-<Layouts.app flash={@flash}>
+<Layouts.app flash={@flash} current_scope={@current_scope}>
   <.access_panel heading={@page_title}>
-    <p>Allow the Android app to access this account’s shipments.</p>
+    <p>
+      Connect Android to <strong>{@current_scope.user.email}</strong>
+      for 90 days. This device can view, add and refresh shipments and receive your notifications.
+    </p>
+    <p>Compare this code with the one on your Android device before approving.</p>
+    <strong id="pairing-comparison-code">{String.slice(@form[:challenge].value, 0, 8)}</strong>
     <.form
       for={@form}
       id="approve-android-pairing"

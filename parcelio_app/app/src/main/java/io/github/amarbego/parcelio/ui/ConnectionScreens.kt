@@ -29,7 +29,7 @@ internal fun ConnectionLayout(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-internal fun ConnectionScreen(state: AppState, connect: (String) -> Unit) {
+internal fun ConnectionScreen(state: AppState, connect: (String) -> Unit, openPairing: () -> Unit) {
     var address by rememberSaveable { mutableStateOf(state.origin.orEmpty().trimEnd('/')) }
     val focus = LocalFocusManager.current
     val enabled = address.isNotBlank() && !state.busy
@@ -55,6 +55,10 @@ internal fun ConnectionScreen(state: AppState, connect: (String) -> Unit) {
                 }
                 SuggestedButton(label, pair, Modifier.fillMaxWidth(), enabled = enabled)
             }
+        }
+        state.pairingCode?.let { code ->
+            SupportingText("Device code: $code. Approve only if the browser shows this code and your Parcelio account.")
+            SuggestedButton("Continue to device approval", openPairing, Modifier.fillMaxWidth(), enabled = !state.busy, icon = R.drawable.ic_link)
         }
         if (state.waitingForBrowser) SupportingText("Approve this device in your browser, then choose Open Parcelio for Android.")
         if (state.compatibilityStatus.blocking) {

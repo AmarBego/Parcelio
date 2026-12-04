@@ -43,7 +43,7 @@ internal fun ParcelioApp(state: AppState, model: MainViewModel) {
             state.connected && state.compatibilityStatus.blocking ->
                 CompatibilityProblemScreen(state, model::reloadShipments, model::forgetIncompatibleConnection)
             state.connected -> key(state.origin) { ConnectedApp(state, model) }
-            else -> ConnectionScreen(state, model::connect)
+            else -> ConnectionScreen(state, model::connect, model::openPairingBrowser)
         }
     }
 }

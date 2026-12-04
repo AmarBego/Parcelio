@@ -17,6 +17,8 @@ internal data class PendingPairing(
     val startedAt: Long,
     val access: AccessGrant? = null,
 ) {
+    val comparisonCode: String get() = challenge(verifier).take(8)
+
     fun approvalUrl(instance: HttpUrl): HttpUrl = instance.newBuilder()
         .addPathSegments("mobile/authorize")
         .addQueryParameter("challenge", challenge(verifier))

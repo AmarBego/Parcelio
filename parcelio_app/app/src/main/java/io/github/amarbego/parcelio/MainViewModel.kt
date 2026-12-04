@@ -44,6 +44,7 @@ internal data class AppState(
     val origin: String? = null,
     val connected: Boolean = false,
     val waitingForBrowser: Boolean = false,
+    val pairingCode: String? = null,
     val gatewaySignInRequired: Boolean = false,
     val busy: Boolean = false,
     val account: DeviceAccount? = null,
@@ -125,6 +126,7 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
                     origin = saved.lastOrigin,
                     connected = connection != null,
                     accentColor = connection?.accentColor,
+                    pairingCode = saved.pending?.takeIf { it.current(System.currentTimeMillis()) }?.comparisonCode,
                     waitingForBrowser = saved.pending?.current(System.currentTimeMillis()) == true ||
                         saved.accessRequest?.current(System.currentTimeMillis()) == true,
                 )
@@ -143,7 +145,7 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
         }
 
         store.savePending(null)
-        mutableState.update { it.copy(origin = origin.toString(), compatibility = null, waitingForBrowser = false) }
+        mutableState.update { it.copy(origin = origin.toString(), compatibility = null, waitingForBrowser = false, pairingCode = null) }
         try {
             preparePairing(origin)
         } catch (error: ParcelioApiError) {
@@ -199,7 +201,17 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
 
         val pending = PendingPairing.start(origin, System.currentTimeMillis(), access)
         store.savePending(pending)
-        mutableState.update { it.copy(origin = pending.origin, waitingForBrowser = true) }
+        mutableState.update { it.copy(origin = pending.origin, pairingCode = pending.comparisonCode, waitingForBrowser = false) }
+    }
+
+    fun openPairingBrowser() = connectionAction {
+        val pending = store.read().pending ?: return@connectionAction
+        if (!pending.current(System.currentTimeMillis())) {
+            mutableState.update { it.copy(pairingCode = null, waitingForBrowser = false, connectionError = "Start a new pairing request.") }
+            return@connectionAction
+        }
+        val origin = InstanceUrl.parse(pending.origin, BuildConfig.DEBUG) ?: return@connectionAction
+        mutableState.update { it.copy(waitingForBrowser = true) }
         browserRequests.send(Uri.parse(pending.approvalUrl(origin).toString()))
     }
 
@@ -259,7 +271,7 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
         val connected = Connection(origin.toString(), token, grant)
         store.saveConnection(connected)
         connection = connected
-        mutableState.update { it.copy(connected = true, waitingForBrowser = false) }
+        mutableState.update { it.copy(connected = true, waitingForBrowser = false, pairingCode = null) }
         loadHome()
     }
 

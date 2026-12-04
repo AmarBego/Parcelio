@@ -11,7 +11,7 @@ Native companion for a self-hosted Parcelio instance. Browse active, delivered, 
 Use a Parcelio server built from a revision that includes the Android API. The app shows an error if the configured server predates the API.
 
 1. Open the Android app and enter your instance’s HTTPS address.
-2. Sign in to Parcelio in the browser and approve the connection.
+2. Read the device code on the phone and continue to the browser. Sign in to Parcelio, check the displayed account and matching device code, then approve the connection.
 3. Select **Open Parcelio for Android** on the approval page.
 
 Each connection belongs to one household member and expires after 90 days. Sign in again to pair a device when its session expires. Disconnect removes the account from the phone even when your server is offline. If the phone could not contact the server, revoke its session from a browser. To revoke a lost device, open the web app and go to **Settings → Devices → Manage Android sessions**.
