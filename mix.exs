@@ -48,6 +48,7 @@ defmodule Parcelio.MixProject do
       {:ecto_sql, "~> 3.14.0"},
       {:ecto_sqlite3, "~> 0.24"},
       {:req, "~> 0.5"},
+      {:eqrcode, "~> 0.3.0"},
       {:jose, "~> 1.11"},
       {:oidcc, "~> 3.9.2"},
       {:tz, "~> 0.28"},

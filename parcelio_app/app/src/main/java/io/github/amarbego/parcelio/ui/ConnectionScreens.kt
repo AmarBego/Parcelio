@@ -34,6 +34,16 @@ internal fun ConnectionLayout(content: @Composable ColumnScope.() -> Unit) {
 @Composable
 internal fun ConnectionScreen(state: AppState, connect: (String) -> Unit, openPairing: () -> Unit) {
     var address by rememberSaveable { mutableStateOf(state.origin.orEmpty().trimEnd('/')) }
+    var scanError by remember { mutableStateOf(false) }
+    val scanner = androidx.activity.compose.rememberLauncherForActivityResult(com.journeyapps.barcodescanner.ScanContract()) { result ->
+        val raw = result.contents
+        if (raw != null) {
+            val url = InstanceUrl.parse(raw, BuildConfig.DEBUG)
+            scanError = url == null
+            if (url != null) address = url.toString().trimEnd('/')
+        }
+    }
+    LaunchedEffect(state.suggestedOrigin) { state.suggestedOrigin?.let { address = it.trimEnd('/') } }
     val focus = LocalFocusManager.current
     val enabled = address.isNotBlank() && !state.busy
     val sameServer = state.origin != null && InstanceUrl.parse(address, BuildConfig.DEBUG)?.toString() == state.origin
@@ -53,6 +63,10 @@ internal fun ConnectionScreen(state: AppState, connect: (String) -> Unit, openPa
                     shape = MaterialTheme.shapes.small,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, imeAction = ImeAction.Go),
                     keyboardActions = KeyboardActions(onGo = { pair() }))
+                TextButton(onClick = { scanner.launch(com.journeyapps.barcodescanner.ScanOptions()
+                    .setDesiredBarcodeFormats(com.journeyapps.barcodescanner.ScanOptions.QR_CODE)
+                    .setPrompt("Scan the address shown in Parcelio Settings").setBeepEnabled(false)) }, enabled = !state.busy) { Text("Scan server address") }
+                if (scanError) ErrorText("This code doesn’t contain a Parcelio server address.")
                 val label = when {
                     state.busy -> "${state.setupStep.title}…"
                     sameServer && state.connectionError != null -> state.setupStep.retryLabel

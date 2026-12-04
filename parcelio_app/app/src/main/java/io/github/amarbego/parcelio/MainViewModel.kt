@@ -51,6 +51,7 @@ internal enum class SetupStep(val title: String, val retryLabel: String) {
 internal data class AppState(
     val starting: Boolean = true,
     val origin: String? = null,
+    val suggestedOrigin: String? = null,
     val connected: Boolean = false,
     val waitingForBrowser: Boolean = false,
     val pairingCode: String? = null,
@@ -105,6 +106,16 @@ internal data class NotificationSettings(val push: PushPreference?, val backgrou
 
 internal class MainViewModel(application: Application, private val savedState: SavedStateHandle) : AndroidViewModel(application) {
     val sharedNumbers = savedState.getStateFlow<ArrayList<String>?>("incoming_tracking_numbers", null)
+
+    fun suggestServer(address: String?) {
+        val origin = address?.let { InstanceUrl.parse(it, BuildConfig.DEBUG) } ?: return
+        viewModelScope.launch {
+            startup.join()
+            if (connection == null && !state.value.busy && state.value.pairingCode == null) {
+                mutableState.update { it.copy(suggestedOrigin = origin.toString()) }
+            }
+        }
+    }
 
     fun receiveSharedText(text: CharSequence) {
         savedState["incoming_tracking_numbers"] = SharedTracking.candidates(text)

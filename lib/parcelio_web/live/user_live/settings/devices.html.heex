@@ -1,4 +1,11 @@
 <div class="settings-surface">
+  <details class="settings-card" id="connect-my-phone">
+    <summary>Connect my phone</summary>
+    <p>In Parcelio for Android choose Scan server address. Confirm this server on your phone.</p>
+    <img src={~p"/settings/devices/android/qr"} alt="QR code for the Parcelio server address" width="180" height="180" />
+    <p>{ParcelioWeb.Endpoint.url()}</p>
+    <a class="button" href={"io.github.amarbego.parcelio:/connect?" <> URI.encode_query(server: ParcelioWeb.Endpoint.url())}>Open this server in Parcelio</a>
+  </details>
   <div id="android-device-sessions" class="settings-card">
     <.settings_link
       id="manage-android-sessions"

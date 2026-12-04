@@ -132,6 +132,7 @@ defmodule ParcelioWeb.Router do
       log: false,
       private: %{auth_admission: :confirmation}
 
+    get "/settings/devices/android/qr", MobileDeviceController, :qr
     get "/settings/devices/android", MobileDeviceController, :index
     post "/settings/devices/android/:id/revoke", MobileDeviceController, :revoke
 

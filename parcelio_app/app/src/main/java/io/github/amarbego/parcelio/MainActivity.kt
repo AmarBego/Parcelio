@@ -69,7 +69,10 @@ class MainActivity : ComponentActivity() {
             val instance = intent.getStringExtra(PUSH_INSTANCE) ?: return
             model.openNotification(instance, intent.getLongExtra(SHIPMENT_ID, 0))
         } else if (intent.action == Intent.ACTION_VIEW) {
-            model.receiveCallback(intent.data)
+            val uri = intent.data
+            if (uri?.scheme == "io.github.amarbego.parcelio" && uri.isHierarchical && uri.host == null && uri.path == "/connect") {
+                model.suggestServer(uri.getQueryParameter("server"))
+            } else model.receiveCallback(uri)
         }
     }
 }
