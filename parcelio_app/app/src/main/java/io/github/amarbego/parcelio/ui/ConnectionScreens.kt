@@ -93,8 +93,9 @@ internal fun ConnectionScreen(state: AppState, connect: (String) -> Unit, openPa
 }
 
 @Composable
-internal fun GatewaySignInScreen(state: AppState, signIn: () -> Unit, disconnect: () -> Unit) {
+internal fun GatewaySignInScreen(state: AppState, signIn: () -> Unit, disconnect: () -> Unit, openPickups: () -> Unit) {
     ConnectionLayout {
+        if (state.pickups.isNotEmpty()) androidx.compose.material3.TextButton(onClick = openPickups) { androidx.compose.material3.Text("Saved pickup codes") }
         PageHeading("Sign in to Cloudflare Access", "Your server needs a new access session.")
         SuggestedButton(if (state.connectionError != null) state.setupStep.retryLabel else "Continue in browser", signIn, Modifier.fillMaxWidth(), enabled = !state.busy, icon = R.drawable.ic_link)
         androidx.compose.material3.TextButton(onClick = disconnect, enabled = !state.busy) { androidx.compose.material3.Text("Sign out of this device") }

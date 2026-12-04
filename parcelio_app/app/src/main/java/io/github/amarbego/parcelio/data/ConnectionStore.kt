@@ -47,6 +47,22 @@ internal class ConnectionStore(context: Context) {
     private val pendingKey = stringPreferencesKey("pending_v1")
     private val accessKey = stringPreferencesKey("access_request_v1")
 
+    private val pickupsKey = stringPreferencesKey("offline_pickups_v1")
+
+    suspend fun pickups(connection: Connection, transform: (List<OfflinePickup>) -> List<OfflinePickup> = { it }): List<OfflinePickup> =
+        withContext(Dispatchers.IO) {
+            var cards = emptyList<OfflinePickup>()
+            preferences.edit { values ->
+                if (decode<Connection>(values[sessionKey], sessionKey.name)?.token != connection.token) return@edit
+                val stored = decode<List<OfflinePickup>>(values[pickupsKey], pickupsKey.name).orEmpty()
+                val now = System.currentTimeMillis()
+                cards = transform(stored.filter { it.expiresAt > now }).distinctBy { it.id }.filter { it.expiresAt > now }
+                if (cards.isEmpty()) values.remove(pickupsKey)
+                else if (cards != stored) values[pickupsKey] = cipher.encrypt(json.encodeToString(cards), pickupsKey.name)
+            }
+            cards
+        }
+
     suspend fun read(): ConnectionSaved = withContext(Dispatchers.IO) {
         val saved = preferences.data.first()
         ConnectionSaved(
@@ -119,6 +135,9 @@ internal class ConnectionStore(context: Context) {
         preferences.edit {
             it.remove(pendingKey)
             it.remove(accessKey)
+            if (connection == null || decode<Connection>(it[sessionKey], sessionKey.name)?.token != connection.token) {
+                it.remove(pickupsKey)
+            }
             if (connection != null && encrypted != null) {
                 it[originKey] = connection.origin
                 it[sessionKey] = encrypted

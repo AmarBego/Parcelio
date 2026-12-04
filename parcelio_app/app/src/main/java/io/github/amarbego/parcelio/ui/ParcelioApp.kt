@@ -36,20 +36,28 @@ import kotlinx.coroutines.launch
 
 @Composable
 internal fun ParcelioApp(state: AppState, model: MainViewModel) {
+    var offline by androidx.compose.runtime.saveable.rememberSaveable(state.connected) { mutableStateOf(false) }
+    LaunchedEffect(state.pickups) {
+        val expiry = state.pickups.minOfOrNull { it.expiresAt } ?: return@LaunchedEffect
+        delay((expiry - System.currentTimeMillis()).coerceAtLeast(1))
+        model.prunePickups()
+    }
+    BackHandler(offline) { offline = false }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when {
             state.starting -> Unit
-            state.gatewaySignInRequired -> GatewaySignInScreen(state, model::signInToGateway, model::disconnect)
+            offline && state.connected -> SavedPickups(state.pickups, model::removePickup) { offline = false }
+            state.gatewaySignInRequired -> GatewaySignInScreen(state, model::signInToGateway, model::disconnect) { offline = true }
             state.connected && state.compatibilityStatus.blocking ->
                 CompatibilityProblemScreen(state, model::reloadShipments, model::forgetIncompatibleConnection)
-            state.connected -> key(state.origin) { ConnectedApp(state, model) }
+            state.connected -> key(state.origin) { ConnectedApp(state, model) { offline = true } }
             else -> ConnectionScreen(state, model::connect, model::openPairingBrowser)
         }
     }
 }
 
 @Composable
-private fun ConnectedApp(state: AppState, model: MainViewModel) {
+private fun ConnectedApp(state: AppState, model: MainViewModel, openPickups: () -> Unit) {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route ?: "shipments"
@@ -116,6 +124,7 @@ private fun ConnectedApp(state: AppState, model: MainViewModel) {
                     val sections = rememberSaveableStateHolder()
                     Column {
                         CompatibilityNotice(current.compatibilityStatus, Modifier.padding(18.dp), showUpdateButton = true)
+                        if (current.pickups.isNotEmpty()) TextButton(onClick = openPickups) { Text("Saved pickup codes (${current.pickups.size})") }
                         if (current.section == ShipmentSection.Active && current.compatibility?.supports("household_follow_ups") == true) {
                             TextButton(onClick = { nav.navigate("follow-ups") }) {
                                 Text(if (current.work.entries.isEmpty()) "Order follow-ups" else "Follow-ups (${current.work.entries.size})")

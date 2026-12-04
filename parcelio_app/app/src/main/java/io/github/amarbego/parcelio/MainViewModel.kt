@@ -24,6 +24,8 @@ import io.github.amarbego.parcelio.auth.AccessSignInRequired
 import io.github.amarbego.parcelio.auth.PendingPairing
 import io.github.amarbego.parcelio.auth.validNonce
 import io.github.amarbego.parcelio.ui.shipments.SharedTracking
+import io.github.amarbego.parcelio.data.OfflinePickup
+import io.github.amarbego.parcelio.data.canSavePickup
 import io.github.amarbego.parcelio.data.Connection
 import io.github.amarbego.parcelio.notifications.BackgroundAlertPreference
 import io.github.amarbego.parcelio.notifications.PushPreference
@@ -70,6 +72,7 @@ internal data class AppState(
     val loadingShipments: Boolean = false,
     val listError: String? = null,
     val work: io.github.amarbego.parcelio.api.FollowUpList = io.github.amarbego.parcelio.api.FollowUpList(),
+    val pickups: List<OfflinePickup> = emptyList(),
     val detail: ShipmentDetail? = null,
     val detailId: Long? = null,
     val loadingDetail: Boolean = false,
@@ -153,6 +156,7 @@ internal class MainViewModel(application: Application, private val savedState: S
         try {
             val saved = store.read()
             connection = saved.connection
+            val cards = saved.connection?.let { store.pickups(it) }.orEmpty()
             val now = System.currentTimeMillis()
             val access = saved.accessRequest?.takeIf { it.current(now) }
             val pairing = saved.pending?.takeIf { it.current(now) }
@@ -164,6 +168,7 @@ internal class MainViewModel(application: Application, private val savedState: S
             mutableState.update {
                 it.copy(
                     starting = false,
+                    pickups = cards,
                     origin = saved.lastOrigin,
                     setupStep = when {
                         access != null -> SetupStep.Access
@@ -396,6 +401,7 @@ internal class MainViewModel(application: Application, private val savedState: S
         viewModelScope.launch {
             startup.join()
             try {
+                connection?.let { updatePickups(it) }
                 if (connection != null) backgroundAlerts.checkSoon()
             } catch (_: IOException) {
                 // The periodic worker will retry when local storage is available.
@@ -440,7 +446,15 @@ internal class MainViewModel(application: Application, private val savedState: S
         listJob = viewModelScope.launch {
             try {
                 val shipments = server.call(current) { it.parcels(section) }
-                if (current == connection) mutableState.update { it.withSection(section, shipments) }
+                if (current == connection) {
+                    mutableState.update { it.withSection(section, shipments) }
+                    if (state.value.pickups.isNotEmpty()) updatePickups(current) { cards ->
+                        val rows = shipments.associateBy { it.id }
+                        cards.filter { card ->
+                            rows[card.id]?.canSavePickup() ?: (section != ShipmentSection.Active)
+                        }
+                    }
+                }
             } catch (e: Exception) {
                 if (checkFailure(current, e)) {
                     mutableState.update { it.copy(listError = message(e), loadingShipments = false) }
@@ -478,6 +492,12 @@ internal class MainViewModel(application: Application, private val savedState: S
                     onQueued()
                 }
                 val detail = server.call(current) { it.parcel(id) }
+                if (current == connection && state.value.pickups.any { it.id == id }) {
+                    val fresh = OfflinePickup.from(detail, System.currentTimeMillis())
+                    updatePickups(current) { cards -> cards.mapNotNull { old ->
+                        if (old.id != id) old else fresh?.copy(expiresAt = minOf(old.expiresAt, fresh.expiresAt))
+                    } }
+                }
                 if (current == connection && state.value.detailId == id) mutableState.update {
                     it.withParcel(detail.parcel).copy(detail = detail, loadingDetail = false)
                 }
@@ -486,6 +506,24 @@ internal class MainViewModel(application: Application, private val savedState: S
             }
         }
     }
+
+    private suspend fun updatePickups(current: Connection, transform: (List<OfflinePickup>) -> List<OfflinePickup> = { it }) {
+        val cards = store.pickups(current, transform)
+        if (connection?.token == current.token) mutableState.update { it.copy(pickups = cards) }
+    }
+
+    fun prunePickups() { viewModelScope.launch { connection?.let { updatePickups(it) } } }
+
+    suspend fun savePickup(detail: ShipmentDetail) {
+        val current = connection ?: error("Reconnect first.")
+        require(state.value.detail == detail)
+        val card = requireNotNull(OfflinePickup.from(detail, System.currentTimeMillis()))
+        updatePickups(current) { list -> list.filterNot { it.id == card.id } + card }
+    }
+
+    fun removePickup(id: Long) { viewModelScope.launch {
+        connection?.let { current -> updatePickups(current) { cards -> cards.filterNot { it.id == id } } }
+    } }
 
     fun showParcel(id: Long) { notificationRequests.trySend(id) }
 
@@ -541,6 +579,9 @@ internal class MainViewModel(application: Application, private val savedState: S
 
     private suspend fun detailFailed(current: Connection, id: Long, error: Exception) {
         if (!checkFailure(current, error) || state.value.detailId != id) return
+        if (error is ParcelioApiError && error.code == "parcel_not_found") {
+            updatePickups(current) { cards -> cards.filterNot { it.id == id } }
+        }
         mutableState.update { state ->
             val visible = if (error is ParcelioApiError && error.code == "parcel_not_found") {
                 state.copy(detail = null, lists = state.lists.mapValues { (_, rows) -> rows.filterNot { it.id == id } })

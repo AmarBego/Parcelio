@@ -118,6 +118,11 @@ internal fun ShipmentDetailRoute(id: Long, state: AppState, model: MainViewModel
         carrierUrl = detail?.carrierUrl,
         legs = detail?.legs.orEmpty(),
         workflow = { if (detail != null && state.compatibility?.supports("household_follow_ups") == true) ParcelWorkPanel(detail, state, model) },
+        offlinePickup = {
+            if (detail?.pickup?.code != null && detail.parcel.owned) {
+                SavePickupButton(detail, state.pickups.any { it.id == id }, model, notify)
+            }
+        },
         onMissing = { flag -> model.setMissing(id, flag) },
         onClaim = { claim -> model.setPickupClaim(id, claim) },
         loading = state.loadingDetail || state.checkingServer,
@@ -140,6 +145,7 @@ private fun ShipmentDetailScreen(
     carrierUrl: String?,
     legs: List<io.github.amarbego.parcelio.api.CarrierLeg>,
     workflow: @Composable () -> Unit,
+    offlinePickup: @Composable () -> Unit,
     onMissing: (Boolean) -> Unit,
     onClaim: (Boolean) -> Unit,
     loading: Boolean,
@@ -199,6 +205,7 @@ private fun ShipmentDetailScreen(
                 }
                 if (pickup != null) {
                     PickupPanel(parcel.id, pickup, loading, onClaim, notify)
+                    offlinePickup()
                     Spacer(Modifier.height(12.dp))
                 }
                 DeliveryPanel(parcel, scans.firstOrNull(), pickup != null, loading, events?.isEmpty() == true || parcel.hasException, onRefresh)
