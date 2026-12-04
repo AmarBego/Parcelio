@@ -390,7 +390,9 @@ defmodule ParcelioWeb.OIDCControllerTest do
   test "host policy rejects existing password logins and requires the configured signed assurance",
        context do
     user = context.admin
+    config = enable(context.scope)
     token = Parcelio.Accounts.generate_user_session_token(user)
+    assert {:ok, _} = OIDC.link(context.scope, config, "protected", token)
 
     original =
       for key <- [:oidc_required_emails, :oidc_required_acr],
@@ -404,6 +406,37 @@ defmodule ParcelioWeb.OIDCControllerTest do
     refute Parcelio.Accounts.SignInPolicy.allowed?(user.email, "oidc", nil)
     assert Parcelio.Accounts.SignInPolicy.allowed?(user.email, "oidc", "urn:example:mfa")
     assert Parcelio.Accounts.generate_user_session_token(context.member)
+
+    key = stub_provider()
+
+    for assurance <- [nil, "urn:example:password", "urn:example:mfa"] do
+      login = post(build_conn(), ~p"/auth/oidc")
+      params = authorization_params(login)
+      assert params["acr_values"] == "urn:example:mfa"
+
+      stub_provider(
+        key: key,
+        nonce: params["nonce"],
+        subject: "protected",
+        claims: %{"acr" => assurance}
+      )
+
+      callback =
+        get(recycle(login), ~p"/auth/oidc/callback",
+          code: "provider-code",
+          state: params["state"]
+        )
+
+      if assurance == "urn:example:mfa" do
+        assert {authenticated, _} =
+                 Parcelio.Accounts.get_user_by_session_token(get_session(callback, :user_token))
+
+        assert authenticated.id == user.id
+        assert authenticated.auth_acr == assurance
+      else
+        refute get_session(callback, :user_token)
+      end
+    end
   end
 
   test "configuration writes require the initiating administrator session", context do

@@ -138,7 +138,7 @@ defmodule ParcelioWeb.OIDCController do
         failure(
           conn,
           attempt && attempt.mode,
-          "Couldn’t complete external sign-in. Try again or use your password."
+          "Couldn’t complete external sign-in. Start a new sign-in to try again."
         )
     end
   end
@@ -168,7 +168,7 @@ defmodule ParcelioWeb.OIDCController do
         failure(
           conn,
           mode,
-          "External sign-in is unavailable. You can still use your Parcelio password."
+          "External sign-in is unavailable. Try again or contact your Parcelio administrator."
         )
     end
   end
@@ -198,7 +198,7 @@ defmodule ParcelioWeb.OIDCController do
         failure(
           conn,
           :login,
-          "This identity isn’t linked to an active Parcelio account. Sign in with your password to link it."
+          "This identity isn’t linked to an active Parcelio account. Check which provider account you selected."
         )
     end
   end
