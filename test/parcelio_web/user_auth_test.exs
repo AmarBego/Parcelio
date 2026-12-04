@@ -21,6 +21,16 @@ defmodule ParcelioWeb.UserAuthTest do
   end
 
   describe "log_in_user/3" do
+    test "reports a failed session mint when credentials change before login", %{
+      conn: conn,
+      user: user
+    } do
+      {:ok, _} = Accounts.update_user_password(user, %{password: "New household password"})
+      response = UserAuth.log_in_user(fetch_flash(conn), user)
+      assert redirected_to(response) == ~p"/users/log-in"
+      refute get_session(response, :user_token)
+    end
+
     test "stores the user token in the session", %{conn: conn, user: user} do
       conn = UserAuth.log_in_user(conn, user)
       assert token = get_session(conn, :user_token)

@@ -65,12 +65,16 @@ defmodule ParcelioWeb.UserSessionController do
          {:ok, {user, tokens}} <- Accounts.update_user_password(user, params) do
       UserAuth.disconnect_sessions(tokens)
 
-      conn
-      |> put_session(:user_return_to, ~p"/settings/account")
-      |> put_flash(:info, "Password updated.")
-      |> delete_session(:user_token)
-      |> assign(:current_scope, nil)
-      |> UserAuth.log_in_user(%{user | authenticated_at: DateTime.utc_now(:second)})
+      if Parcelio.Accounts.SignInPolicy.protected?(user.email) do
+        conn |> UserAuth.log_out_user()
+      else
+        conn
+        |> put_session(:user_return_to, ~p"/settings/account")
+        |> put_flash(:info, "Password updated.")
+        |> delete_session(:user_token)
+        |> assign(:current_scope, nil)
+        |> UserAuth.log_in_user(%{user | authenticated_at: DateTime.utc_now(:second)})
+      end
     else
       false ->
         conn

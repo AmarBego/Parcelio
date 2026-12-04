@@ -36,10 +36,21 @@ defmodule ParcelioWeb.UserAuth do
   def log_in_user(conn, user, params \\ %{}, mode \\ :login) do
     user_return_to = get_session(conn, :user_return_to)
 
-    conn
-    |> create_or_extend_session(user, params, mode)
-    |> delete_session(:user_return_to)
-    |> redirect(to: user_return_to || signed_in_path(conn))
+    case create_or_extend_session(conn, user, params, mode) do
+      {:ok, logged_in} ->
+        logged_in
+        |> delete_session(:user_return_to)
+        |> redirect(to: user_return_to || signed_in_path(conn))
+
+      :error ->
+        Parcelio.SecurityEvents.record(:session_issue, :denied)
+
+        conn
+        |> renew_session(nil)
+        |> delete_resp_cookie(@remember_me_cookie, @remember_me_options)
+        |> put_flash(:error, "Sign in again to continue.")
+        |> redirect(to: ~p"/users/log-in")
+    end
   end
 
   @doc """
@@ -101,7 +112,10 @@ defmodule ParcelioWeb.UserAuth do
     token_age = DateTime.diff(DateTime.utc_now(:second), token_inserted_at, :day)
 
     if token_age >= @session_reissue_age_in_days do
-      create_or_extend_session(conn, user, %{}, :renew)
+      case create_or_extend_session(conn, user, %{}, :renew) do
+        {:ok, renewed} -> renewed
+        :error -> assign(conn, :current_scope, nil)
+      end
     else
       conn
     end
@@ -136,12 +150,15 @@ defmodule ParcelioWeb.UserAuth do
         disconnect_sessions(Accounts.delete_user_session_token(get_session(conn, :user_token)))
       end
 
-      conn
-      |> renew_session(user)
-      |> put_token_in_session(token)
-      |> maybe_write_remember_me_cookie(token, remember_me)
+      renewed =
+        conn
+        |> renew_session(user)
+        |> put_token_in_session(token)
+        |> maybe_write_remember_me_cookie(token, remember_me)
+
+      {:ok, renewed}
     else
-      assign(conn, :current_scope, nil)
+      :error
     end
   end
 

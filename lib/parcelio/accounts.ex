@@ -172,7 +172,7 @@ defmodule Parcelio.Accounts do
     end
   end
 
-  def get_user_by_session_token(token) do
+  def get_user_by_session_token(token) when is_binary(token) and byte_size(token) == 32 do
     {:ok, query} = UserToken.verify_session_token_query(token)
 
     case Repo.one(query) do
@@ -184,6 +184,8 @@ defmodule Parcelio.Accounts do
         nil
     end
   end
+
+  def get_user_by_session_token(_), do: nil
 
   def delete_user_session_token(token) do
     {:ok, sessions} =
