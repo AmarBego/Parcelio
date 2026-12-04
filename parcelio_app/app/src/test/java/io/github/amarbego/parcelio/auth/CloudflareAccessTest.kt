@@ -28,7 +28,7 @@ class CloudflareAccessTest {
             val access = setup(server)
             val origin = server.url("/")
             server.reply(
-                """{"issuer":"$origin","registration_endpoint":"${server.url("/register")}",
+                """{"issuer":"$origin","authorization_response_iss_parameter_supported":true,"registration_endpoint":"${server.url("/register")}",
                     "authorization_endpoint":"${server.url("/authorize")}",
                     "token_endpoint":"${server.url("/token")}"}"""
             )
@@ -46,7 +46,9 @@ class CloudflareAccessTest {
             assertFalse(pending.browserUrl().toString().contains(pending.verifier))
             assertEquals(origin.toString().trimEnd('/'), pending.browserUrl().queryParameter("resource"))
 
-            val grant = access.exchange(pending, "browser-code")
+            assertTrue(runCatching { access.exchange(pending, "code", "/access", listOf("https://different.example")) }.exceptionOrNull() is AccessSignInRequired)
+            assertTrue(runCatching { access.exchange(pending, "code", "/access", emptyList()) }.exceptionOrNull() is AccessSignInRequired)
+            val grant = access.exchange(pending, "browser-code", "/access", listOf(origin.toString()))
             val exchange = server.takeRequest()
             assertEquals("/token", exchange.url.encodedPath)
             assertTrue(requireNotNull(exchange.body).utf8().contains("code_verifier=${pending.verifier}"))

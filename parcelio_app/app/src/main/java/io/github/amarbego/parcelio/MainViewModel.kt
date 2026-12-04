@@ -52,6 +52,7 @@ internal data class AppState(
     val checkingServer: Boolean = false,
     val connectionError: String? = null,
     val cloudflareSetupHelp: Boolean = false,
+    val accessCallback: String = io.github.amarbego.parcelio.auth.ACCESS_CALLBACK,
     val section: ShipmentSection = ShipmentSection.Active,
     val lists: Map<ShipmentSection, List<Shipment>> = emptyMap(),
     val loadingShipments: Boolean = false,
@@ -209,20 +210,23 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
         if (!validNonce(state)) return
         val code = uri.getQueryParameters("code").singleOrNull()
 
-        when (uri.path) {
-            "/pair" -> if (code != null && validNonce(code)) finishPairing(code, state)
-            "/access" -> finishAccess(code, state)
+        val path = uri.encodedPath ?: return
+        when {
+            path == "/pair" -> if (code != null && validNonce(code)) finishPairing(code, state)
+            path == "/access" || path.startsWith("/access/") -> {
+                if (uri.getQueryParameters("error").isEmpty()) finishAccess(code, state, path, uri.getQueryParameters("iss"))
+            }
         }
     }
 
-    private fun finishAccess(code: String?, state: String) = connectionAction {
+    private fun finishAccess(code: String?, state: String, path: String, issuers: List<String>) = connectionAction {
         val pending = store.read().accessRequest ?: return@connectionAction
         if (pending.state != state) return@connectionAction
         if (!pending.current(System.currentTimeMillis()) || code.isNullOrBlank() || code.length > 2048) {
             mutableState.update { it.copy(waitingForBrowser = false) }
             throw AccessSignInRequired()
         }
-        val grant = gateway.exchange(pending, code)
+        val grant = gateway.exchange(pending, code, path, issuers)
         val current = connection
         if (current != null) {
             if (current.origin != pending.origin) return@connectionAction
@@ -524,6 +528,7 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
                 mutableState.update {
                     it.copy(
                         connectionError = message(e),
+                        accessCallback = (e as? AccessRegistrationUnavailable)?.callback ?: it.accessCallback,
                         cloudflareSetupHelp = e is AccessRegistrationUnavailable || e is AccessSetupException,
                     )
                 }

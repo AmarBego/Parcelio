@@ -23,7 +23,6 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import io.github.amarbego.parcelio.AppState
-import io.github.amarbego.parcelio.auth.ACCESS_CALLBACK
 import kotlinx.coroutines.launch
 
 @Composable
@@ -33,11 +32,11 @@ internal fun ConnectionFeedback(state: AppState) {
 
     var open by rememberSaveable { mutableStateOf(false) }
     TextButton(onClick = { open = true }) { Text("Cloudflare setup help") }
-    if (open) CloudflareSetupDialog(onClose = { open = false })
+    if (open) CloudflareSetupDialog(state.accessCallback, onClose = { open = false })
 }
 
 @Composable
-private fun CloudflareSetupDialog(onClose: () -> Unit) {
+private fun CloudflareSetupDialog(callback: String, onClose: () -> Unit) {
     val clipboard = LocalClipboard.current
     val browser = LocalUriHandler.current
     val scope = rememberCoroutineScope()
@@ -50,11 +49,11 @@ private fun CloudflareSetupDialog(onClose: () -> Unit) {
                 Text("Dashboard steps updated 2 December 2026.", style = MaterialTheme.typography.labelMedium)
                 Text("1. In Cloudflare Zero Trust, open Access controls → Applications. Edit the application that protects your Parcelio hostname.")
                 Text("2. Open Additional settings and select OAuth to jump to Managed OAuth. Turn it on, enable dynamic client registration, and add this exact value under Allowed redirect URIs.")
-                Text(ACCESS_CALLBACK, fontFamily = FontFamily.Monospace)
+                Text(callback, fontFamily = FontFamily.Monospace)
                 Row {
                     TextButton(onClick = {
                         scope.launch {
-                            clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Parcelio callback", ACCESS_CALLBACK)))
+                            clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Parcelio callback", callback)))
                             copied = true
                         }
                     }) { Text(if (copied) "Copied" else "Copy callback") }
