@@ -405,6 +405,10 @@ defmodule ParcelioWeb.ParcelComponents do
         <summary>More boxes in this order</summary>
         <.input type="textarea" name="parcel[extra_numbers]" value={@form.params["extra_numbers"] || ""} label="Additional tracking numbers, one per line" />
       </details>
+      <details :if={!@editing}>
+        <summary>Same parcel, another carrier</summary>
+        <.input name="parcel[same_as]" value={@form.params["same_as"]} label="Original tracking number" />
+      </details>
       <div class="parcel-visibility">
         <p>Who can see this parcel?</p>
         <ParcelioWeb.SettingsComponents.settings_choices

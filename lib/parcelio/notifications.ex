@@ -260,6 +260,13 @@ defmodule Parcelio.Notifications do
 
   def enqueue(_parcel, _snapshot, [], _now), do: :ok
 
+  def enqueue(%Parcel{leg_of_id: parent} = leg, snapshot, kinds, now) when not is_nil(parent) do
+    case Repo.get(Parcel, parent) do
+      %Parcel{user_id: owner} = root when owner == leg.user_id -> enqueue(root, snapshot, kinds, now)
+      _ -> :ok
+    end
+  end
+
   def enqueue(%Parcel{} = parcel, snapshot, kinds, now) do
     for {user, preferences} <- recipients(parcel) do
       queue(

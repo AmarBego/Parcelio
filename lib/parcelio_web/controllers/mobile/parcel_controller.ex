@@ -6,7 +6,7 @@ defmodule ParcelioWeb.Mobile.ParcelController do
 
   @summary_fields ~w(id tracking_number name merchant order_progress carrier_name status status_text stage visibility
                      archived_at delivered_at missing_since last_synced_at)a
-  @event_fields ~w(id occurred_at carrier_time description location stage recipient_action)a
+  @event_fields ~w(id source_carrier occurred_at carrier_time description location stage recipient_action)a
 
   def index(conn, params) do
     with {:ok, section} <- section(params["section"]),
@@ -43,6 +43,10 @@ defmodule ParcelioWeb.Mobile.ParcelController do
 
       json(conn, %{
         parcel: summary(parcel, scope, now, assessment),
+        legs: Enum.map(Tracking.legs(scope, parcel.id), fn leg ->
+          %{number: leg.tracking_number, carrier: ParcelComponents.carrier(leg),
+            url: Parcelio.Tracking.Engine.carrier_url(leg.carrier_override || leg.carrier, leg.tracking_number)}
+        end),
         carrier_url: Parcelio.Tracking.Engine.carrier_url(parcel.carrier_override || parcel.carrier, parcel.tracking_number),
         pickup: Tracking.pickup_details(scope, parcel),
         events:
@@ -59,7 +63,7 @@ defmodule ParcelioWeb.Mobile.ParcelController do
 
   def create(conn, %{"parcel" => attrs}) when is_map(attrs) do
     scope = conn.assigns.current_scope
-    attrs = Map.take(attrs, ~w(tracking_number name visibility extra_numbers))
+    attrs = Map.take(attrs, ~w(tracking_number name visibility extra_numbers same_as))
 
     case Tracking.create(scope, attrs) do
       {:ok, parcel} ->

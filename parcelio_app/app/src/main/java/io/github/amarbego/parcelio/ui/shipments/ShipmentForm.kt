@@ -31,6 +31,8 @@ internal fun ShipmentForm(
     submit: (NewShipment) -> Unit,
 ) {
     var number by rememberSaveable { mutableStateOf(sharedNumbers?.firstOrNull().orEmpty()) }
+    var handoff by rememberSaveable { mutableStateOf(false) }
+    var original by rememberSaveable { mutableStateOf("") }
     var additional by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var name by rememberSaveable { mutableStateOf("") }
     var shared by rememberSaveable { mutableStateOf(false) }
@@ -40,7 +42,7 @@ internal fun ShipmentForm(
     val add = {
         if (canAdd) {
             focus.clearFocus()
-            submit(NewShipment(number.trim(), name.trim().ifBlank { null }, if (shared) "household" else "private", additional.filter { it != number.trim() }))
+            submit(NewShipment(number.trim(), name.trim().ifBlank { null }, if (shared) "household" else "private", if (handoff) emptyList() else additional.filter { it != number.trim() }, original.trim().takeIf { handoff && it.isNotEmpty() }))
         }
     }
 
@@ -117,6 +119,11 @@ internal fun ShipmentForm(
                             Text(item)
                         }
                     }
+                }
+                if (splitOrders) {
+                    TextButton(onClick = { handoff = !handoff }) { Text(if (handoff) "Track separately" else "Same parcel as…") }
+                    if (handoff) OutlinedTextField(original, { original = it }, Modifier.fillMaxWidth(),
+                        singleLine = true, label = { Text("Original tracking number") })
                 }
                 OutlinedTextField(name, {
                     name = it

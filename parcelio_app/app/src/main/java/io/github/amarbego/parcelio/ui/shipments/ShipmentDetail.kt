@@ -116,6 +116,7 @@ internal fun ShipmentDetailRoute(id: Long, state: AppState, model: MainViewModel
         events = detail?.events,
         pickup = detail?.pickup,
         carrierUrl = detail?.carrierUrl,
+        legs = detail?.legs.orEmpty(),
         onMissing = { flag -> model.setMissing(id, flag) },
         onClaim = { claim -> model.setPickupClaim(id, claim) },
         loading = state.loadingDetail || state.checkingServer,
@@ -136,6 +137,7 @@ private fun ShipmentDetailScreen(
     events: List<TrackingEvent>?,
     pickup: Pickup?,
     carrierUrl: String?,
+    legs: List<io.github.amarbego.parcelio.api.CarrierLeg>,
     onMissing: (Boolean) -> Unit,
     onClaim: (Boolean) -> Unit,
     loading: Boolean,
@@ -147,7 +149,9 @@ private fun ShipmentDetailScreen(
     val uriHandler = LocalUriHandler.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
-    val scans = remember(events) { events.orEmpty().map { Scan(it) } }
+    val scans = remember(events, legs) { events.orEmpty().map { event ->
+        Scan(if (legs.isEmpty()) event else event.copy(location = listOfNotNull(event.sourceCarrier, event.location).joinToString(" · ")))
+    } }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 18.dp, vertical = 22.dp)) {
         if (parcel != null) {
             item("identity") {
@@ -177,6 +181,12 @@ private fun ShipmentDetailScreen(
                         val details = listOfNotNull(parcel.carrierName, parcel.trackingNumber, last?.description, last?.occurredAt ?: last?.carrierTime).joinToString("\n")
                         scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Delivery details", details))) }
                     }) { Text("Copy details for support") }
+                }
+                legs.forEach { leg ->
+                    SupportingText("${leg.carrier} · ${leg.number}")
+                    leg.url?.takeIf { Uri.parse(it).scheme == "https" }?.let { url ->
+                        TextButton(onClick = { runCatching { uriHandler.openUri(url) } }) { Text("Track with ${leg.carrier}") }
+                    }
                 }
                 ShareDeliveryUpdate(parcel, events.orEmpty())
                 if (carrierUrl != null && Uri.parse(carrierUrl).scheme == "https") {

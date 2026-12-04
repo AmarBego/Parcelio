@@ -240,6 +240,7 @@ defmodule ParcelioWeb.ParcelLive.Show do
       socket
       |> assign(
         parcel: parcel,
+        carrier_legs: Tracking.legs(scope, parcel.id),
         pickup: Tracking.pickup_details(scope, parcel),
         owner?: owner?,
         following?: !!follow,

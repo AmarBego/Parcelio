@@ -28,6 +28,12 @@
         <button class="button" type="button" data-copy-from="support-details">Copy details for support</button>
       <% end %>
     </section>
+    <section :if={@carrier_legs != []} class="settings-card" id="carrier-handoff">
+      <h2>Carrier handoff</h2>
+      <p :for={leg <- @carrier_legs}>{carrier(leg)} · {leg.tracking_number}
+        <a :if={url = Parcelio.Tracking.Engine.carrier_url(leg.carrier_override || leg.carrier, leg.tracking_number)} href={url} rel="noreferrer">Track with this carrier</a>
+      </p>
+    </section>
     <header class="parcel-heading">
       <div class="parcel-identity">
         <h1 id="parcel-title" tabindex="-1">

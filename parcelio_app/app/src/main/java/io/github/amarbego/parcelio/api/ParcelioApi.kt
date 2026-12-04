@@ -195,7 +195,9 @@ internal data class DeliveryNotice(
 )
 
 @Serializable
-internal data class ShipmentDetail(val parcel: Shipment, val events: List<TrackingEvent>, val pickup: Pickup? = null, @SerialName("carrier_url") val carrierUrl: String? = null)
+internal data class ShipmentDetail(val parcel: Shipment, val events: List<TrackingEvent>, val pickup: Pickup? = null, @SerialName("carrier_url") val carrierUrl: String? = null, val legs: List<CarrierLeg> = emptyList())
+
+@Serializable internal data class CarrierLeg(val number: String, val carrier: String, val url: String? = null)
 
 @Serializable
 internal data class Pickup(
@@ -209,6 +211,7 @@ internal data class Pickup(
 @Serializable
 internal data class TrackingEvent(
     val id: Long,
+    @SerialName("source_carrier") val sourceCarrier: String? = null,
     val description: String? = null,
     val location: String? = null,
     @SerialName("occurred_at") val occurredAt: String? = null,
@@ -222,6 +225,7 @@ internal data class NewShipment(
     val name: String? = null,
     val visibility: String = "private",
     @SerialName("extra_numbers") val extraNumbers: List<String> = emptyList(),
+    @SerialName("same_as") val sameAs: String? = null,
 )
 
 @Serializable private data class ShipmentList(val parcels: List<Shipment>)

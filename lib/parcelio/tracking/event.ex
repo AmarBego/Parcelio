@@ -3,6 +3,7 @@ defmodule Parcelio.Tracking.Event do
 
   schema "tracking_events" do
     belongs_to :parcel, Parcelio.Tracking.Parcel
+    field :source_carrier, :string, virtual: true
     field :fingerprint, :string
     field :occurred_at, :utc_datetime_usec
     field :carrier_time, :string
