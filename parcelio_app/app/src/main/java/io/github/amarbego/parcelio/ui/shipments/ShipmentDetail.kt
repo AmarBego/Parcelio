@@ -123,7 +123,7 @@ internal fun ShipmentDetailRoute(id: Long, state: AppState, model: MainViewModel
                 SavePickupButton(detail, state.pickups.any { it.id == id }, model, notify)
             }
         },
-        onMissing = { flag -> model.setMissing(id, flag) },
+        onMissing = if (state.compatibility?.supports("household_follow_ups") == true) { flag -> model.setMissing(id, flag) } else null,
         onClaim = { claim -> model.setPickupClaim(id, claim) },
         loading = state.loadingDetail || state.checkingServer,
         error = error,
@@ -146,7 +146,7 @@ private fun ShipmentDetailScreen(
     legs: List<io.github.amarbego.parcelio.api.CarrierLeg>,
     workflow: @Composable () -> Unit,
     offlinePickup: @Composable () -> Unit,
-    onMissing: (Boolean) -> Unit,
+    onMissing: ((Boolean) -> Unit)?,
     onClaim: (Boolean) -> Unit,
     loading: Boolean,
     error: String?,
@@ -180,7 +180,7 @@ private fun ShipmentDetailScreen(
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                if (parcel.status == "delivered" && parcel.archivedAt == null) {
+                if (onMissing != null && parcel.status == "delivered" && parcel.archivedAt == null) {
                     TextButton(enabled = !loading, onClick = { onMissing(parcel.missingSince == null) }) {
                         Text(if (parcel.missingSince == null) "Can’t find this delivery" else "Found it")
                     }
@@ -414,9 +414,12 @@ private fun ShareDeliveryUpdate(parcel: Shipment, events: List<TrackingEvent>) {
         "in_transit" -> "In transit"
         else -> "Tracking update"
     }
+    val last = events.firstOrNull()
+    val clock = last?.occurredAt?.let { runCatching { java.time.Instant.parse(it).toString() }.getOrNull() }
+        ?: last?.carrierTime?.let { runCatching { java.time.LocalDateTime.parse(it).toString().replace('T', ' ') + " (carrier local time)" }.getOrNull() }
     val text = listOfNotNull(parcel.name?.takeIf { includeName }, status,
-        parcel.deliveryDate?.let { "Expected $it" },
-        events.firstOrNull()?.occurredAt?.let { "Last carrier scan $it" },
+        parcel.deliveryDate?.let { if (parcel.status == "delivered") "Delivered $it" else "Expected $it" },
+        clock?.let { "Last carrier scan $it" } ?: parcel.lastSyncedAt?.let { "Tracking last checked $it" },
         "Shared ${java.time.LocalDate.now()}").joinToString("\n")
     AlertDialog(onDismissRequest = { preview = false }, title = { Text("Share delivery update") },
         text = { Column {

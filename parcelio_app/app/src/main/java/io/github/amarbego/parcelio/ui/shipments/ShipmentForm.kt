@@ -38,7 +38,7 @@ internal fun ShipmentForm(
     var shared by rememberSaveable { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     val numberLength = number.trim().length
-    val canAdd = serverReady && !busy && numberLength in 4..100
+    val canAdd = serverReady && !busy && numberLength in 4..100 && (!handoff || original.trim().length in 4..100)
     val add = {
         if (canAdd) {
             focus.clearFocus()
@@ -109,7 +109,7 @@ internal fun ShipmentForm(
                         }
                     }
                 }
-                if (splitOrders && sharedNumbers.orEmpty().size > 1) {
+                if (splitOrders && !handoff && sharedNumbers.orEmpty().size > 1) {
                     Text("Other boxes in this order")
                     sharedNumbers.orEmpty().filter { it != number }.forEach { item ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -125,7 +125,7 @@ internal fun ShipmentForm(
                     if (handoff) OutlinedTextField(original, { original = it }, Modifier.fillMaxWidth(),
                         singleLine = true, label = { Text("Original tracking number") })
                 }
-                OutlinedTextField(name, {
+                if (!handoff) OutlinedTextField(name, {
                     name = it
                     if (error != null) clearError()
                 }, Modifier.fillMaxWidth(),
@@ -136,7 +136,7 @@ internal fun ShipmentForm(
                     keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }))
             }
         }
-        GroupPanel("Visibility") {
+        if (!handoff) GroupPanel("Visibility") {
             Row(Modifier.fillMaxWidth().toggleable(value = shared, enabled = !busy, role = Role.Switch,
                 onValueChange = { shared = it }).padding(16.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {

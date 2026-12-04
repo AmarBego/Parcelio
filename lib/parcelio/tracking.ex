@@ -173,14 +173,16 @@ defmodule Parcelio.Tracking do
     |> where([p], p.tracking_key in ^keys or p.id in subquery(linked))
     |> order_by([p], desc: p.id)
     |> Repo.all()
+    |> decorate_orders(scope)
+    |> apply_last_mile()
   end
 
   def get_owned(scope, id), do: get_by_id(owned(scope), id)
 
   defp get_by_id(query, id) do
     case Ecto.Type.cast(:id, id) do
-      {:ok, id} -> Repo.get(query, id)
-      :error -> nil
+      {:ok, id} when is_integer(id) and id in 1..9_223_372_036_854_775_807 -> Repo.get(query, id)
+      _ -> nil
     end
   end
 
@@ -223,7 +225,20 @@ defmodule Parcelio.Tracking do
               status: l.status,
               status_text: l.status_text,
               delivered_at: l.delivered_at,
-              metadata: Map.merge(p.metadata, l.metadata)
+              last_synced_at:
+                Enum.max(
+                  Enum.reject([p.last_synced_at, l.last_synced_at], &is_nil/1),
+                  DateTime,
+                  fn -> nil end
+                ),
+              metadata:
+                Map.merge(
+                  Map.drop(
+                    p.metadata,
+                    ~w(pickup_point pickup_code pickup_deadline pickup_until collect_by collection_deadline)
+                  ),
+                  l.metadata
+                )
           }
       end
     end)
@@ -339,6 +354,14 @@ defmodule Parcelio.Tracking do
   end
 
   def change_parcel(parcel \\ %Parcel{}, attrs \\ %{}), do: Parcel.changeset(parcel, attrs)
+
+  def create(_scope, %{"same_as" => parent, "extra_numbers" => extra})
+      when is_binary(parent) and parent != "" and extra not in [nil, "", []] do
+    {:error,
+     %Parcel{}
+     |> change([])
+     |> add_error(:tracking_number, "choose one carrier handoff or several boxes")}
+  end
 
   def create(scope, %{"same_as" => number} = attrs) when is_binary(number) and number != "" do
     key = number |> String.upcase() |> String.replace(~r/[^A-Z0-9]/, "")
@@ -469,17 +492,19 @@ defmodule Parcelio.Tracking do
 
   def schedule_refresh(scope, id) do
     within_parcel(scope, id, fn parcel ->
-      cond do
-        parcel.archived_at ->
-          {:error, :archived}
+      if parcel.archived_at do
+        {:error, :archived}
+      else
+        for leg <- legs(scope, parcel.id), not refreshing?(leg) do
+          leg |> change(next_refresh_at: due_at(leg), refresh_requested: true) |> Repo.update!()
+        end
 
-        refreshing?(parcel) ->
-          {:ok, parcel}
-
-        true ->
-          parcel
-          |> change(next_refresh_at: due_at(parcel), refresh_requested: true)
-          |> Repo.update()
+        if refreshing?(parcel),
+          do: {:ok, parcel},
+          else:
+            parcel
+            |> change(next_refresh_at: due_at(parcel), refresh_requested: true)
+            |> Repo.update()
       end
     end)
   end
@@ -487,30 +512,35 @@ defmodule Parcelio.Tracking do
   def archive(scope, id, archive?) do
     within_parcel(scope, id, fn parcel ->
       archived_at = if archive?, do: now()
-      restored = %{parcel | archived_at: archived_at}
-
-      schedule =
-        cond do
-          PollingPolicy.terminal?(restored) ->
-            [next_refresh_at: nil, polling_interval_seconds: nil]
-
-          restored.last_synced_at && !restored.last_error ->
-            Schedule.automatic(restored, Schedule.mode(Repo.get!(User, restored.user_id)), now())
-
-          true ->
-            [next_refresh_at: due_at(restored), polling_interval_seconds: nil]
-        end
-
-      parcel
-      |> change(
-        [archived_at: archived_at, refresh_requested: false, pickup_by_id: nil] ++ schedule
-      )
-      |> Repo.update()
+      mode = Schedule.mode(Repo.get!(User, parcel.user_id))
+      Enum.each(legs(scope, parcel.id), &Repo.update!(archive_changes(&1, archived_at, mode)))
+      Repo.update(archive_changes(parcel, archived_at, mode))
     end)
     |> tap(fn
       {:ok, parcel} -> Parcelio.DeliveryIntelligence.tracking_changed(parcel)
       _ -> :ok
     end)
+  end
+
+  defp archive_changes(parcel, archived_at, mode) do
+    restored = %{parcel | archived_at: archived_at}
+
+    schedule =
+      cond do
+        archived_at || PollingPolicy.terminal?(restored) ->
+          [next_refresh_at: nil, polling_interval_seconds: nil]
+
+        restored.last_synced_at && !restored.last_error ->
+          Schedule.automatic(restored, mode, now())
+
+        true ->
+          [next_refresh_at: due_at(restored), polling_interval_seconds: nil]
+      end
+
+    change(
+      parcel,
+      [archived_at: archived_at, refresh_requested: false, pickup_by_id: nil] ++ schedule
+    )
   end
 
   def set_polling_mode(%Scope{} = scope, mode) when mode in ["adaptive", "fixed"] do
@@ -598,20 +628,30 @@ defmodule Parcelio.Tracking do
   def prepare_account_removal(user_id, transfer_to) do
     with {:ok, recipient_id} <- Ecto.Type.cast(:id, transfer_to),
          %User{status: :active} <- Repo.get(User, recipient_id) do
-      own_shared = from p in Parcel, where: p.user_id == ^user_id and p.visibility == :household
+      shared_ids =
+        from p in Parcel,
+          where: p.user_id == ^user_id and p.visibility == :household,
+          select: p.id
+
+      transferring =
+        from p in Parcel,
+          where:
+            p.user_id == ^user_id and
+              (p.visibility == :household or p.leg_of_id in subquery(shared_ids))
+
       recipient_keys = from p in Parcel, where: p.user_id == ^recipient_id, select: p.tracking_key
 
-      if Repo.exists?(where(own_shared, [p], p.tracking_key in subquery(recipient_keys))) do
+      if Repo.exists?(where(transferring, [p], p.tracking_key in subquery(recipient_keys))) do
         {:error, :duplicate_tracking}
       else
-        ids = select(own_shared, [p], p.id)
+        ids = select(transferring, [p], p.id)
         Repo.delete_all(from j in Job, where: j.parcel_id in subquery(ids))
 
         Repo.delete_all(
           from f in Follow, where: f.user_id == ^recipient_id and f.parcel_id in subquery(ids)
         )
 
-        Repo.update_all(own_shared,
+        Repo.update_all(transferring,
           set: [
             user_id: recipient_id,
             notification_preferences: %{},

@@ -8,6 +8,7 @@ defmodule Parcelio.Repo.Migrations.AddParcelRelationships do
       add :return_of_id, references(:parcels, on_delete: :nilify_all)
       add :handed_over_on, :date
     end
+
     create index(:parcels, [:order_group])
     create index(:parcels, [:leg_of_id])
     create index(:parcels, [:return_of_id])

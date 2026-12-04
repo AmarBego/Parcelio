@@ -194,6 +194,12 @@ export const ParcelDialog = {
   },
 }
 
+document.addEventListener("change", event => {
+  if (event.target.matches("[data-share-name]")) {
+    event.target.closest("details").querySelector("[data-snapshot-name]").hidden = !event.target.checked
+  }
+})
+
 document.addEventListener("click", async event => {
   const box = event.target.closest("[data-share-snapshot]")?.closest("details")
   if (!box) return

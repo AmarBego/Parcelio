@@ -314,12 +314,37 @@ defmodule ParcelioWeb.ParcelLive.Show do
 
     [
       status,
-      delivery.date && "Expected #{delivery.date}",
-      scan && scan.occurred_at && "Last carrier scan #{scan.occurred_at}",
+      delivery.date &&
+        if(parcel.status == "delivered",
+          do: "Delivered #{delivery.date}",
+          else: "Expected #{delivery.date}"
+        ),
+      shared_scan_time(scan, parcel),
       "Shared #{today}"
     ]
     |> Enum.reject(&is_nil/1)
     |> Enum.join("\n")
+  end
+
+  defp shared_scan_time(scan, parcel) do
+    time =
+      cond do
+        scan && scan.occurred_at ->
+          Time.display(scan.occurred_at)
+
+        scan && is_binary(scan.carrier_time) &&
+            match?({:ok, _}, NaiveDateTime.from_iso8601(scan.carrier_time)) ->
+          Time.display(scan.carrier_time)
+
+        true ->
+          nil
+      end
+
+    cond do
+      time -> "Last carrier scan #{time}"
+      parcel.last_synced_at -> "Tracking last checked #{Time.display(parcel.last_synced_at)}"
+      true -> nil
+    end
   end
 
   defp update_timeline(socket, recent, earlier) do

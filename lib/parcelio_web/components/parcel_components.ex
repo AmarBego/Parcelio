@@ -228,7 +228,10 @@ defmodule ParcelioWeb.ParcelComponents do
   end
 
   def shipment_alerts(%{archived_at: archived_at}, _) when not is_nil(archived_at), do: []
-  def shipment_alerts(%{missing_since: at}, _) when not is_nil(at), do: ["Marked delivered, still missing"]
+
+  def shipment_alerts(%{missing_since: at}, _) when not is_nil(at),
+    do: ["Marked delivered, still missing"]
+
   def shipment_alerts(%{status: "delivered"}, _), do: []
 
   def shipment_alerts(parcel, notice) do
@@ -307,7 +310,9 @@ defmodule ParcelioWeb.ParcelComponents do
             </span>
           </span>
           <p class="shipment-subtitle">
-            <span :if={@parcel.order_progress}>{@parcel.order_progress} · </span><span>{carrier(@parcel)}</span>
+            <span :if={@parcel.order_progress}>{@parcel.order_progress} · </span><span>{carrier(
+              @parcel
+            )}</span>
             <span :if={title(@parcel) != @parcel.tracking_number} class="shipment-code">
               <span aria-hidden="true">·</span> {@parcel.tracking_number}
             </span>
@@ -403,11 +408,20 @@ defmodule ParcelioWeb.ParcelComponents do
       />
       <details :if={!@editing}>
         <summary>More boxes in this order</summary>
-        <.input type="textarea" name="parcel[extra_numbers]" value={@form.params["extra_numbers"] || ""} label="Additional tracking numbers, one per line" />
+        <.input
+          type="textarea"
+          name="parcel[extra_numbers]"
+          value={@form.params["extra_numbers"] || ""}
+          label="Additional tracking numbers, one per line"
+        />
       </details>
       <details :if={!@editing}>
         <summary>Same parcel, another carrier</summary>
-        <.input name="parcel[same_as]" value={@form.params["same_as"]} label="Original tracking number" />
+        <.input
+          name="parcel[same_as]"
+          value={@form.params["same_as"]}
+          label="Original tracking number"
+        />
       </details>
       <div class="parcel-visibility">
         <p>Who can see this parcel?</p>
