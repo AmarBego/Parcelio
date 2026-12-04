@@ -1,6 +1,6 @@
 # Browser notifications
 
-Choose a delivery method in **Settings → Devices**. Use **Settings → Shipment notifications** to choose which shipment changes should alert you.
+After adding or following a parcel, choose **Notify me about deliveries and problems** to enable delivery, exception and recipient-action alerts. **Send a test to this device** checks the selected method. You can also enroll a device in **Settings → Devices**. Parcelio preserves existing notification choices. Change them under **Settings → Shipment notifications**.
 
 ## While Parcelio is open
 

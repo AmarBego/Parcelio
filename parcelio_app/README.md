@@ -8,11 +8,19 @@ Native companion for a self-hosted Parcelio instance. Browse active, delivered, 
 
 Share a tracking link or selected text into Parcelio from Android’s share menu. Review the number in **Add parcel** and choose whether to share it with the household.
 
+## Household tools in the development build
+
+Share a delivery text to see whether its number matches one of your private or shared parcels. Open a match for the latest scan and the carrier’s tracking page. Select several numbers from one message to track a split order. **Share delivery update** previews the text that will go to another app.
+
+**Order follow-ups** covers orders awaiting dispatch, requests to receive a private delivery, collection deadlines and refund reminders. A return’s detail page links back to the original purchase. Share a receipt from Photos or attach one from the return. Choose where to keep the photo. The phone-only option records the handover date on the return when connected.
+
+On a parcel you own, **Save for offline pickup** keeps the pickup code and collection point encrypted on this phone. Open **Saved pickup codes** in airplane mode. A card expires at the earlier of the end of its collection date in the phone’s time zone and seven days after saving. Sign-out clears it, and syncing a parcel that has been collected removes it.
+
 ## Connect
 
 Use a Parcelio server built from a revision that includes the Android API. The app shows an error if the configured server predates the API.
 
-1. Open the Android app and enter your instance’s HTTPS address.
+1. Open **Settings → Devices → Connect my phone** in the web app. Scan the code with Parcelio on Android, or use **Open this server in Parcelio** on the same phone. You can also enter the instance’s HTTPS address yourself. Confirm the hostname.
 2. Read the device code on the phone and continue to the browser. Sign in to Parcelio, check the displayed account and matching device code, then approve the connection.
 3. Select **Open Parcelio for Android** on the approval page.
 

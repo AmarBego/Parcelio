@@ -1,6 +1,18 @@
 # Parcelio UX findings and product ideas
 
-Reviewed against v0.8.0 on 4 December 2026. The findings describe the current app. The suggested changes and examples are proposals.
+The review below records the v0.8.0 experience on 4 December 2026. The current source implements the onboarding changes, the eight household features below, and all four earlier parcel ideas. The personal trip-deadline proposal is deferred.
+
+| To do this | Start here |
+| --- | --- |
+| Invite someone or link an Access login | **Settings → Household** for the invitation, **Settings → Account** for the member’s sign-in |
+| Connect a phone or test an alert | **Settings → Devices**. The first eligible parcel also offers delivery alerts. |
+| Check a delivery text or track several boxes | Share the text to Android and review matches or select the boxes to save. |
+| Remember an order without a tracking number | **Add parcel → Waiting for a tracking number?** on web, **Order follow-ups** on Android |
+| Get help receiving a surprise | Open a private parcel and choose **Ask someone to receive it**. The recipient sees the sender, their request and the dates or carrier window the sender shared. |
+| Keep a collection code handy | Choose **Save for offline pickup** on Android. Open **Saved pickup codes** from the overview. |
+| Link the local carrier | Choose **Same parcel, another carrier** on web or **Same parcel as…** on Android. |
+| Track a return through reimbursement | Open the purchase and choose **Track a return**. Share a receipt photo to Android or attach one on the return. |
+| Report a missing delivery or share an update | Open the delivered parcel to report it missing. **Share delivery update** previews a dated message on web and Android. |
 
 ## Getting from an invitation to a useful first alert
 
@@ -32,7 +44,7 @@ A text says a parcel is being held for a fee. Share the text to Parcelio. Androi
 
 Today a parcel needs a tracking number. Let someone save “Headphones · shop promised to ship by Friday” straight after checkout. If the date passes and the order is still waiting, offer **Follow up with the shop**. When the dispatch email arrives, attach its number to that same entry and cancel the reminder. The household can use this with an order name and a date alone. [Current parcel fields](../lib/parcelio/tracking/parcel.ex)
 
-### Tell me while I still have time to make other plans
+### Deferred · Tell me while I still have time to make other plans
 
 The charger is for a trip on Friday. Let its owner choose **I need this by Friday** and ask for a heads-up on Thursday afternoon. Alert them earlier if the carrier moves its estimate past Friday. If Thursday arrives with no delivery scan, show the last confirmed update so they can decide whether to buy a spare. A delivered scan cancels the reminder. This works even for someone who has muted routine tracking alerts.
 
@@ -66,5 +78,3 @@ A friend asks when the box you sent will arrive. **Share delivery update** could
 - **Split orders.** Let a member select several tracking numbers from one message, name the order once and see “2 of 3 delivered.” Each box keeps its own ETA and scans.
 - **Marked delivered, still missing.** Bring the parcel back under **Needs attention**, copy the tracking number and last scan for support, and close it with **Found it**.
 - **Returns through to refund.** Link the return shipment to the purchase. Once the carrier records delivery to the retailer, offer a reminder to check that the money arrived.
-
-I’d fix the silent notification setup first. For the first new feature, I’d try checking a shared delivery text. The existing Android parser gives it a small starting point, and someone can judge it immediately with one real message and one parcel they already track.

@@ -41,6 +41,14 @@ Track deliveries, share parcels with your household, and get notified when thing
 - Optional OpenID Connect sign-in alongside local accounts.
 - Automatic verified backups and protected database migrations.
 
+**In the development version**
+
+- Save an order before it ships, attach its tracking number later, and get a reminder if the shop misses its dispatch date.
+- Group boxes from one purchase or link two carriers handling one parcel. Report a missing delivery and keep it in **Needs attention** until you find it.
+- Ask one person to receive a surprise, send a dated delivery update in chat, or remind the person collecting a parcel before the locker deadline.
+- Track a return through to the refund. On Android, attach a drop-off receipt or keep the photo on your phone. Save an expiring pickup code for use without reception.
+- Join from one private invitation, pair Android with a QR code, and test delivery alerts from the app. A host can optionally enable linked Cloudflare Access sign-in. [Feature locations](docs/ux-findings.md)
+
 Carrier support depends on the upstream tracking engine. Tracking detail varies by carrier, and integrations can break when carrier websites change.
 
 <br clear="right">
