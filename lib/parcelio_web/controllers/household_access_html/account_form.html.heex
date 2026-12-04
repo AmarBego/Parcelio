@@ -39,7 +39,12 @@
         maxlength="72"
         required
       />
-      <button type="button" class="text-action" data-toggle-password="join-password" aria-pressed="false">Show password</button>
+      <button
+        type="button"
+        class="text-action"
+        data-toggle-password="join-password"
+        aria-pressed="false"
+      >Show password</button>
       <.input
         :if={@kind == "recovery"}
         field={@form[:password_confirmation]}

@@ -6,6 +6,9 @@ defmodule Parcelio.Repo.Migrations.LinkAccessIdentities do
       add :access_issuer, :string
       add :access_subject, :string
     end
-    create unique_index(:users, [:access_issuer, :access_subject], name: :users_access_identity_index)
+
+    create unique_index(:users, [:access_issuer, :access_subject],
+             name: :users_access_identity_index
+           )
   end
 end

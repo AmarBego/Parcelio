@@ -139,7 +139,8 @@ defmodule Parcelio.Accounts do
     end
   end
 
-  defp valid_login?(id, {:access, identity}), do: match?(%User{id: ^id}, Parcelio.Accounts.Access.linked_user(identity))
+  defp valid_login?(id, {:access, identity}),
+    do: match?(%User{id: ^id}, Parcelio.Accounts.Access.linked_user(identity))
 
   defp valid_login?(id, {:oidc, config, subject}),
     do: Parcelio.Accounts.OIDC.linked_user?(id, config, subject)

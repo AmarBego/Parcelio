@@ -92,13 +92,24 @@ defmodule ParcelioWeb.UserLive.Login do
               do: "Confirm password",
               else: "Sign in"}</button>
           </.form>
-          <.form :if={!@confirm? && Parcelio.Accounts.Access.configuration()} for={%{}} id="access-login" action={~p"/auth/access"}>
+          <.form
+            :if={!@confirm? && Parcelio.Accounts.Access.configuration()}
+            for={%{}}
+            id="access-login"
+            action={~p"/auth/access"}
+          >
             <button type="submit" class="button">Continue with Cloudflare Access</button>
           </.form>
           <details :if={!@confirm?} id="login-recovery">
             <summary>Can’t sign in?</summary>
-            <p>Ask a household administrator for a password reset code. They can create one from your member menu in Settings.</p>
-            <p>If you are the only administrator, run <code>/app/bin/parcelio eval 'Parcelio.Release.recover_admin("your@email.example")'</code> in the application container using your Parcelio email address.</p>
+            <p>
+              Ask a household administrator for a password reset code. They can create one from your member menu in Settings.
+            </p>
+            <p>
+              If you are the only administrator, run
+              <code>/app/bin/parcelio eval 'Parcelio.Release.recover_admin("your@email.example")'</code>
+              in the application container using your Parcelio email address.
+            </p>
           </details>
           <.form :if={@oidc_label} for={%{}} id="oidc-login-form" action={~p"/auth/oidc"} class="mt-4">
             <.input :if={@confirm?} type="hidden" name="confirm" value="household" />

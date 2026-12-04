@@ -3,39 +3,79 @@ defmodule ParcelioWeb.AccessController do
   alias Parcelio.Accounts.{Access, SignInPolicy}
   alias ParcelioWeb.UserAuth
 
-  def maybe_login(%{method: "GET", path_info: ["users", "log-in"], assigns: %{current_scope: nil}} = conn, _) do
-    if get_session(conn, :skip_access_login) == true or is_nil(Access.configuration()), do: conn, else: login(conn, :automatic)
+  def maybe_login(
+        %{method: "GET", path_info: ["users", "log-in"], assigns: %{current_scope: nil}} = conn,
+        _
+      ) do
+    if get_session(conn, :skip_access_login) == true or is_nil(Access.configuration()),
+      do: conn,
+      else: login(conn, :automatic)
   end
+
   def maybe_login(conn, _), do: conn
 
-  def login(conn, _params) when not is_nil(conn.assigns.current_scope), do: redirect(conn, to: ~p"/")
+  def login(conn, _params) when not is_nil(conn.assigns.current_scope),
+    do: redirect(conn, to: ~p"/")
+
   def login(conn, mode) do
     with {:ok, identity} <- Access.verify(get_req_header(conn, "cf-access-jwt-assertion")),
          %{} = user <- Access.linked_user(identity),
          false <- SignInPolicy.protected?(user.email) do
       # Access may have renewed its application token without a fresh user interaction.
-      conn |> UserAuth.log_in_user(%{user | authenticated_at: DateTime.from_unix!(0)}, %{}, {:access, identity}) |> halt()
+      conn
+      |> UserAuth.log_in_user(
+        %{user | authenticated_at: DateTime.from_unix!(0)},
+        %{},
+        {:access, identity}
+      )
+      |> halt()
     else
-      _ when mode == :automatic -> conn
-      _ -> conn |> put_flash(:error, "Sign in to Parcelio to link your Cloudflare account.") |> redirect(to: ~p"/users/log-in")
+      _ when mode == :automatic ->
+        conn
+
+      _ ->
+        conn
+        |> put_flash(:error, "Sign in to Parcelio to link your Cloudflare account.")
+        |> redirect(to: ~p"/users/log-in")
     end
   end
 
   def link(conn, %{"identity" => %{"password" => password}}) do
     with {:ok, identity} <- Access.verify(get_req_header(conn, "cf-access-jwt-assertion")),
-         {:ok, _} <- Access.change_link(conn.assigns.current_scope, get_session(conn, :user_token), password, identity) do
+         {:ok, _} <-
+           Access.change_link(
+             conn.assigns.current_scope,
+             get_session(conn, :user_token),
+             password,
+             identity
+           ) do
       result(conn, :info, "Cloudflare sign-in linked.")
     else
-      _ -> result(conn, :error, "Could not link this identity. Confirm your password and open Parcelio through Access.")
+      _ ->
+        result(
+          conn,
+          :error,
+          "Could not link this identity. Confirm your password and open Parcelio through Access."
+        )
     end
   end
+
   def link(conn, _), do: result(conn, :error, "Enter your Parcelio password.")
+
   def unlink(conn, %{"identity" => %{"password" => password}}) do
-    case Access.change_link(conn.assigns.current_scope, get_session(conn, :user_token), password, nil) do
+    case Access.change_link(
+           conn.assigns.current_scope,
+           get_session(conn, :user_token),
+           password,
+           nil
+         ) do
       {:ok, _} -> result(conn, :info, "Cloudflare sign-in disconnected.")
       _ -> result(conn, :error, "Confirm your password to disconnect.")
     end
   end
+
   def unlink(conn, _), do: result(conn, :error, "Enter your Parcelio password.")
-  defp result(conn, kind, message), do: conn |> put_flash(kind, message) |> redirect(to: ~p"/settings/account")
+
+  defp result(conn, kind, message),
+    do: conn |> put_flash(kind, message) |> redirect(to: ~p"/settings/account")
 end

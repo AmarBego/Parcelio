@@ -137,11 +137,13 @@ defmodule ParcelioWeb.UserAuth do
 
     if token = Accounts.generate_user_session_token(user, previous, mode) do
       if mode != :renew do
-        method = case mode do
-          {:access, _} -> :access_login
-          {:oidc, _, _} -> :oidc_login
-          _ -> :local_login
-        end
+        method =
+          case mode do
+            {:access, _} -> :access_login
+            {:oidc, _, _} -> :oidc_login
+            _ -> :local_login
+          end
+
         Parcelio.SecurityEvents.record(method, :success, user.id)
       end
 
