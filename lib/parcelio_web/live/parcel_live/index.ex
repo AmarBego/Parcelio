@@ -55,6 +55,12 @@ defmodule ParcelioWeb.ParcelLive.Index do
       {:ok, %Parcelio.Tracking.Parcel{} = p} ->
         {:noreply, push_navigate(socket, to: ~p"/parcels/#{p.id}")}
 
+      {:ok, _} when action == "wait" ->
+        {:noreply,
+         socket
+         |> put_flash(:info, "Order saved. Attach its number when it ships.")
+         |> push_patch(to: ~p"/")}
+
       {:ok, _} ->
         {:noreply, socket |> load_shipments() |> put_flash(:info, "Saved.")}
 

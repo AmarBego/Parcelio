@@ -310,6 +310,67 @@ defmodule ParcelioWeb.MobileAPITest do
     assert Repo.get(Subscription, browser.id)
   end
 
+  test "paired-device requests enforce the return owner for both uploads and downloads" do
+    owner = user_scope_fixture()
+    viewer = user_scope_fixture()
+    token = paired_token(owner)
+    stranger = paired_token(viewer)
+    {:ok, purchase} = Tracking.create(owner, %{tracking_number: "PURCHASE01"})
+
+    result =
+      post(api(token), ~p"/api/v1/follow-ups/return", %{
+        "work" => %{"id" => purchase.id, "number" => "RETURN0001"}
+      })
+
+    assert %{"parcel_id" => id} = json_response(result, 200)
+
+    assert %{"returns" => [%{"id" => ^id}]} =
+             json_response(get(api(token), ~p"/api/v1/returns"), 200)
+
+    # An APP segment makes this larger than the unauthenticated JSON parser limit.
+    jpeg = <<255, 216, 255, 225, 20_002::16>> <> :binary.copy(<<0>>, 20_000) <> <<255, 217>>
+    encoded = Base.encode64(jpeg)
+    payload = Jason.encode!(%{date: "2026-12-04", image: encoded})
+    path = ~p"/api/v1/parcels/#{id}/receipt"
+
+    assert json_response(
+             put(
+               build_conn() |> put_req_header("content-type", "application/json"),
+               path,
+               payload
+             ),
+             401
+           )
+
+    assert response(
+             put(api(token) |> put_req_header("content-type", "application/json"), path, payload),
+             204
+           ) == ""
+
+    assert %{"image" => ^encoded} = json_response(get(api(token), path), 200)
+    {:ok, _} = Tracking.update(owner, id, %{visibility: :household})
+    assert json_response(get(api(stranger), path), 404)
+
+    assert json_response(
+             put(
+               api(stranger) |> put_req_header("content-type", "application/json"),
+               path,
+               payload
+             ),
+             404
+           )
+
+    assert %{"has_receipt" => false} =
+             json_response(get(api(stranger), ~p"/api/v1/parcels/#{id}"), 200)
+
+    download = get(log_in_user(build_conn(), owner.user), ~p"/parcels/#{id}/receipt")
+    assert response(download, 200) == jpeg
+    assert get_resp_header(download, "cache-control") == ["private, no-store"]
+
+    assert response(get(log_in_user(build_conn(), viewer.user), ~p"/parcels/#{id}/receipt"), 404) ==
+             ""
+  end
+
   defp subscription(endpoint) do
     {public, _} = :crypto.generate_key(:ecdh, :prime256v1)
 

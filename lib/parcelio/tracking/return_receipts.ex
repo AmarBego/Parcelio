@@ -31,7 +31,7 @@ defmodule Parcelio.Tracking.ReturnReceipts do
         on: r.parcel_id == p.id and r.owner_id == p.user_id
       )
       |> where([p], p.id == ^id)
-      |> select([_, r], r.jpeg)
+      |> select([..., r], r.jpeg)
       |> Repo.one()
     else
       _ -> nil

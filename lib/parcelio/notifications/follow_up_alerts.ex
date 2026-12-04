@@ -12,7 +12,7 @@ defmodule Parcelio.Notifications.FollowUpAlerts do
     tomorrow = Date.add(today, 1)
 
     candidates =
-      from f in FollowUp,
+      from f in FollowUps.eligible(),
         where:
           not f.notified and
             ((f.kind == "receive" and f.state == "open") or
@@ -94,11 +94,10 @@ defmodule Parcelio.Notifications.FollowUpAlerts do
       body =
         case f.kind do
           "receive" ->
-            entry.title <>
-              if(f.due_on,
-                do: " is due #{f.due_on}. Can you receive it?",
-                else: " needs someone to receive it."
-              )
+            case f.receive_window || f.due_on do
+              nil -> entry.title <> " needs someone to receive it."
+              when_due -> "#{entry.title} is due #{when_due}. Can you receive it?"
+            end
 
           "dispatch" ->
             "Follow up with the shop about #{entry.title}."

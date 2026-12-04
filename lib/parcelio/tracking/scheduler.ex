@@ -161,6 +161,9 @@ defmodule Parcelio.Tracking.Scheduler do
     start_task(state, :maintenance, fn -> Maintenance.run_worker(operation, args) end)
   end
 
+  defp start_task(%{maintenance: running} = state, :reminders, _) when not is_nil(running),
+    do: state
+
   defp start_task(state, key, fun) do
     if state[key] do
       state

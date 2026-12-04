@@ -8,6 +8,30 @@ defmodule ParcelioWeb.ParcelLive.IndexTest do
 
   setup :register_and_log_in_user
 
+  test "a member can save a promised dispatch date then attach its parcel from the overview", %{
+    conn: conn,
+    scope: scope
+  } do
+    {:ok, view, _} = live(conn, ~p"/parcels/new")
+    assert has_element?(view, "#waiting-order")
+
+    view
+    |> form("#waiting-order", work: %{name: "Headphones", date: "2026-12-04"})
+    |> render_submit()
+
+    [%{id: id}] = Parcelio.Tracking.FollowUps.list(scope)
+    {:ok, overview, _} = live(conn, ~p"/")
+    assert has_element?(overview, "#follow-up-#{id}")
+
+    overview
+    |> form("#follow-up-#{id} form[id^='work-attach-']", work: %{number: "POST00123"})
+    |> render_submit()
+
+    [parcel] = Tracking.list(scope, :active)
+    assert_redirect(overview, ~p"/parcels/#{parcel.id}")
+    assert [] == Parcelio.Tracking.FollowUps.list(scope)
+  end
+
   test "ready parcels and recipient actions have distinct groups even on a small overview", %{
     conn: conn,
     scope: scope

@@ -8,6 +8,7 @@ defmodule Parcelio.Tracking.FollowUp do
     field :kind, :string
     field :title, :string
     field :due_on, :date
+    field :receive_window, :string
     field :state, :string, default: "open"
     field :manual, :boolean, default: false
     field :revision, :integer, default: 1

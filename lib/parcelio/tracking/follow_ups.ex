@@ -8,7 +8,7 @@ defmodule Parcelio.Tracking.FollowUps do
 
   def today, do: Tracking.now() |> Time.localize() |> DateTime.to_date()
 
-  def visible(%Scope{user: user}) do
+  def eligible do
     from f in FollowUp,
       join: owner in User,
       on: owner.id == f.owner_id and owner.status == :active,
@@ -16,13 +16,18 @@ defmodule Parcelio.Tracking.FollowUps do
       on: recipient.id == f.recipient_id and recipient.status == :active,
       left_join: p in Parcel,
       on: p.id == f.parcel_id,
-      where:
-        (f.owner_id == ^user.id or f.recipient_id == ^user.id) and
-          (is_nil(f.parcel_id) or (p.user_id == f.owner_id and is_nil(p.archived_at))),
+      where: is_nil(f.parcel_id) or (p.user_id == f.owner_id and is_nil(p.archived_at)),
       where: f.kind != "receive" or p.visibility == :private,
       where:
-        f.kind != "pickup" or f.owner_id == ^user.id or
-          (p.visibility == :household and p.pickup_by_id == ^user.id),
+        f.kind != "pickup" or
+          (f.recipient_id == f.owner_id and
+             (is_nil(p.pickup_by_id) or p.pickup_by_id == f.owner_id)) or
+          (p.visibility == :household and p.pickup_by_id == f.recipient_id)
+  end
+
+  def visible(%Scope{user: user}) do
+    from [f, owner, recipient, _p] in eligible(),
+      where: f.owner_id == ^user.id or f.recipient_id == ^user.id,
       preload: [owner: owner, recipient: recipient]
   end
 
@@ -55,6 +60,7 @@ defmodule Parcelio.Tracking.FollowUps do
       title: title,
       state: f.state,
       due_on: f.due_on,
+      receive_window: f.receive_window,
       owner: owner,
       recipient: f.recipient_id == scope.user.id,
       person: User.display_name(f.recipient),
@@ -106,7 +112,24 @@ defmodule Parcelio.Tracking.FollowUps do
     end)
   end
 
-  def request_receiver(scope, id, receiver, date) do
+  def delivery_window(metadata) do
+    with from when is_binary(from) <- safe_time(metadata["expected_delivery_from"]),
+         to when is_binary(to) and to != from <- safe_time(metadata["expected_delivery"]) do
+      "#{from} – #{to}"
+    else
+      _ -> nil
+    end
+  end
+
+  defp safe_time(value) when is_binary(value) and byte_size(value) <= 40 do
+    if match?({:ok, _}, Date.from_iso8601(value)) or
+         match?({:ok, _}, NaiveDateTime.from_iso8601(value)),
+       do: Time.display(value)
+  end
+
+  defp safe_time(_), do: nil
+
+  def request_receiver(scope, id, receiver, date, share_window \\ false) do
     with {:ok, member} <- Ecto.Type.cast(:id, receiver),
          true <- member != scope.user.id,
          {:ok, date} <- optional_day(date) do
@@ -114,7 +137,12 @@ defmodule Parcelio.Tracking.FollowUps do
         with %Parcel{archived_at: nil, visibility: :private, user_id: owner} = p
              when owner == scope.user.id and p.status != "delivered" <- Tracking.get(scope, id),
              %User{} <- Repo.get_by(User, id: member, status: :active) do
-          put(p, "receive", %{recipient_id: member, state: "open", due_on: date})
+          put(p, "receive", %{
+            recipient_id: member,
+            state: "open",
+            due_on: date,
+            receive_window: if(share_window, do: delivery_window(p.metadata))
+          })
         else
           _ -> {:error, :unavailable}
         end
@@ -224,7 +252,7 @@ defmodule Parcelio.Tracking.FollowUps do
         attach(scope, id, n)
 
       {"receive", %{"id" => id, "member" => m}} ->
-        request_receiver(scope, id, m, attrs["date"])
+        request_receiver(scope, id, m, attrs["date"], attrs["window"] in ["true", "on", true])
 
       {"respond", %{"id" => id, "state" => s}} when s in ["home", "received"] ->
         respond(scope, id, s)
@@ -281,7 +309,7 @@ defmodule Parcelio.Tracking.FollowUps do
 
   defp fetch(query, id) do
     case Ecto.Type.cast(:id, id) do
-      {:ok, value} when is_integer(value) -> Repo.get(query, value)
+      {:ok, value} when value in 1..9_223_372_036_854_775_807 -> Repo.get(query, value)
       _ -> nil
     end
   end

@@ -8,6 +8,7 @@ defmodule ParcelioWeb.FollowUpComponents do
     <div class="form-stack" id={"follow-up-#{@entry.id}"}>
       <strong>{@entry.title}</strong>
       <span>{label(@entry)} {if @entry.due_on, do: "· #{@entry.due_on}"}</span>
+      <span :if={@entry.receive_window}>Delivery window · {@entry.receive_window}</span>
       <.link :if={@entry.parcel_id} navigate={~p"/parcels/#{@entry.parcel_id}"}>Open parcel</.link>
       <.work_form
         :if={@entry.kind == "dispatch" && @entry.owner}
@@ -130,6 +131,14 @@ defmodule ParcelioWeb.FollowUpComponents do
             name="work[date]"
             value={ParcelioWeb.ParcelComponents.delivery(@parcel, Parcelio.Tracking.now()).date}
             label="Expected date (optional)"
+          />
+          <.input
+            :if={window = Parcelio.Tracking.FollowUps.delivery_window(@parcel.metadata)}
+            name="work[window]"
+            type="checkbox"
+            value="true"
+            checked
+            label={"Include carrier window · #{window}"}
           />
         </.work_form>
       </details>

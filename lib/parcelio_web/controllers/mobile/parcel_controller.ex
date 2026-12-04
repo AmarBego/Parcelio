@@ -179,6 +179,7 @@ defmodule ParcelioWeb.Mobile.ParcelController do
       delivery_label: if(delivery.exact, do: delivery.label),
       delivery_detail: ParcelComponents.delivery_subtitle(delivery, now),
       delivery_date: delivery.date,
+      delivery_window: Parcelio.Tracking.FollowUps.delivery_window(parcel.metadata),
       delivery_notice: notice,
       overview_group: ParcelComponents.shipment_group(parcel, delivery, alerts),
       overview_alerts: alerts,
