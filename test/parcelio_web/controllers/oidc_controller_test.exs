@@ -255,7 +255,8 @@ defmodule ParcelioWeb.OIDCControllerTest do
           [claims: %{"auth_time" => nil}],
           [claims: %{"auth_time" => System.system_time(:second) - 1000}],
           [claims: %{"aud" => "another-client"}],
-          [signing_key: new_key()]
+          [signing_key: new_key()],
+          [ineligible_signer: new_key()]
         ] do
       stub_provider(key: key)
       login = post(build_conn(), ~p"/auth/oidc")
@@ -326,7 +327,16 @@ defmodule ParcelioWeb.OIDCControllerTest do
 
         {"GET", "/keys"} ->
           assert get_req_header(conn, "authorization") == []
-          Req.Test.json(conn, %{keys: [public]})
+
+          other =
+            if k = opts[:ineligible_signer] do
+              {_, enc} = k |> JOSE.JWK.to_public() |> JOSE.JWK.to_map()
+              [Map.put(enc, "use", "enc")]
+            else
+              []
+            end
+
+          Req.Test.json(conn, %{keys: [public | other]})
 
         {"POST", "/token"} ->
           assert get_req_header(conn, "authorization") == [
@@ -362,7 +372,7 @@ defmodule ParcelioWeb.OIDCControllerTest do
 
           {_, jwt} =
             opts
-            |> Keyword.get(:signing_key, key)
+            |> Keyword.get(:signing_key, opts[:ineligible_signer] || key)
             |> JOSE.JWT.sign(%{"alg" => "ES256"}, claims)
             |> JOSE.JWS.compact()
 

@@ -204,9 +204,15 @@ defmodule Parcelio.Accounts.OIDC do
              provider.id_token_signing_alg_values_supported,
              &(&1 in @signing_algorithms)
            ),
-         {:ok, {%JOSE.JWK{} = keys, _, %{"keys" => key_set}}} <-
+         {:ok, {_, _, %{"keys" => key_set}}} <-
            ProviderConfiguration.load_jwks_raw(provider.jwks_uri, @request_opts),
-         true <- is_list(key_set) and Enum.any?(key_set, &signing_key?/1) do
+         true <- is_list(key_set),
+         [_ | _] = signing_keys <-
+           Enum.filter(
+             key_set,
+             &(signing_key?(&1) and Map.get(&1, "alg", hd(algorithms)) in algorithms)
+           ) do
+      keys = JOSE.JWK.from_map(%{"keys" => signing_keys})
       {:ok, %{provider | id_token_signing_alg_values_supported: algorithms}, keys}
     else
       _ -> {:error, :provider_unavailable}
