@@ -37,7 +37,7 @@ defmodule Parcelio.AccountsTest do
     assert {:ok, {updated, tokens}} =
              Accounts.update_user_password(user, %{password: "A replacement password"})
 
-    assert MapSet.new(tokens, & &1.token) == MapSet.new([first, second])
+    assert tokens == [%{account_id: user.id}]
     refute Accounts.get_user_by_session_token(first)
     refute Accounts.get_user_by_session_token(second)
     refute Accounts.get_user_by_email_and_password(user.email, valid_user_password())
@@ -85,6 +85,15 @@ defmodule Parcelio.AccountsTest do
       assert {:error, changeset} = register(%{email: unique_user_email(), password: password})
       assert errors_on(changeset).password
     end
+  end
+
+  test "pruning removes expired browser sessions and preserves current logins" do
+    user = user_fixture()
+    old = Accounts.generate_user_session_token(user)
+    current = Accounts.generate_user_session_token(user)
+    offset_user_token(old, -15, :day)
+    assert {1, _} = Accounts.prune_expired_sessions()
+    assert Accounts.get_user_by_session_token(current)
   end
 
   defp register(attrs) do

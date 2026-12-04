@@ -45,18 +45,30 @@ defmodule Parcelio.Accounts do
   def revoke_credentials(user_id) do
     revoke_issued_grants(user_id)
     sessions = session_query(user_id)
-    tokens = Repo.all(sessions)
     Repo.delete_all(sessions)
     Repo.delete_all(from s in Parcelio.Notifications.Subscription, where: s.user_id == ^user_id)
     Repo.delete_all(from l in HouseholdLink, where: l.user_id == ^user_id and l.kind == :recovery)
-    tokens
+    [%{account_id: user_id}]
   end
 
   def revoke_browser_sessions(user_id) do
     query = from t in session_query(user_id), where: t.context in ["session", "retired_session"]
-    current = Repo.all(from t in query, where: t.context == "session", select: %{token: t.token})
     Repo.delete_all(query)
-    current
+    [%{account_id: user_id}]
+  end
+
+  def prune_expired_sessions do
+    expired =
+      from t in UserToken,
+        where:
+          (t.context == "session" and t.inserted_at <= ago(14, "day")) or
+            (t.context in ["retired_session", "session"] and t.family_started_at <= ago(30, "day")) or
+            (t.context == "mobile_session" and t.inserted_at <= ago(90, "day")) or
+            (t.context == "mobile_pairing" and t.inserted_at <= ago(5, "minute")),
+        limit: 200,
+        select: t.id
+
+    Repo.delete_all(from t in UserToken, where: t.id in subquery(expired))
   end
 
   defp session_query(user_id), do: from(t in UserToken, where: t.user_id == ^user_id)

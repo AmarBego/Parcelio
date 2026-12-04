@@ -33,6 +33,7 @@ defmodule Parcelio.Tracking.Scheduler do
 
   @impl true
   def init(_) do
+    Process.send_after(self(), :prune_auth_tokens, 60_000)
     send(self(), :catalog)
     Process.send_after(self(), :tick, @tick_ms)
 
@@ -64,6 +65,12 @@ defmodule Parcelio.Tracking.Scheduler do
   end
 
   @impl true
+  def handle_info(:prune_auth_tokens, state) do
+    if is_nil(state.maintenance), do: Parcelio.Accounts.prune_expired_sessions()
+    Process.send_after(self(), :prune_auth_tokens, 60_000)
+    {:noreply, state}
+  end
+
   def handle_info(:tick, state) do
     Process.send_after(self(), :tick, @tick_ms)
 

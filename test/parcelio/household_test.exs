@@ -123,7 +123,8 @@ defmodule Parcelio.HouseholdTest do
     assert {:ok, digest} = Household.exchange(:recovery, second)
     attrs = %{password: "Replacement password", password_confirmation: "Replacement password"}
 
-    assert {:ok, {updated, [%{token: ^token}]}} = Household.reset_password(digest, attrs)
+    assert {:ok, {updated, [%{account_id: account_id}]}} = Household.reset_password(digest, attrs)
+    assert account_id == member.user.id
     assert updated.id == member.user.id
     refute Accounts.get_user_by_session_token(token)
     refute Repo.get(Identity, identity.id)

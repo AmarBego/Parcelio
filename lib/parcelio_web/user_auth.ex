@@ -187,8 +187,16 @@ defmodule ParcelioWeb.UserAuth do
   Disconnects existing sockets for the given tokens.
   """
   def disconnect_sessions(tokens) do
-    Enum.each(tokens, fn %{token: token} ->
-      ParcelioWeb.Endpoint.broadcast(user_session_topic(token), "disconnect", %{})
+    Enum.each(tokens, fn
+      %{account_id: id} ->
+        Phoenix.PubSub.broadcast(
+          Parcelio.PubSub,
+          "browser_account:#{id}",
+          :browser_credentials_changed
+        )
+
+      %{token: token} ->
+        ParcelioWeb.Endpoint.broadcast(user_session_topic(token), "disconnect", %{})
     end)
   end
 
@@ -247,6 +255,11 @@ defmodule ParcelioWeb.UserAuth do
 
   defp revalidate_live_session(socket, token) do
     if Phoenix.LiveView.connected?(socket) do
+      Phoenix.PubSub.subscribe(
+        Parcelio.PubSub,
+        "browser_account:#{socket.assigns.current_scope.user.id}"
+      )
+
       Process.send_after(self(), :check_account_session, 15_000)
 
       socket
@@ -259,6 +272,10 @@ defmodule ParcelioWeb.UserAuth do
         validate_live_session(socket, token)
       end)
       |> Phoenix.LiveView.attach_hook(:account_expiration, :handle_info, fn
+        :browser_credentials_changed, socket ->
+          {_, checked} = validate_live_session(socket, token)
+          {:halt, checked}
+
         :check_account_session, socket ->
           case validate_live_session(socket, token) do
             {:cont, socket} ->
