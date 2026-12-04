@@ -1,6 +1,18 @@
 import Config
 
 config :parcelio,
+       :oidc_required_emails,
+       System.get_env("PARCELIO_OIDC_REQUIRED_EMAILS", "")
+       |> String.split(",", trim: true)
+       |> Enum.map(&String.downcase(String.trim(&1)))
+
+config :parcelio,
+       :oidc_required_acr,
+       System.get_env("PARCELIO_OIDC_REQUIRED_ACR", "")
+       |> String.split(",", trim: true)
+       |> Enum.map(&String.trim/1)
+
+config :parcelio,
        :oidc_private_origins,
        System.get_env("PARCELIO_OIDC_PRIVATE_ORIGINS", "")
        |> String.split(",", trim: true)

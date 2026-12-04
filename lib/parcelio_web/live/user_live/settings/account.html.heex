@@ -9,6 +9,14 @@
   </div>
 
   <.settings_section id="account-security" title="Sign-in" rows>
+    <.form
+      :if={Parcelio.Accounts.SignInPolicy.protected?(@current_scope.user.email)}
+      id="account-confirm-oidc"
+      action={~p"/auth/oidc"}
+      for={%{}}
+    >
+      <button class="button button-secondary">Confirm with your identity provider</button>
+    </.form>
     <.settings_link id="change-password" page={:password} icon="hero-lock-closed" />
     <.settings_link
       :if={@administrator?}

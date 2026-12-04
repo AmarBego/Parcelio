@@ -20,7 +20,8 @@ defmodule Parcelio.Accounts.MobileDevices do
   def valid_nonce?(_), do: false
 
   def approve(%Scope{user: %User{} = user}, challenge) do
-    if valid_nonce?(challenge) do
+    if valid_nonce?(challenge) and
+         Parcelio.Accounts.SignInPolicy.allowed?(user.email, user.auth_method, user.auth_acr) do
       Repo.transact(
         fn ->
           case Repo.get(User, user.id) do
@@ -33,7 +34,13 @@ defmodule Parcelio.Accounts.MobileDevices do
               |> Repo.delete_all()
 
               code = nonce()
-              Repo.insert!(token(user.id, @pairing, digest([code, challenge])))
+
+              Repo.insert!(%{
+                token(user.id, @pairing, digest([code, challenge]))
+                | auth_method: user.auth_method,
+                  auth_acr: user.auth_acr
+              })
+
               {:ok, code}
 
             _ ->
@@ -71,7 +78,13 @@ defmodule Parcelio.Accounts.MobileDevices do
           %UserToken{} = pairing ->
             Repo.delete!(pairing)
             credential = nonce()
-            Repo.insert!(token(pairing.user_id, @session, digest(credential)))
+
+            Repo.insert!(%{
+              token(pairing.user_id, @session, digest(credential))
+              | auth_method: pairing.auth_method,
+                auth_acr: pairing.auth_acr
+            })
+
             {:ok, credential}
 
           nil ->
@@ -88,10 +101,15 @@ defmodule Parcelio.Accounts.MobileDevices do
              from t in valid_sessions(),
                join: u in assoc(t, :user),
                where: t.token == ^digest(credential) and u.status == :active,
-               select: {t.id, u}
+               select: {t.id, %{u | auth_method: t.auth_method, auth_acr: t.auth_acr}}
            ) do
-        {id, user} -> {:ok, id, Scope.for_user(user)}
-        nil -> :error
+        {id, user} ->
+          if Parcelio.Accounts.SignInPolicy.allowed?(user.email, user.auth_method, user.auth_acr),
+            do: {:ok, id, Scope.for_user(user)},
+            else: :error
+
+        nil ->
+          :error
       end
     else
       :error

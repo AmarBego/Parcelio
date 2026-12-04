@@ -49,6 +49,9 @@ defmodule ParcelioWeb.MobileDeviceController do
       Accounts.recent_authentication?(scope) ->
         {:ok, scope}
 
+      Parcelio.Accounts.SignInPolicy.protected?(scope.user.email) ->
+        {:error, :password}
+
       is_binary(password) and byte_size(password) <= 1024 and
           HouseholdRateLimit.allow?({:mobile_pairing, scope.user.id}) ->
         case Accounts.get_user_by_email_and_password(scope.user.email, password) do

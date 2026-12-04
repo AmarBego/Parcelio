@@ -82,11 +82,24 @@ defmodule Parcelio.Accounts do
   def generate_user_session_token(user, previous \\ nil, mode \\ :login) do
     {token, record} = UserToken.build_session_token(user)
 
+    record =
+      case mode do
+        {:oidc, _, _} -> %{record | auth_method: "oidc", auth_acr: user.auth_acr}
+        :renew -> %{record | auth_method: user.auth_method, auth_acr: user.auth_acr}
+        :login -> record
+      end
+
     Repo.transact(
       fn ->
         with %User{status: :active, hashed_password: hash, role: role}
              when hash == user.hashed_password and role == user.role <- Repo.get(User, user.id),
              true <- valid_login?(user.id, mode),
+             true <-
+               Parcelio.Accounts.SignInPolicy.allowed?(
+                 user.email,
+                 record.auth_method,
+                 record.auth_acr
+               ),
              {:ok, record} <- rotate_parent(record, previous, mode) do
           Repo.insert!(record)
           {:ok, token}
@@ -149,7 +162,15 @@ defmodule Parcelio.Accounts do
 
   def get_user_by_session_token(token) do
     {:ok, query} = UserToken.verify_session_token_query(token)
-    Repo.one(query)
+
+    case Repo.one(query) do
+      {user, _} = result ->
+        if Parcelio.Accounts.SignInPolicy.allowed?(user.email, user.auth_method, user.auth_acr),
+          do: result
+
+      _ ->
+        nil
+    end
   end
 
   def delete_user_session_token(token) do

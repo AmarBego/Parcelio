@@ -14,6 +14,8 @@ defmodule Parcelio.Accounts.User do
     field :polling_mode, Ecto.Enum, values: [:adaptive, :fixed], default: :adaptive
     field :notification_preferences, :map, default: %{}
     field :confirmed_at, :utc_datetime
+    field :auth_method, :string, virtual: true, default: "password"
+    field :auth_acr, :string, virtual: true
     field :authenticated_at, :utc_datetime, virtual: true
 
     timestamps(type: :utc_datetime)

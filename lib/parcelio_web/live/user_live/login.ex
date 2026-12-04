@@ -13,7 +13,8 @@ defmodule ParcelioWeb.UserLive.Login do
      assign(socket,
        page_title: "Confirm your password",
        confirm?: true,
-       oidc_label: nil,
+       oidc_label:
+         if(Parcelio.Accounts.SignInPolicy.protected?(user.email), do: "your identity provider"),
        form: to_form(%{"email" => user.email}, as: :user)
      )}
   end
@@ -51,13 +52,14 @@ defmodule ParcelioWeb.UserLive.Login do
         </div>
         <div class="login-content">
           <Layouts.brand />
-          <h1>{if @confirm?, do: "Confirm your password.", else: "Welcome back."}</h1>
+          <h1>{if @confirm?, do: "Confirm your sign-in.", else: "Welcome back."}</h1>
           <p>
             {if @confirm?,
               do: "Confirm it to continue managing your household.",
               else: "Sign in to view your parcel tracker."}
           </p>
           <.form
+            :if={!@confirm? || !@oidc_label}
             for={@form}
             id="login-form"
             action={~p"/users/log-in"}
@@ -91,6 +93,7 @@ defmodule ParcelioWeb.UserLive.Login do
               else: "Sign in"}</button>
           </.form>
           <.form :if={@oidc_label} for={%{}} id="oidc-login-form" action={~p"/auth/oidc"} class="mt-4">
+            <.input :if={@confirm?} type="hidden" name="confirm" value="household" />
             <button type="submit" class="button button-secondary login-submit">
               Continue with {@oidc_label}
             </button>

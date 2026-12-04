@@ -12,6 +12,8 @@ defmodule Parcelio.Accounts.UserToken do
     field :session_family, :binary
     field :family_started_at, :utc_datetime
     field :context, :string
+    field :auth_method, :string, default: "password"
+    field :auth_acr, :string
     field :authenticated_at, :utc_datetime
     belongs_to :user, Parcelio.Accounts.User
 
@@ -41,8 +43,16 @@ defmodule Parcelio.Accounts.UserToken do
     token = :crypto.strong_rand_bytes(@rand_size)
     dt = user.authenticated_at || DateTime.utc_now(:second)
     now = DateTime.utc_now(:second)
-    {token, %UserToken{token: token, context: "session", user_id: user.id, authenticated_at: dt,
-                      session_family: :crypto.strong_rand_bytes(32), family_started_at: now}}
+
+    {token,
+     %UserToken{
+       token: token,
+       context: "session",
+       user_id: user.id,
+       authenticated_at: dt,
+       session_family: :crypto.strong_rand_bytes(32),
+       family_started_at: now
+     }}
   end
 
   @doc """
@@ -59,8 +69,14 @@ defmodule Parcelio.Accounts.UserToken do
         join: user in assoc(token, :user),
         where:
           token.inserted_at > ago(@session_validity_in_days, "day") and
-          token.family_started_at > ago(30, "day") and user.status == :active,
-        select: {%{user | authenticated_at: token.authenticated_at}, token.inserted_at}
+            token.family_started_at > ago(30, "day") and user.status == :active,
+        select:
+          {%{
+             user
+             | authenticated_at: token.authenticated_at,
+               auth_method: token.auth_method,
+               auth_acr: token.auth_acr
+           }, token.inserted_at}
 
     {:ok, query}
   end

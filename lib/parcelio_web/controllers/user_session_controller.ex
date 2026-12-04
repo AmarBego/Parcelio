@@ -41,7 +41,9 @@ defmodule ParcelioWeb.UserSessionController do
         invalid_credentials(conn)
 
       user ->
-        UserAuth.log_in_user(conn, user, params)
+        if Parcelio.Accounts.SignInPolicy.protected?(user.email),
+          do: invalid_credentials(conn),
+          else: UserAuth.log_in_user(conn, user, params)
     end
   end
 
@@ -56,7 +58,8 @@ defmodule ParcelioWeb.UserSessionController do
   def update_password(conn, %{"user" => %{"current_password" => current_password} = params}) do
     user = conn.assigns.current_scope.user
 
-    with true <- Accounts.User.valid_password?(user, current_password),
+    with true <- Parcelio.Accounts.SignInPolicy.fresh_for_changes?(conn.assigns.current_scope),
+         true <- Accounts.User.valid_password?(user, current_password),
          {:ok, {user, tokens}} <- Accounts.update_user_password(user, params) do
       UserAuth.disconnect_sessions(tokens)
 

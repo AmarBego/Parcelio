@@ -72,7 +72,9 @@ defmodule Parcelio.Accounts.OIDC do
       authorization_options(attempt, callback)
       |> Map.merge(%{scopes: ["openid"], state: attempt.state})
 
-    opts = Map.put(opts, :url_extension, [{"max_age", "0"}, {"prompt", "login"}])
+    acr = Application.get_env(:parcelio, :oidc_required_acr, [])
+    params = if acr == [], do: [], else: [{"acr_values", Enum.join(acr, " ")}]
+    opts = Map.put(opts, :url_extension, [{"max_age", "0"}, {"prompt", "login"} | params])
 
     with true <- Settings.https_url?(callback),
          {:ok, ctx} <- context(config),
@@ -111,7 +113,8 @@ defmodule Parcelio.Accounts.OIDC do
          {:ok, authenticated_at} <- DateTime.from_unix(auth_time),
          true <- valid_subject?(subject),
          true <- authorized_party?(claims, config.client_id) do
-      {:ok, subject, authenticated_at}
+      {:ok, subject, authenticated_at,
+       if(is_binary(claims["acr"]) and byte_size(claims["acr"]) <= 512, do: claims["acr"])}
     else
       _ -> {:error, :invalid_sign_in}
     end

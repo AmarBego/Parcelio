@@ -355,6 +355,25 @@ defmodule ParcelioWeb.OIDCControllerTest do
     refute_received :provider_load
   end
 
+  test "host policy rejects existing password logins and requires the configured signed assurance",
+       context do
+    user = context.admin
+    token = Parcelio.Accounts.generate_user_session_token(user)
+
+    original =
+      for key <- [:oidc_required_emails, :oidc_required_acr],
+          do: {key, Application.get_env(:parcelio, key, [])}
+
+    on_exit(fn -> Enum.each(original, fn {k, v} -> Application.put_env(:parcelio, k, v) end) end)
+    Application.put_env(:parcelio, :oidc_required_emails, [user.email])
+    Application.put_env(:parcelio, :oidc_required_acr, ["urn:example:mfa"])
+    refute Parcelio.Accounts.get_user_by_session_token(token)
+    refute Parcelio.Accounts.generate_user_session_token(user)
+    refute Parcelio.Accounts.SignInPolicy.allowed?(user.email, "oidc", nil)
+    assert Parcelio.Accounts.SignInPolicy.allowed?(user.email, "oidc", "urn:example:mfa")
+    assert Parcelio.Accounts.generate_user_session_token(context.member)
+  end
+
   defp enable(scope) do
     {:ok, config} = OIDC.save_settings(scope, @attrs, @secret)
     config

@@ -267,6 +267,11 @@
               </div>
             <% :member_action -> %>
               <%= cond do %>
+                <% !@recent? and Parcelio.Accounts.SignInPolicy.protected?(@current_scope.user.email) -> %>
+                  <.form for={%{}} id="household-confirm-oidc" action={~p"/auth/oidc"}>
+                    <.input type="hidden" name="confirm" value="household" />
+                    <button class="button button-primary">Confirm with your identity provider</button>
+                  </.form>
                 <% !@recent? -> %>
                   <.form
                     for={@password_form}

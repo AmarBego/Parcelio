@@ -52,7 +52,30 @@ defmodule ParcelioWeb.OIDCController do
       else: send_resp(conn, :too_many_requests, "Try again in a minute.")
   end
 
-  def start(conn, _), do: redirect(conn, to: ~p"/")
+  def start(conn, params) do
+    user = conn.assigns.current_scope.user
+
+    if Parcelio.Accounts.SignInPolicy.protected?(user.email) do
+      target =
+        case params do
+          %{"challenge" => challenge, "state" => state} ->
+            if Parcelio.Accounts.MobileDevices.valid_nonce?(challenge) and
+                 Parcelio.Accounts.MobileDevices.valid_nonce?(state),
+               do: ~p"/mobile/authorize?#{%{challenge: challenge, state: state}}",
+               else: ~p"/"
+
+          %{"confirm" => "household"} ->
+            ~p"/settings/household"
+
+          _ ->
+            ~p"/settings/account"
+        end
+
+      conn |> put_session(:user_return_to, target) |> begin_attempt({:reauth, user.id})
+    else
+      redirect(conn, to: ~p"/")
+    end
+  end
 
   def link(conn, %{"identity" => %{"password" => password}}) do
     scope = conn.assigns.current_scope
@@ -98,9 +121,9 @@ defmodule ParcelioWeb.OIDCController do
     with %{mode: mode} <- attempt,
          true <- appropriate_session?(scope, mode),
          %OIDC.Settings{} = config <- OIDC.enabled_settings(),
-         {:ok, subject, authenticated_at} <-
+         {:ok, subject, authenticated_at, acr} <-
            OIDC.finish_login(config, attempt, callback_url(), params) do
-      complete(conn, config, mode, subject, authenticated_at, attempt[:link_session])
+      complete(conn, config, mode, subject, {authenticated_at, acr}, attempt[:link_session])
     else
       _ ->
         failure(
@@ -113,6 +136,7 @@ defmodule ParcelioWeb.OIDCController do
 
   defp appropriate_session?(nil, :login), do: true
   defp appropriate_session?(%{user: %{id: id}}, {:link, id}), do: true
+  defp appropriate_session?(%{user: %{id: id}}, {:reauth, id}), do: true
   defp appropriate_session?(_, _), do: false
 
   defp begin_attempt(conn, mode) do
@@ -140,15 +164,26 @@ defmodule ParcelioWeb.OIDCController do
     end
   end
 
-  defp complete(conn, config, :login, subject, authenticated_at, _session) do
+  defp complete(conn, config, mode, subject, {authenticated_at, acr}, session)
+       when mode == :login or elem(mode, 0) == :reauth do
     case OIDC.account_for(config, subject) do
-      %User{} = user ->
-        UserAuth.log_in_user(
-          conn,
-          %{user | authenticated_at: authenticated_at},
-          %{},
-          {:oidc, config, subject}
-        )
+      %User{id: id} = user
+      when mode == :login or (mode == {:reauth, id} and is_binary(session)) ->
+        if Parcelio.Accounts.SignInPolicy.allowed?(user.email, "oidc", acr) and
+             (mode == :login or session == get_session(conn, :user_token)) do
+          UserAuth.log_in_user(
+            conn,
+            %{user | authenticated_at: authenticated_at, auth_acr: acr},
+            %{},
+            {:oidc, config, subject}
+          )
+        else
+          failure(
+            conn,
+            :login,
+            "Your sign-in did not meet the account’s identity-provider policy."
+          )
+        end
 
       _ ->
         failure(
@@ -179,7 +214,8 @@ defmodule ParcelioWeb.OIDCController do
        when is_binary(password) and byte_size(password) in 1..1_024 do
     %{id: id, email: email} = conn.assigns.current_scope.user
 
-    with true <- HouseholdRateLimit.allow?({:oidc_password, id}),
+    with true <- Parcelio.Accounts.SignInPolicy.fresh_for_changes?(conn.assigns.current_scope),
+         true <- HouseholdRateLimit.allow?({:oidc_password, id}),
          %User{id: ^id} <- Accounts.get_user_by_email_and_password(email, password) do
       :ok
     else

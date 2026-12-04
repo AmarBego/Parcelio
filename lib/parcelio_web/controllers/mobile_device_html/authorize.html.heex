@@ -7,6 +7,23 @@
     <p>Compare this code with the one on your Android device before approving.</p>
     <strong id="pairing-comparison-code">{String.slice(@form[:challenge].value, 0, 8)}</strong>
     <.form
+      :if={
+        @confirm_password? and
+          Parcelio.Accounts.SignInPolicy.protected?(@current_scope.user.email)
+      }
+      for={%{}}
+      id="android-confirm-oidc"
+      action={~p"/auth/oidc"}
+    >
+      <.input type="hidden" name="challenge" value={@form[:challenge].value} />
+      <.input type="hidden" name="state" value={@form[:state].value} />
+      <button class="button button-primary">Confirm with your identity provider</button>
+    </.form>
+    <.form
+      :if={
+        !@confirm_password? or
+          !Parcelio.Accounts.SignInPolicy.protected?(@current_scope.user.email)
+      }
       for={@form}
       id="approve-android-pairing"
       action={~p"/mobile/authorize"}

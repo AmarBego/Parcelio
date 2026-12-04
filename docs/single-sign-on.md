@@ -18,6 +18,14 @@ Using an account recovery link clears that account’s external identity link as
 
 The saved client secret is encrypted with material derived from `SECRET_KEY_BASE`. Keep the original deployment secret as part of [disaster recovery](recovery.md). If your origin changes, update the callback URL at the identity provider.
 
+## Require provider sign-in for selected accounts
+
+First link and test the external identity for each account. On the host, set `PARCELIO_OIDC_REQUIRED_EMAILS` to their comma-separated Parcelio email addresses and recreate the app container. Existing password-authenticated browsers and Android credentials for those accounts lose access. Pair devices again after provider sign-in. Other members can continue using their local passwords. The host controls this policy independently of household administrators.
+
+Configure MFA for the Parcelio client at the provider. To require explicit evidence of a particular authentication method, set `PARCELIO_OIDC_REQUIRED_ACR` to the exact comma-separated authentication-context values your provider signs for MFA. Protected sign-ins must present an accepted `acr`. Confirm again with the provider when an administrator action or pairing requires fresh authentication.
+
+For host-controlled recovery, temporarily remove only the affected email from the required list and recreate the container, use the administrator recovery procedure or a household recovery code, link and verify the intended identity, then restore the policy. Changing the provider or recovering the account may require this procedure.
+
 ## Android and reverse proxies
 
 The Android app opens Parcelio sign-in in your browser. After single sign-on, the usual device approval still applies. The app receives a revocable Parcelio device token. It never receives the identity provider’s client secret or tokens.
