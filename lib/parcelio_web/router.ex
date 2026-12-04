@@ -50,6 +50,11 @@ defmodule ParcelioWeb.Router do
 
   pipeline :mobile_device do
     plug :require_device
+
+    plug Plug.Parsers,
+      parsers: [:urlencoded, :multipart, :json],
+      pass: ["*/*"],
+      json_decoder: Phoenix.json_library()
   end
 
   scope "/api", ParcelioWeb.Mobile do

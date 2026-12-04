@@ -140,6 +140,26 @@ defmodule ParcelioWeb.MobileAPITest do
     assert is_binary(due)
   end
 
+  test "authenticated parcel uploads keep the API body limit independently of public sign-in" do
+    payload =
+      Jason.encode!(%{parcel: %{tracking_number: "MOBILEBODY01"}}) <>
+        String.duplicate(" ", 17_000)
+
+    send_body = fn conn ->
+      conn
+      |> put_req_header("content-type", "application/json")
+      |> post(~p"/api/v1/parcels", payload)
+    end
+
+    assert %{"error" => "device_unauthorized"} =
+             build_conn() |> send_body.() |> json_response(401)
+
+    token = paired_token(user_scope_fixture())
+
+    assert %{"parcel" => %{"tracking_number" => "MOBILEBODY01"}} =
+             api(token) |> send_body.() |> json_response(201)
+  end
+
   test "the inbox and detail share the site's delivery estimate" do
     scope = user_scope_fixture()
     token = paired_token(scope)

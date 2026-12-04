@@ -26,15 +26,29 @@ defmodule ParcelioWeb.RequestParsers do
 
   @impl true
   def call(conn, parsers) do
-    kind =
-      case decoded_path(conn) do
-        ["api" | _] -> :api
-        [area | _] when area in ["auth", "household", "mobile", "users"] -> :form
-        ["settings", "account", "single-sign-on"] -> :form
-        _ -> :other
-      end
+    case {conn.method, decoded_path(conn)} do
+      # The mobile_device pipeline reads these bodies after authenticating the device.
+      {"POST", ["api", "v1", "parcels"]} ->
+        conn
 
-    Plug.Parsers.call(conn, Map.fetch!(parsers, kind))
+      {"PUT", ["api", "v1", "notifications", "subscription"]} ->
+        conn
+
+      {_, ["api", "v1", "session", "exchange"]} ->
+        Plug.Parsers.call(conn, parsers.api)
+
+      {_, ["users", "delivery-intelligence", "key"]} ->
+        Plug.Parsers.call(conn, parsers.other)
+
+      {_, [area | _]} when area in ["auth", "household", "mobile", "users"] ->
+        Plug.Parsers.call(conn, parsers.form)
+
+      {_, ["settings", "account", "single-sign-on"]} ->
+        Plug.Parsers.call(conn, parsers.form)
+
+      _ ->
+        Plug.Parsers.call(conn, parsers.other)
+    end
   end
 
   def read_body(conn, options) do
