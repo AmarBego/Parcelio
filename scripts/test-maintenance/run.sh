@@ -75,14 +75,26 @@ expect_failure() {
 "${target_stack[@]}" up --no-build --pull never -d --wait --wait-timeout 60
 wait_ready "${target_stack[@]}"
 origin="http://$("${target_stack[@]}" port app 4000)"
-page=$(curl -fsSL "$origin/")
+redirect=$(curl -sS --max-time 5 -H "Host: $PHX_HOST" -o /dev/null -w '%{http_code} %{redirect_url}' "$origin/")
+if [[ "$redirect" != "301 https://$PHX_HOST/" ]]; then
+  echo "Expected the public page to redirect to HTTPS, got $redirect" >&2
+  exit 1
+fi
+
+# Exercise the origin as a TLS-terminating proxy on its trusted loopback peer.
+proxy_get() {
+  "${target_stack[@]}" exec -T app curl -fsSL --max-redirs 4 --max-time 10 \
+    -H 'X-Forwarded-Proto: https' -H "Host: $PHX_HOST" "http://127.0.0.1:4000$1"
+}
+
+page=$(proxy_get /)
 if [[ "$page" != *'<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials"'* ]]; then
   echo "The release page must link to the stable PWA manifest URL with credentials" >&2
   exit 1
 fi
-[[ "$(curl -fsS "$origin/manifest.webmanifest" | json_field display)" == "standalone" ]]
+[[ "$(proxy_get /manifest.webmanifest | json_field display)" == "standalone" ]]
 for asset in images/parcelio-192.png images/parcelio-512.png sw.js; do
-  curl -fsS "$origin/$asset" >/dev/null
+  proxy_get "/$asset" >/dev/null
 done
 "${target_stack[@]}" exec -T app sh -ec '! pgrep -x epmd'
 "${target_stack[@]}" exec -T app curl -fsS --retry 15 --retry-all-errors --retry-delay 1 --max-time 3 \
