@@ -29,7 +29,9 @@ defmodule ParcelioWeb.HouseholdAccessTest do
     assert form.status == 200
 
     assert LazyHTML.from_document(form.resp_body)
-           |> LazyHTML.query("#household-account-form")
+           |> LazyHTML.query(
+             "#household-account-form #toggle-join-password[aria-controls='join-password']"
+           )
            |> Enum.count() == 1
 
     result =

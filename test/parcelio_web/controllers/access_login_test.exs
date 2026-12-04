@@ -1,8 +1,33 @@
 defmodule ParcelioWeb.AccessLoginTest do
   use ParcelioWeb.ConnCase
   import Parcelio.AccountsFixtures
+  import Phoenix.LiveViewTest, only: [live: 2, has_element?: 2]
   alias Parcelio.Accounts
   alias Parcelio.Accounts.Access
+
+  test "configured Access is available from sign-in and has its own password field in Account", %{
+    conn: conn
+  } do
+    user = user_fixture()
+    previous = Application.fetch_env(:parcelio, :access_identity)
+    on_exit(fn -> restore(:access_identity, previous) end)
+
+    Application.put_env(
+      :parcelio,
+      :access_identity,
+      {"parcelio-test.cloudflareaccess.com", String.duplicate("1", 64)}
+    )
+
+    {:ok, login, _} = live(conn, ~p"/users/log-in")
+    assert has_element?(login, "#access-login[action='/auth/access'] button[type='submit']")
+
+    {:ok, account, _} = conn |> log_in_user(user) |> live(~p"/settings/account")
+
+    assert has_element?(
+             account,
+             "#access-identity-form[action='/auth/access/link'] #access-identity_password[name='identity[password]']"
+           )
+  end
 
   test "a previously linked Access assertion opens the account, respects logout and cannot replace required OIDC" do
     scope = user_scope_fixture()

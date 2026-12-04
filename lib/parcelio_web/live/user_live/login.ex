@@ -92,31 +92,42 @@ defmodule ParcelioWeb.UserLive.Login do
               do: "Confirm password",
               else: "Sign in"}</button>
           </.form>
-          <.form
-            :if={!@confirm? && Parcelio.Accounts.Access.configuration()}
-            for={%{}}
-            id="access-login"
-            action={~p"/auth/access"}
+          <div
+            :if={@oidc_label || (!@confirm? && Parcelio.Accounts.Access.configuration())}
+            class="login-providers"
           >
-            <button type="submit" class="button">Continue with Cloudflare Access</button>
-          </.form>
-          <details :if={!@confirm?} id="login-recovery">
-            <summary>Can’t sign in?</summary>
+            <.form
+              :if={!@confirm? && Parcelio.Accounts.Access.configuration()}
+              for={%{}}
+              id="access-login"
+              action={~p"/auth/access"}
+            >
+              <button type="submit" class="button button-secondary login-submit">
+                <.icon name="hero-cloud" class="size-[18px] shrink-0" />
+                Continue with Cloudflare Access
+              </button>
+            </.form>
+            <.form :if={@oidc_label} for={%{}} id="oidc-login-form" action={~p"/auth/oidc"}>
+              <.input :if={@confirm?} type="hidden" name="confirm" value="household" />
+              <button type="submit" class="button button-secondary login-submit">
+                <.icon name="hero-key" class="size-[18px] shrink-0" /> Continue with {@oidc_label}
+              </button>
+            </.form>
+          </div>
+          <.action_disclosure
+            :if={!@confirm?}
+            id="login-recovery"
+            title="Can’t sign in?"
+            icon="hero-lifebuoy"
+          >
             <p>
               Ask a household administrator for a password reset code. They can create one from your member menu in Settings.
             </p>
             <p>
-              If you are the only administrator, run
-              <code>/app/bin/parcelio eval 'Parcelio.Release.recover_admin("your@email.example")'</code>
-              in the application container using your Parcelio email address.
+              If you’re the only administrator, run this in the application container with your Parcelio email address.
             </p>
-          </details>
-          <.form :if={@oidc_label} for={%{}} id="oidc-login-form" action={~p"/auth/oidc"} class="mt-4">
-            <.input :if={@confirm?} type="hidden" name="confirm" value="household" />
-            <button type="submit" class="button button-secondary login-submit">
-              Continue with {@oidc_label}
-            </button>
-          </.form>
+            <code class="login-command">/app/bin/parcelio eval 'Parcelio.Release.recover_admin("your@email.example")'</code>
+          </.action_disclosure>
         </div>
       </section>
     </Layouts.app>

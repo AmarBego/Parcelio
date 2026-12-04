@@ -7,6 +7,7 @@ defmodule ParcelioWeb.UserLive.LoginTest do
     {:ok, view, _html} = live(conn, ~p"/users/log-in")
     assert has_element?(view, "#login-form #user_email[type=email]")
     assert has_element?(view, "#login-form #user_password[type=password]")
+    assert has_element?(view, "#login-recovery:not([open]) > summary")
   end
 
   test "registration is unavailable", %{conn: conn} do

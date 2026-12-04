@@ -267,7 +267,10 @@
                     type="button"
                     class="button button-primary"
                     data-household-focus
-                  >Copy invitation</button>
+                  >
+                    <.icon name="hero-link" class="size-4" />
+                    <span data-invitation-label>Copy invitation</span>
+                  </button>
                   <button
                     :if={@dialog.purpose != :invitation}
                     id="copy-household-code"
@@ -289,7 +292,16 @@
                     <span data-copy-label>Copy link</span>
                   </button>
                 </div>
-                <span id="household-copy-feedback" class="sr-only" role="status"></span>
+                <span
+                  id="household-copy-feedback"
+                  class={
+                    if(@dialog.purpose == :invitation,
+                      do: "household-meta invitation-feedback",
+                      else: "sr-only"
+                    )
+                  }
+                  role="status"
+                ></span>
               </div>
             <% :member_action -> %>
               <%= cond do %>

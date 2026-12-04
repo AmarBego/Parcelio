@@ -343,6 +343,25 @@ button[disabled],
   width: 100%;
   margin-top: 3px;
 }
+.login-providers { display: grid; gap: .55rem; margin-top: .75rem; }
+.login-providers .button { white-space: normal; }
+#login-recovery { margin-top: 1rem; border-top: 1px solid var(--line); }
+#login-recovery .action-body { min-width: 0; }
+.login-content #login-recovery p { margin: 0; font-size: .875rem; }
+.login-command {
+  padding: .65rem .8rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--canvas);
+  font-size: .8rem;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.password-label { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.password-label label { font-weight: 680; }
+.join-password-field .fieldset, .join-password-field .input { margin: 0; }
+.login-content #join-password-hint { margin: .35rem 0 0; font-size: .8rem; }
+
 .fieldset {
   min-width: 0;
 }
@@ -2678,24 +2697,9 @@ html:has(.app-shell[inert]) {
   background: var(--paper);
   font-size: .85rem;
 }
-.household-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: .6rem;
-}
-
-.household-welcome {
-  display: grid;
-  gap: 1rem;
-  max-width: 44rem;
-  padding: clamp(1rem, 4vw, 2.5rem);
-}
-
-.household-welcome h1 {
-  font-size: clamp(1.7rem, 4vw, 2.4rem);
-  font-weight: 650;
-}
+.household-welcome .settings-link + .settings-link { border-top: 1px solid var(--settings-edge); }
+.household-welcome > .text-action { margin-top: 1rem; gap: .4rem; }
+.invitation-feedback:empty { position: absolute; }
 
 .household-settings {
   display: grid;

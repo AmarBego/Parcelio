@@ -158,8 +158,8 @@ export const HouseholdControls = {
   },
 
   syncDialog() {
-    const invite = this.dialog.querySelector("#share-household-invitation")
-    if (invite && navigator.share) invite.textContent = "Share invitation"
+    const label = this.dialog.querySelector("[data-invitation-label]")
+    if (label && navigator.share) label.textContent = "Share invitation"
     const state = this.dialog.dataset.householdDialog
     if (!state) {
       if (this.dialog.open) {

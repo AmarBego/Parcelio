@@ -28,23 +28,31 @@
           required
         />
       <% end %>
-      <.input
-        field={@form[:password]}
-        type="password"
-        label="Password (at least 15 characters)"
-        id="join-password"
-        value=""
-        autocomplete="new-password"
-        minlength="15"
-        maxlength="72"
-        required
-      />
-      <button
-        type="button"
-        class="text-action"
-        data-toggle-password="join-password"
-        aria-pressed="false"
-      >Show password</button>
+      <div class="join-password-field">
+        <div class="password-label">
+          <label class="label" for="join-password">Password</label>
+          <button
+            id="toggle-join-password"
+            type="button"
+            class="text-action"
+            data-toggle-password="join-password"
+            aria-controls="join-password"
+            aria-pressed="false"
+          >Show password</button>
+        </div>
+        <.input
+          field={@form[:password]}
+          type="password"
+          id="join-password"
+          value=""
+          autocomplete="new-password"
+          minlength="15"
+          maxlength="72"
+          aria-describedby="join-password-hint"
+          required
+        />
+        <p id="join-password-hint">Use at least 15 characters.</p>
+      </div>
       <.input
         :if={@kind == "recovery"}
         field={@form[:password_confirmation]}
