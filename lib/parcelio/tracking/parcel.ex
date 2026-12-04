@@ -4,6 +4,7 @@ defmodule Parcelio.Tracking.Parcel do
 
   schema "parcels" do
     belongs_to :user, Parcelio.Accounts.User
+    belongs_to :pickup_by, Parcelio.Accounts.User
     field :visibility, Ecto.Enum, values: [:private, :household], default: :private
     field :tracking_number, :string
     field :tracking_key, :string
@@ -68,6 +69,11 @@ defmodule Parcelio.Tracking.Parcel do
       name: :parcels_user_id_tracking_key_index,
       message: "is already in your shipments"
     )
+  end
+
+  def ready_for_pickup?(parcel) do
+    is_nil(parcel.archived_at) and parcel.status != "delivered" and
+      (parcel.stage || parcel.status) == "ready_for_pickup"
   end
 
   def tag_list(nil), do: []

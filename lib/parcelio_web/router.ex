@@ -83,6 +83,8 @@ defmodule ParcelioWeb.Router do
     post "/parcels", ParcelController, :create, log: false
     get "/parcels/:id", ParcelController, :show
     post "/parcels/:id/refresh", ParcelController, :refresh
+    put "/parcels/:id/pickup-claim", ParcelController, :claim_pickup
+    delete "/parcels/:id/pickup-claim", ParcelController, :release_pickup
   end
 
   scope "/", ParcelioWeb do

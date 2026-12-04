@@ -27,6 +27,7 @@ defmodule ParcelioWeb.Mobile.ParcelController do
          %{} = parcel <- Tracking.get(scope, id) do
       json(conn, %{
         parcel: summary(parcel, scope),
+        pickup: Tracking.pickup_details(scope, parcel),
         events: Enum.map(Tracking.events(scope, parcel.id), &Map.take(&1, @event_fields))
       })
     else
@@ -64,6 +65,22 @@ defmodule ParcelioWeb.Mobile.ParcelController do
     else
       {:error, :archived} -> failure(conn, :conflict, "parcel_archived")
       {:error, :not_found} -> failure(conn, :not_found, "parcel_not_found")
+    end
+  end
+
+  def claim_pickup(conn, %{"id" => id}), do: set_claim(conn, id, true)
+  def release_pickup(conn, %{"id" => id}), do: set_claim(conn, id, false)
+
+  defp set_claim(conn, id, claim?) do
+    with {:ok, id} <- parcel_id(id),
+         {:ok, _parcel} <- Tracking.set_pickup_claim(conn.assigns.current_scope, id, claim?) do
+      send_resp(conn, :no_content, "")
+    else
+      {:error, :not_found} ->
+        failure(conn, :not_found, "parcel_not_found")
+
+      {:error, reason} when reason in [:pickup_taken, :pickup_unavailable] ->
+        failure(conn, :conflict, Atom.to_string(reason))
     end
   end
 

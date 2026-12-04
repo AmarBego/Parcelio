@@ -83,6 +83,11 @@ internal class ParcelioApi(
     suspend fun create(parcel: NewShipment): Shipment =
         decode<CreatedShipment>(request("POST", "parcels", CreateShipment(parcel).body())).parcel
 
+    suspend fun setPickupClaim(id: Long, claim: Boolean) {
+        if (claim) request("PUT", "parcels/$id/pickup-claim", "{}".toRequestBody(jsonType))
+        else request("DELETE", "parcels/$id/pickup-claim")
+    }
+
     suspend fun refresh(id: Long) {
         request("POST", "parcels/$id/refresh", "{}".toRequestBody(jsonType))
     }
@@ -170,7 +175,16 @@ internal data class Shipment(
 }
 
 @Serializable
-internal data class ShipmentDetail(val parcel: Shipment, val events: List<TrackingEvent>)
+internal data class ShipmentDetail(val parcel: Shipment, val events: List<TrackingEvent>, val pickup: Pickup? = null)
+
+@Serializable
+internal data class Pickup(
+    val point: String? = null,
+    val code: String? = null,
+    val shared: Boolean = false,
+    @SerialName("claimed_by") val claimedBy: String? = null,
+    @SerialName("claimed_by_me") val claimedByMe: Boolean = false,
+)
 
 @Serializable
 internal data class TrackingEvent(

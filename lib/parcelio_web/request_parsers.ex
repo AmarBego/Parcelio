@@ -31,6 +31,9 @@ defmodule ParcelioWeb.RequestParsers do
       {"POST", ["api", "v1", "parcels"]} ->
         conn
 
+      {method, ["api", "v1", "parcels", _id, "pickup-claim"]} when method in ["PUT", "DELETE"] ->
+        conn
+
       {"PUT", ["api", "v1", "notifications", "subscription"]} ->
         conn
 

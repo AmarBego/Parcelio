@@ -75,6 +75,27 @@ defmodule ParcelioWeb.ParcelLive.Show do
     end
   end
 
+  def handle_event(event, _params, socket) when event in ["claim-pickup", "release-pickup"] do
+    scope = socket.assigns.current_scope
+    id = socket.assigns.id
+
+    case Tracking.set_pickup_claim(scope, id, event == "claim-pickup") do
+      {:ok, parcel} ->
+        {:noreply, load_parcel(socket, parcel)}
+
+      {:error, :not_found} ->
+        {:noreply, missing(socket)}
+
+      {:error, reason} ->
+        message =
+          if reason == :pickup_taken,
+            do: "Another household member is picking this up.",
+            else: "This parcel is no longer available for shared pickup."
+
+        {:noreply, socket |> put_flash(:info, message) |> reload()}
+    end
+  end
+
   def handle_event("archive", _params, socket) do
     archive? = is_nil(socket.assigns.parcel.archived_at)
 
@@ -212,6 +233,7 @@ defmodule ParcelioWeb.ParcelLive.Show do
       socket
       |> assign(
         parcel: parcel,
+        pickup: Tracking.pickup_details(scope, parcel),
         owner?: owner?,
         following?: !!follow,
         preference_form: to_form(preferences, as: :preferences),
@@ -576,8 +598,8 @@ defmodule ParcelioWeb.ParcelLive.Show do
       {"Destination", data["destination_country_name"] || data["destination_country"]},
       {"Weight", if(is_number(data["weight_kg"]), do: "#{data["weight_kg"]} kg")},
       {"Dimensions", data["dimensions_text"]},
-      {"Pickup point", data["pickup_point"]},
-      {"Pickup code", data["pickup_code"]}
+      {"Pickup point",
+       if(!Parcelio.Tracking.Parcel.ready_for_pickup?(parcel), do: data["pickup_point"])}
     ]
     |> Enum.reject(fn {_key, value} -> value in [nil, ""] end)
   end

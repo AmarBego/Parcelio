@@ -1,6 +1,7 @@
 package io.github.amarbego.parcelio.ui.shipments
 
 import android.content.ClipData
+import android.net.Uri
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -15,6 +16,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -28,6 +30,7 @@ import io.github.amarbego.parcelio.AppState
 import io.github.amarbego.parcelio.MainViewModel
 import io.github.amarbego.parcelio.R
 import io.github.amarbego.parcelio.api.Shipment
+import io.github.amarbego.parcelio.api.Pickup
 import io.github.amarbego.parcelio.api.TrackingEvent
 import io.github.amarbego.parcelio.ui.*
 import kotlinx.coroutines.delay
@@ -111,6 +114,8 @@ internal fun ShipmentDetailRoute(id: Long, state: AppState, model: MainViewModel
     ShipmentDetailScreen(
         parcel = parcel,
         events = detail?.events,
+        pickup = detail?.pickup,
+        onClaim = { claim -> model.setPickupClaim(id, claim) },
         loading = state.loadingDetail || state.checkingServer,
         error = error,
         onLoad = { model.loadDetail(id) },
@@ -127,6 +132,8 @@ internal fun ShipmentDetailRoute(id: Long, state: AppState, model: MainViewModel
 private fun ShipmentDetailScreen(
     parcel: Shipment?,
     events: List<TrackingEvent>?,
+    pickup: Pickup?,
+    onClaim: (Boolean) -> Unit,
     loading: Boolean,
     error: String?,
     onLoad: () -> Unit,
@@ -155,6 +162,10 @@ private fun ShipmentDetailScreen(
                     }
                 }
                 Spacer(Modifier.height(10.dp))
+                if (pickup != null) {
+                    PickupPanel(parcel.id, pickup, loading, onClaim, notify)
+                    Spacer(Modifier.height(12.dp))
+                }
                 DeliveryPanel(parcel, loading, events?.isEmpty() == true || parcel.stageKey in exceptions, onRefresh)
             }
         }
@@ -187,6 +198,39 @@ private fun ShipmentDetailScreen(
                     style = MaterialTheme.typography.titleSmall)
             }
             ScanRow(scan, latest = index == 0, first = first, last = last)
+        }
+    }
+}
+
+@Composable
+private fun PickupPanel(id: Long, pickup: Pickup, loading: Boolean, onClaim: (Boolean) -> Unit, notify: (String) -> Unit) {
+    var showCode by remember(id, pickup.code) { mutableStateOf(false) }
+    val uriHandler = LocalUriHandler.current
+    GroupPanel("Ready for pickup") {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            pickup.point?.let { point ->
+                Text(point, style = MaterialTheme.typography.titleMedium)
+                OutlinedButton(onClick = {
+                    val directions = Uri.parse("https://www.google.com/maps/dir/").buildUpon()
+                        .appendQueryParameter("api", "1").appendQueryParameter("destination", point).build()
+                    try { uriHandler.openUri(directions.toString()) }
+                    catch (_: IllegalArgumentException) { notify("Install a maps app or browser to open directions.") }
+                }) { Text("Directions") }
+            }
+            pickup.code?.let { code ->
+                OutlinedButton(onClick = { showCode = !showCode }) { Text(if (showCode) "Hide code" else "Show code") }
+                if (showCode) Text(code, style = MaterialTheme.typography.headlineSmall)
+            }
+            if (pickup.shared) {
+                when {
+                    pickup.claimedByMe -> {
+                        Text("You’re picking this up.")
+                        TextButton(onClick = { onClaim(false) }, enabled = !loading) { Text("Release pickup") }
+                    }
+                    pickup.claimedBy != null -> Text("${pickup.claimedBy} is picking this up.")
+                    else -> SuggestedButton("I’ll pick it up", { onClaim(true) }, enabled = !loading)
+                }
+            }
         }
     }
 }

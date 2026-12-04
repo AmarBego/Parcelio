@@ -246,6 +246,12 @@ defmodule Parcelio.Tracking.Refresh do
     end
 
     changeset = change(parcel, attrs)
+
+    changeset =
+      if same_carrier and Parcel.ready_for_pickup?(apply_changes(changeset)),
+        do: changeset,
+        else: change(changeset, pickup_by_id: nil)
+
     mode = Schedule.mode(Repo.get!(User, parcel.user_id))
     schedule = Schedule.automatic(apply_changes(changeset), mode, now)
 

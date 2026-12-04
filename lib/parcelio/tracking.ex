@@ -112,6 +112,57 @@ defmodule Parcelio.Tracking do
     )
   end
 
+  def pickup_details(%Scope{user: user} = scope, parcel) do
+    query =
+      from p in visible(scope, "all"),
+        where: p.id == ^parcel.id,
+        left_join: collector in assoc(p, :pickup_by),
+        select: {p, struct(collector, [:id, :display_name, :email])}
+
+    with true <- Parcel.ready_for_pickup?(parcel),
+         {current, collector} <- Repo.one(query),
+         true <- Parcel.ready_for_pickup?(current) do
+      %{
+        point: pickup_text(current.metadata["pickup_point"]),
+        code: pickup_text(current.metadata["pickup_code"]),
+        shared: current.visibility == :household,
+        claimed_by: collector && User.display_name(collector),
+        claimed_by_me: current.pickup_by_id == user.id
+      }
+    else
+      _ -> nil
+    end
+  end
+
+  defp pickup_text(value) when is_binary(value),
+    do: if(String.trim(value) != "", do: String.trim(value))
+
+  defp pickup_text(value) when is_integer(value), do: Integer.to_string(value)
+  defp pickup_text(_), do: nil
+
+  def set_pickup_claim(%Scope{user: user} = scope, id, claim?) when is_boolean(claim?) do
+    Repo.transact(
+      fn ->
+        with %Parcel{} = parcel <- get(scope, id) do
+          cond do
+            parcel.visibility != :household or not Parcel.ready_for_pickup?(parcel) ->
+              {:error, :pickup_unavailable}
+
+            parcel.pickup_by_id not in [nil, user.id] ->
+              {:error, :pickup_taken}
+
+            true ->
+              parcel |> change(pickup_by_id: if(claim?, do: user.id)) |> Repo.update()
+          end
+        else
+          nil -> {:error, :not_found}
+        end
+      end,
+      mode: :immediate
+    )
+    |> publish_change()
+  end
+
   def estimates(scope, id) do
     Repo.all(
       from s in Snapshot,
@@ -143,6 +194,11 @@ defmodule Parcelio.Tracking do
   def update(scope, id, attrs) do
     within_parcel(scope, id, fn parcel ->
       changeset = change_parcel(parcel, attrs)
+
+      changeset =
+        if Ecto.Changeset.get_field(changeset, :visibility) == :private,
+          do: change(changeset, pickup_by_id: nil),
+          else: changeset
 
       changed_input =
         Enum.any?([:carrier_override, :postcode, :phone_digits], &changed?(changeset, &1))
@@ -206,7 +262,9 @@ defmodule Parcelio.Tracking do
         end
 
       parcel
-      |> change([archived_at: archived_at, refresh_requested: false] ++ schedule)
+      |> change(
+        [archived_at: archived_at, refresh_requested: false, pickup_by_id: nil] ++ schedule
+      )
       |> Repo.update()
     end)
     |> tap(fn
@@ -280,6 +338,10 @@ defmodule Parcelio.Tracking do
   end
 
   def pause_account(user_id) do
+    Repo.update_all(from(p in Parcel, where: p.pickup_by_id == ^user_id),
+      set: [pickup_by_id: nil]
+    )
+
     parcels = from p in Parcel, where: p.user_id == ^user_id
     ids = select(parcels, [p], p.id)
     Repo.update_all(parcels, set: [lease_token: nil, lease_until: nil])

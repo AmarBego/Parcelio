@@ -136,6 +136,58 @@
     <div class="parcel-grid">
       <div class="parcel-main">
         <section
+          :if={@pickup}
+          id="parcel-pickup"
+          class="pickup-panel"
+          aria-labelledby="pickup-title"
+        >
+          <h2 id="pickup-title"><.icon name="hero-map-pin" class="size-5" /> Ready for pickup</h2>
+          <p :if={@pickup.point} class="pickup-point">{@pickup.point}</p>
+          <div :if={@pickup.code || @pickup.point} class="pickup-actions">
+            <details
+              :if={@pickup.code}
+              id="pickup-code"
+              phx-mounted={JS.ignore_attributes("open")}
+            >
+              <summary class="button button-secondary">
+                <.icon name="hero-key" class="size-4" />
+                <span class="show-code-label">Show code</span><span class="hide-code-label">Hide code</span>
+              </summary>
+              <strong class="pickup-code">{@pickup.code}</strong>
+            </details>
+            <a
+              :if={@pickup.point}
+              id="pickup-directions"
+              href={"https://www.google.com/maps/dir/?" <> URI.encode_query(%{"api" => "1", "destination" => @pickup.point})}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="button button-secondary"
+            >
+              <.icon name="hero-arrow-top-right-on-square" class="size-4" /> Directions
+            </a>
+          </div>
+          <div :if={@pickup.shared} class="pickup-claim" aria-live="polite">
+            <span :if={@pickup.claimed_by}>{if @pickup.claimed_by_me,
+              do: "You’re picking this up.",
+              else: "#{@pickup.claimed_by} is picking this up."}</span>
+            <button
+              :if={!@pickup.claimed_by}
+              id="claim-pickup"
+              type="button"
+              class="button button-primary"
+              phx-click="claim-pickup"
+            >I’ll pick it up</button>
+            <button
+              :if={@pickup.claimed_by_me}
+              id="release-pickup"
+              type="button"
+              class="text-action"
+              phx-click="release-pickup"
+            >Release pickup</button>
+          </div>
+        </section>
+
+        <section
           id="delivery-expectation"
           class={[
             "delivery-expectation",

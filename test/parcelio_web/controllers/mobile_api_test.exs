@@ -15,7 +15,11 @@ defmodule ParcelioWeb.MobileAPITest do
     assert json_response(conn, 200) == %{
              "server_version" => version,
              "api_versions" => [1],
-             "features" => %{"android_push" => 1, "android_alert_polling" => 1},
+             "features" => %{
+               "android_push" => 1,
+               "android_alert_polling" => 1,
+               "shared_pickup" => 1
+             },
              "minimum_android_build" => nil,
              "recommended_android_build" => nil
            }
@@ -93,6 +97,47 @@ defmodule ParcelioWeb.MobileAPITest do
            |> LazyHTML.from_document()
            |> LazyHTML.query("#return-to-android")
            |> LazyHTML.attribute("href") != []
+  end
+
+  test "pickup details stay on the authorized detail response and household claims are first come" do
+    owner = Accounts.Scope.for_user(user_fixture())
+    member = Accounts.Scope.for_user(user_fixture(%{role: :member}))
+    owner_token = paired_token(owner)
+    member_token = paired_token(member)
+
+    {:ok, parcel} =
+      Tracking.create(owner, %{tracking_number: "TESTPICKUP", visibility: :household})
+
+    parcel
+    |> Ecto.Changeset.change(
+      stage: "ready_for_pickup",
+      metadata: %{"pickup_point" => "Test locker", "pickup_code" => "00123"}
+    )
+    |> Repo.update!()
+
+    claim = ~p"/api/v1/parcels/#{parcel.id}/pickup-claim"
+    detail = ~p"/api/v1/parcels/#{parcel.id}"
+    assert response(put(api(member_token), claim), 204) == ""
+    assert response(put(api(member_token), claim), 204) == ""
+    assert json_response(put(api(owner_token), claim), 409)["error"] == "pickup_taken"
+    assert json_response(delete(api(owner_token), claim), 409)["error"] == "pickup_taken"
+
+    assert %{"pickup" => %{"claimed_by_me" => true, "code" => "00123"}} =
+             json_response(get(api(member_token), detail), 200)
+
+    refute get(api(member_token), ~p"/api/v1/parcels").resp_body =~ "00123"
+    assert response(delete(api(member_token), claim), 204) == ""
+    assert response(put(api(owner_token), claim), 204) == ""
+
+    formerly_shared = Tracking.get(member, parcel.id)
+
+    assert {:ok, %{pickup_by_id: nil}} =
+             Tracking.update(owner, parcel.id, %{visibility: :private})
+
+    refute Tracking.pickup_details(member, formerly_shared)
+    assert json_response(get(api(member_token), detail), 404)["error"] == "parcel_not_found"
+    assert json_response(put(api(member_token), claim), 404)["error"] == "parcel_not_found"
+    assert json_response(put(api(owner_token), claim), 409)["error"] == "pickup_unavailable"
   end
 
   test "device access preserves ownership and household visibility" do

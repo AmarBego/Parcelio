@@ -447,19 +447,46 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
                     onQueued()
                 }
                 val detail = server.call(current) { it.parcel(id) }
-                if (current == connection) mutableState.update {
+                if (current == connection && state.value.detailId == id) mutableState.update {
                     it.withParcel(detail.parcel).copy(detail = detail, loadingDetail = false)
                 }
             } catch (e: Exception) {
-                if (checkFailure(current, e)) {
-                    mutableState.update {
-                        val result = if (e is ParcelioApiError && e.code == "parcel_not_found") {
-                            it.copy(detail = null, lists = it.lists.mapValues { (_, rows) -> rows.filterNot { row -> row.id == id } })
-                        } else it
-                        result.copy(detailError = message(e), loadingDetail = false)
-                    }
-                }
+                detailFailed(current, id, e)
             }
+        }
+    }
+
+    fun setPickupClaim(id: Long, claim: Boolean) {
+        val current = usableConnection() ?: return
+        if (state.value.detail?.parcel?.id != id || state.value.loadingDetail) return
+        detailJob?.cancel()
+        mutableState.update { it.copy(loadingDetail = true, detailError = null) }
+        detailJob = viewModelScope.launch {
+            try {
+                val conflict = try {
+                    server.call(current) { it.setPickupClaim(id, claim) }
+                    null
+                } catch (e: ParcelioApiError) {
+                    if (e.code !in setOf("pickup_taken", "pickup_unavailable")) throw e
+                    message(e)
+                }
+                val detail = server.call(current) { it.parcel(id) }
+                if (current == connection && state.value.detailId == id) mutableState.update {
+                    it.withParcel(detail.parcel).copy(detail = detail, loadingDetail = false, detailError = conflict)
+                }
+            } catch (e: Exception) {
+                detailFailed(current, id, e)
+            }
+        }
+    }
+
+    private suspend fun detailFailed(current: Connection, id: Long, error: Exception) {
+        if (!checkFailure(current, error) || state.value.detailId != id) return
+        mutableState.update { state ->
+            val visible = if (error is ParcelioApiError && error.code == "parcel_not_found") {
+                state.copy(detail = null, lists = state.lists.mapValues { (_, rows) -> rows.filterNot { it.id == id } })
+            } else state
+            visible.copy(detailError = message(error), loadingDetail = false)
         }
     }
 
@@ -634,6 +661,8 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
                 else -> "Check the shipment details."
             }
             "parcel_not_found" -> "This shipment is unavailable."
+            "pickup_taken" -> "Another household member is picking this up."
+            "pickup_unavailable" -> "This parcel is no longer available for shared pickup."
             "parcel_archived" -> "Archived shipments aren’t refreshed."
             "invalid_response" -> "The server returned an unexpected response."
             else -> when (error.status) {

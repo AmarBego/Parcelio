@@ -8,6 +8,31 @@ defmodule ParcelioWeb.ParcelLive.ShowTest do
 
   setup :register_and_log_in_user
 
+  test "pickup places directions, a concealed code and the shared claim above tracking", %{
+    conn: conn,
+    scope: scope
+  } do
+    parcel =
+      parcel(scope, %{
+        stage: "ready_for_pickup",
+        visibility: :household,
+        metadata: %{"pickup_point" => "Test & Main", "pickup_code" => "00123"}
+      })
+
+    {:ok, view, _} = live(conn, ~p"/parcels/#{parcel.id}")
+
+    assert has_element?(
+             view,
+             "#parcel-pickup #pickup-directions[href*='Test%20%26%20Main'], #parcel-pickup #pickup-directions[href*='Test+%26+Main']"
+           )
+
+    assert has_element?(view, "#pickup-code:not([open]) .pickup-code", "00123")
+    view |> element("#claim-pickup") |> render_click()
+    assert has_element?(view, "#release-pickup")
+    view |> element("#release-pickup") |> render_click()
+    assert has_element?(view, "#claim-pickup")
+  end
+
   test "a missed estimate stays visible while a failed refresh preserves carrier scans", %{
     conn: conn,
     scope: scope

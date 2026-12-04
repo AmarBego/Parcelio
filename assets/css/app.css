@@ -1320,6 +1320,30 @@ button[disabled],
   margin: 0 0 10px;
 }
 
+.pickup-panel {
+  display: grid;
+  gap: 12px;
+  padding: clamp(16px, 3vw, 24px);
+  margin-bottom: 16px;
+  border: 1px solid var(--hover-line);
+  border-radius: 14px;
+  background: var(--soft-accent);
+}
+
+.pickup-panel h2, .pickup-actions, .pickup-claim {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.pickup-panel h2 { font-size: 1.25rem; font-weight: 700; }
+.pickup-point { font-size: 1.06rem; font-weight: 600; overflow-wrap: anywhere; }
+.pickup-actions { align-items: flex-start; }
+.pickup-actions details:not([open]) .hide-code-label, .pickup-actions details[open] .show-code-label { display: none; }
+.pickup-code { display: block; margin-top: 10px; font: 700 1.35rem ui-monospace, monospace; overflow-wrap: anywhere; }
+.pickup-claim { border-top: 1px solid var(--hover-line); padding-top: 12px; }
+
 .record-facts-panel {
   padding: 17px 18px;
   border: 1px solid var(--line);
