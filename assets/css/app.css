@@ -3046,6 +3046,68 @@ html:has(.app-shell[inert]) {
   .follow-up-controls { padding-inline-start: .85rem; }
 }
 
+.pickup-deadline { border-top: 1px solid var(--hover-line); padding-top: .45rem; }
+.pickup-deadline > p { margin-top: .35rem; font-size: .9rem; flex-wrap: wrap; }
+.pickup-deadline time { font-weight: 670; }
+.pickup-deadline .workflow-form { max-width: 22rem; }
+
+.record-follow-ups {
+  margin-top: .7rem;
+  border-block: 1px solid var(--line);
+  background: var(--paper);
+}
+.record-follow-ups > li + li { border-top: 1px solid var(--line); }
+.parcel-tools { scroll-margin-block: 1rem; }
+.parcel-tools h2 { margin-bottom: .55rem; }
+.parcel-tools .action-body > .button { justify-self: start; }
+.parcel-tools .action-body > [role="status"]:empty { display: none; }
+.parcel-tools .disclosure-trigger { gap: .5rem; }
+.parcel-tools .action-label { gap: .55rem; }
+.parcel-tools .action-body { padding-block: .15rem .9rem; }
+
+.snapshot-preview [data-snapshot], .support-details {
+  white-space: pre-line;
+}
+.snapshot-preview, .support-details {
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.snapshot-preview {
+  padding: .7rem .8rem;
+  border-inline-start: 3px solid var(--focus);
+  border-radius: 0 .4rem .4rem 0;
+  background: var(--canvas);
+  color: var(--ink);
+  font-size: .875rem;
+}
+.snapshot-preview [data-snapshot-name] { display: none; font-weight: 650; }
+.action-body:has([data-share-name]:checked) [data-snapshot-name] { display: block; }
+.linked-parcels { margin-top: .85rem; padding-top: .65rem; border-top: 1px solid var(--line); }
+.linked-parcels h3 { color: var(--muted); font-size: .8rem; letter-spacing: 0; }
+.linked-parcels li { display: flex; align-items: baseline; gap: .5rem; margin-top: .4rem; overflow-wrap: anywhere; }
+.linked-parcels li > span { flex-shrink: 0; color: var(--muted); align-self: flex-start; margin-top: .2rem; }
+.linked-parcels li strong { font-size: .88rem; font-weight: 625; }
+.linked-parcels .record-meta { display: block; }
+.linked-parcels .text-action, .receipt-link { gap: .45rem; }
+.receipt-link { width: 100%; border-top: 1px solid var(--line); }
+.missing-notice { padding: 1rem; border: 1px solid var(--warn-line); gap: .65rem; }
+.missing-notice h2, .delivery-alert-offer h2 { font-size: 1rem; letter-spacing: -.015em; }
+.missing-notice .record-meta, .delivery-alert-offer .record-meta { margin-top: .25rem; }
+.support-details { margin-block: .65rem; color: var(--ink); }
+.missing-action { min-height: 44px; }
+.delivery-alert-offer {
+  display: flex;
+  align-items: flex-start;
+  gap: .75rem;
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--hover-line);
+  border-radius: 12px;
+  background: var(--soft-accent);
+}
+.delivery-alert-offer > span { color: var(--accent-text); }
+.delivery-alert-offer .workflow-actions { margin-top: .65rem; }
+
 @media (prefers-color-scheme: light) {
   :root {
     color-scheme: light;

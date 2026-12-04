@@ -154,11 +154,18 @@ export const ParcelRecord = {
     }
 
     this.localizeCountry()
+    this.labelShareAction()
     if (!this.el.closest("[inert]")) this.el.querySelector("h1")?.focus({ preventScroll: true })
   },
 
   updated() {
     this.localizeCountry()
+    this.labelShareAction()
+  },
+
+  labelShareAction() {
+    const label = this.el.querySelector("[data-share-label]")
+    if (label) label.textContent = navigator.share ? "Share update" : "Copy update"
   },
 
   localizeCountry() {
@@ -194,17 +201,14 @@ export const ParcelDialog = {
   },
 }
 
-document.addEventListener("change", event => {
-  if (event.target.matches("[data-share-name]")) {
-    event.target.closest("details").querySelector("[data-snapshot-name]").hidden = !event.target.checked
-  }
-})
-
 document.addEventListener("click", async event => {
   const box = event.target.closest("[data-share-snapshot]")?.closest("details")
   if (!box) return
   const name = box.querySelector("[data-share-name]")
-  const text = [name?.checked && name.value, box.querySelector("[data-snapshot]").textContent].filter(Boolean).join("\n")
+  const text = [
+    name?.checked && box.querySelector("[data-snapshot-name]").textContent,
+    box.querySelector("[data-snapshot]").textContent,
+  ].filter(Boolean).join("\n")
   const feedback = box.querySelector("[data-share-feedback]")
   try {
     if (navigator.share) await navigator.share({ text })

@@ -4,7 +4,7 @@ defmodule ParcelioWeb.ParcelLive.Show do
   import ParcelioWeb.ParcelComponents
   alias Parcelio.{DeliveryIntelligence, Notifications, Tracking}
   alias Parcelio.DeliveryIntelligence.Assessment
-  alias Parcelio.Tracking.{Engine, PollingPolicy, Schedule, Time}
+  alias Parcelio.Tracking.{Engine, FollowUps, PollingPolicy, Schedule, Time}
 
   @recent_scan_limit 10
   @history_disclosure_threshold 14
@@ -250,21 +250,30 @@ defmodule ParcelioWeb.ParcelLive.Show do
         do: Enum.split(events, @recent_scan_limit),
         else: {events, []}
 
+    legs = Tracking.legs(scope, parcel.id)
+    returns = FollowUps.returns(scope, parcel.id)
+
+    follow_ups =
+      if owner? do
+        scope
+        |> FollowUps.entries_for(parcel.id)
+        |> Enum.reject(&(&1.kind == "pickup"))
+        |> Enum.map(&FollowUps.present(&1, scope))
+      else
+        []
+      end
+
     socket =
       socket
       |> assign(
         parcel: parcel,
-        carrier_legs: Tracking.legs(scope, parcel.id),
+        has_carrier_legs?: legs != [],
+        has_returns?: returns != [],
+        has_follow_ups?: follow_ups != [],
         household_choices:
           if(owner? && parcel.visibility == :private,
-            do: Enum.map(Parcelio.Tracking.FollowUps.members(scope), &{&1.name, &1.id}),
+            do: Enum.map(FollowUps.members(scope), &{&1.name, &1.id}),
             else: []
-          ),
-        parcel_returns: Parcelio.Tracking.FollowUps.returns(scope, parcel.id),
-        follow_ups:
-          Enum.map(
-            Parcelio.Tracking.FollowUps.entries_for(scope, parcel.id),
-            &Parcelio.Tracking.FollowUps.present(&1, scope)
           ),
         pickup: Tracking.pickup_details(scope, parcel),
         owner?: owner?,
@@ -296,8 +305,22 @@ defmodule ParcelioWeb.ParcelLive.Show do
       timeline_entries(recent, today, false),
       timeline_entries(earlier, today, true)
     )
+    |> stream(:carrier_legs, legs, reset: true)
+    |> stream(:parcel_returns, returns, reset: true)
+    |> stream(:follow_ups, follow_ups, reset: true)
     |> stream(:estimates, estimates, reset: true)
     |> stream(:assessments, intelligence.history, reset: true)
+  end
+
+  defp support_details(parcel, scan) do
+    [
+      carrier(parcel),
+      parcel.tracking_number,
+      scan && event_description(scan),
+      scan && Time.display(scan.occurred_at || scan.carrier_time)
+    ]
+    |> Enum.reject(&is_nil/1)
+    |> Enum.join("\n")
   end
 
   def share_snapshot(parcel, delivery, scan, today) do

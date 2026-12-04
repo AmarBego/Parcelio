@@ -16,7 +16,10 @@ export const DeliveryAlertOffer = {
       const key = el.dataset.key
       const push = !!(key && worker.pushManager)
       let subscription
-      if (!push) enable.textContent = "Notify me while Parcelio is open"
+      if (!push) {
+        enable.textContent = "Enable tab alerts"
+        message.textContent = "Get delivery and problem alerts while this tab is open."
+      }
       dismiss.onclick = () => { localStorage.setItem(dismissed, "later"); el.hidden = true }
       enable.onclick = async () => {
         enable.disabled = true
@@ -32,8 +35,10 @@ export const DeliveryAlertOffer = {
             localStorage.setItem("parcelio:browser-alerts:" + el.dataset.accountId, "on")
             window.dispatchEvent(new Event("parcelio:browser-alerts"))
           }
-          enable.hidden = dismiss.hidden = true
+          enable.hidden = true
           test.hidden = false
+          dismiss.textContent = "Done"
+          test.focus()
           localStorage.setItem(dismissed, "enabled")
           message.textContent = push ? "Delivery alerts enabled." : "Delivery alerts enabled while this tab is open."
         } catch { message.textContent = "Couldn’t enable alerts. Check this site’s notification permissions." }

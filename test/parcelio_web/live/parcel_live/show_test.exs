@@ -27,10 +27,53 @@ defmodule ParcelioWeb.ParcelLive.ShowTest do
            )
 
     assert has_element?(view, "#pickup-code:not([open]) .pickup-code", "00123")
+
+    view
+    |> form("#parcel-pickup #work-pickup-#{parcel.id}", work: %{date: "2027-01-03"})
+    |> render_submit()
+
+    assert has_element?(view, "#parcel-pickup .pickup-deadline time[datetime='2027-01-03']")
     view |> element("#claim-pickup") |> render_click()
     assert has_element?(view, "#release-pickup")
     view |> element("#release-pickup") |> render_click()
     assert has_element?(view, "#claim-pickup")
+  end
+
+  test "a delivered parcel keeps support details beside its status and returns beside its actions",
+       %{conn: conn, scope: scope} do
+    parcel = parcel(scope, %{name: "Reading lamp", status: "delivered", stage: "delivered"})
+    {:ok, view, _} = live(conn, ~p"/parcels/#{parcel.id}")
+
+    assert has_element?(view, "#parcel-tools #track-return summary")
+
+    assert has_element?(
+             view,
+             "#parcel-tools #share-delivery-update #share-parcel-name:not([checked])"
+           )
+
+    refute has_element?(view, "#support-details")
+    view |> element("#missing-delivery #report-missing") |> render_click()
+    assert has_element?(view, "#parcel-record #support-details", parcel.tracking_number)
+    view |> element("#resolve-missing") |> render_click()
+    refute has_element?(view, "#support-details")
+  end
+
+  test "a household viewer can share an update and see the pickup deadline", %{scope: scope} do
+    parcel =
+      parcel(scope, %{
+        visibility: :household,
+        stage: "ready_for_pickup",
+        metadata: %{"pickup_deadline" => "2027-01-03"}
+      })
+
+    viewer = Parcelio.AccountsFixtures.user_fixture(%{role: :member})
+    {:ok, view, _} = build_conn() |> log_in_user(viewer) |> live(~p"/parcels/#{parcel.id}")
+
+    assert has_element?(view, "#parcel-pickup .pickup-deadline time[datetime='2027-01-03']")
+    assert has_element?(view, "#parcel-tools #share-delivery-update")
+    refute has_element?(view, "#collection-deadline")
+    refute has_element?(view, "#track-return")
+    refute has_element?(view, "#request-receiver")
   end
 
   test "a missed estimate stays visible while a failed refresh preserves carrier scans", %{

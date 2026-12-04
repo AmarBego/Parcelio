@@ -166,88 +166,97 @@ defmodule ParcelioWeb.FollowUpComponents do
   end
 
   attr :parcel, :map, required: true
-  attr :pickup, :map, default: nil
-  attr :members, :list, required: true
-  attr :has_receipt, :boolean, default: false
-  attr :returns, :list, required: true
-  attr :entries, :list, required: true
+  attr :deadline, :any, default: nil
+  attr :owner?, :boolean, required: true
 
-  def parcel(assigns) do
+  def collection_deadline(assigns) do
     ~H"""
-    <section class="settings-card form-stack" id="parcel-follow-ups">
-      <.entry :for={entry <- @entries} entry={entry} />
-      <details :if={@pickup}>
-        <summary>Set collection deadline</summary>
-        <.work_form action="pickup" record={@parcel.id} button="Save collection deadline">
-          <.input type="date" name="work[date]" value={@pickup.deadline} label="Collect by" required />
+    <div :if={@deadline || @owner?} class="pickup-deadline">
+      <p :if={@deadline} class="action-label">
+        <.icon name="hero-calendar-days" class="size-[18px]" /> Collect by
+        <time datetime={@deadline}>{Calendar.strftime(@deadline, "%-d %B %Y")}</time>
+      </p>
+      <.action_disclosure
+        :if={@owner?}
+        id="collection-deadline"
+        title={if(@deadline, do: "Change collection deadline", else: "Set collection deadline")}
+      >
+        <.work_form :let={work} action="pickup" record={@parcel.id} button="Save deadline">
+          <.input field={work[:date]} type="date" value={@deadline} label="Collect by" required />
         </.work_form>
-      </details>
-      <details :if={
+      </.action_disclosure>
+    </div>
+    """
+  end
+
+  attr :parcel, :map, required: true
+  attr :members, :list, required: true
+  attr :delivery_date, :any, required: true
+
+  def parcel_actions(assigns) do
+    ~H"""
+    <.action_disclosure
+      :if={
         @members != [] && @parcel.visibility == :private && !@parcel.archived_at &&
           @parcel.status != "delivered"
-      }>
-        <summary>Ask someone to receive it</summary>
-        <p>They’ll see your name and the delivery date you share.</p>
-        <.work_form action="receive" record={@parcel.id} button="Send request">
+      }
+      id="request-receiver"
+      title="Ask someone to receive it"
+      icon="hero-home"
+    >
+      <p class="record-meta">They’ll see your name and any delivery timing you choose to share.</p>
+      <.work_form :let={work} action="receive" record={@parcel.id} button="Send request">
+        <.input
+          field={work[:member]}
+          type="select"
+          options={@members}
+          prompt="Choose a household member"
+          label="Household member"
+          required
+        />
+        <.input
+          field={work[:date]}
+          type="date"
+          value={@delivery_date}
+          label="Expected date (optional)"
+        />
+        <.input
+          :if={window = Parcelio.Tracking.FollowUps.delivery_window(@parcel.metadata)}
+          field={work[:window]}
+          type="checkbox"
+          checked
+          label={"Include carrier window · #{window}"}
+        />
+      </.work_form>
+    </.action_disclosure>
+    <%= if @parcel.return_of_id do %>
+      <.action_disclosure id="return-handover" title="Drop-off date" icon="hero-calendar-days">
+        <.work_form :let={work} action="handover" record={@parcel.id} button="Save drop-off date">
           <.input
-            type="select"
-            name="work[member]"
-            options={@members}
-            value=""
-            label="Household member"
-            required
-          />
-          <.input
+            field={work[:date]}
             type="date"
-            name="work[date]"
-            value={ParcelioWeb.ParcelComponents.delivery(@parcel, Parcelio.Tracking.now()).date}
-            label="Expected date (optional)"
-          />
-          <.input
-            :if={window = Parcelio.Tracking.FollowUps.delivery_window(@parcel.metadata)}
-            name="work[window]"
-            type="checkbox"
-            value="true"
-            checked
-            label={"Include carrier window · #{window}"}
-          />
-        </.work_form>
-      </details>
-      <%= if @parcel.return_of_id do %>
-        <.link :if={@has_receipt} href={~p"/parcels/#{@parcel.id}/receipt"} download>Download drop-off receipt</.link>
-        <.link navigate={~p"/parcels/#{@parcel.return_of_id}"}>Original purchase</.link>
-        <.work_form action="handover" record={@parcel.id} button="Save drop-off date">
-          <.input
-            type="date"
-            name="work[date]"
             value={@parcel.handed_over_on}
             label="Date handed over"
             required
           />
         </.work_form>
-      <% else %>
-        <.link :for={p <- @returns} navigate={~p"/parcels/#{p.id}"}>Return · {p.tracking_number}</.link>
-        <details>
-          <summary>Track a return</summary>
-          <.work_form action="return" record={@parcel.id} button="Track return">
-            <.input
-              name="work[number]"
-              value=""
-              label="Return tracking number"
-              required
-              maxlength="100"
-            />
-            <.input type="date" name="work[handover]" value="" label="Date handed over (optional)" />
-            <.input
-              type="date"
-              name="work[date]"
-              value=""
-              label="Check refund after retailer receives it (optional date)"
-            />
-          </.work_form>
-        </details>
-      <% end %>
-    </section>
+      </.action_disclosure>
+    <% else %>
+      <.action_disclosure id="track-return" title="Track a return" icon="hero-arrow-uturn-left">
+        <.work_form :let={work} action="return" record={@parcel.id} button="Track return">
+          <.input
+            field={work[:number]}
+            label="Return tracking number"
+            autocomplete="off"
+            required
+            maxlength="100"
+          />
+          <.input field={work[:handover]} type="date" label="Date handed over (optional)" />
+          <.input field={work[:date]} type="date" label="Refund reminder (optional)" />
+          <p class="record-meta">The reminder starts once the retailer receives the return.</p>
+        </.work_form>
+      </.action_disclosure>
+    <% end %>
     """
   end
 end

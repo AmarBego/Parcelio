@@ -17,43 +17,6 @@
       <.icon name="hero-arrow-left" class="size-4" /> {section_label(@return_section)}
     </.link>
 
-    <section
-      :if={@parcel.status == "delivered" && !@parcel.archived_at}
-      class="settings-card"
-      id="missing-delivery"
-    >
-      <p :if={@parcel.missing_since}>Marked delivered, still missing</p>
-      <button
-        class="button"
-        type="button"
-        phx-click="report-missing"
-        phx-value-missing={to_string(is_nil(@parcel.missing_since))}
-      >
-        {if @parcel.missing_since, do: "Found it", else: "Can’t find this delivery"}
-      </button>
-      <%= if @parcel.missing_since do %>
-        <pre id="support-details">{Enum.join(Enum.reject([carrier(@parcel), @parcel.tracking_number,
-          @latest_scan && event_description(@latest_scan), @latest_scan && (@latest_scan.occurred_at || @latest_scan.carrier_time)], &is_nil/1), "\n")}</pre>
-        <button class="button" type="button" data-copy-from="support-details">Copy details for support</button>
-      <% end %>
-    </section>
-    <section :if={@carrier_legs != []} class="settings-card" id="carrier-handoff">
-      <h2>Carrier handoff</h2>
-      <p :for={leg <- @carrier_legs}>
-        {carrier(leg)} · {leg.tracking_number}
-        <a
-          :if={
-            url =
-              Parcelio.Tracking.Engine.carrier_url(
-                leg.carrier_override || leg.carrier,
-                leg.tracking_number
-              )
-          }
-          href={url}
-          rel="noreferrer"
-        >Track with this carrier</a>
-      </p>
-    </section>
     <header class="parcel-heading">
       <div class="parcel-identity">
         <h1 id="parcel-title" tabindex="-1">
@@ -62,9 +25,10 @@
           </span>
         </h1>
         <div class="parcel-byline">
-          <span :if={@parcel.order_progress}>{@parcel.order_progress} · </span><span>{carrier(
-            @parcel
-          )}</span>
+          <span>{carrier(@parcel)}</span>
+          <span :if={@parcel.order_progress} class="order-progress">
+            <.icon name="hero-square-3-stack-3d" class="size-4" /> {@parcel.order_progress}
+          </span>
           <span :if={@parcel.visibility == :household} class="parcel-shared-label">
             <.icon name="hero-user-group" class="size-4" />
             {if @owner?,
@@ -127,6 +91,11 @@
             <.icon name="hero-ellipsis-horizontal" class="size-6" />
           </summary>
           <ul class="record-menu-items" aria-label="Manage parcel" role="list">
+            <li :if={@live_action == :show}>
+              <a href="#parcel-tools">
+                <.icon name="hero-list-bullet" class="size-[18px]" /> Parcel actions
+              </a>
+            </li>
             <li>
               <.link id="edit-parcel" patch={edit_path(@parcel, @origin)}>
                 <.icon name="hero-pencil-square" class="size-[18px]" /> Edit parcel
@@ -205,6 +174,11 @@
               <.icon name="hero-arrow-top-right-on-square" class="size-4" /> Directions
             </a>
           </div>
+          <ParcelioWeb.FollowUpComponents.collection_deadline
+            parcel={@parcel}
+            deadline={@pickup.deadline}
+            owner?={@owner?}
+          />
           <div :if={@pickup.shared} class="pickup-claim" aria-live="polite">
             <span :if={@pickup.claimed_by}>{if @pickup.claimed_by_me,
               do: "You’re picking this up.",
@@ -433,6 +407,49 @@
           </section>
         </section>
 
+        <div :if={@parcel.status == "delivered" && !@parcel.archived_at} id="missing-delivery">
+          <%= if @parcel.missing_since do %>
+            <section class="record-notice missing-notice" aria-labelledby="missing-title">
+              <.icon name="hero-exclamation-circle" class="size-5 shrink-0" />
+              <div>
+                <h2 id="missing-title">Marked delivered, still missing</h2>
+                <p class="record-meta">This parcel is in Needs attention until you find it.</p>
+                <p id="support-details" class="support-details">
+                  {support_details(@parcel, @latest_scan)}
+                </p>
+                <div class="workflow-actions">
+                  <button
+                    id="resolve-missing"
+                    class="button button-secondary"
+                    type="button"
+                    phx-click="report-missing"
+                    phx-value-missing="false"
+                  >
+                    <.icon name="hero-check" class="size-4" /> Found it
+                  </button>
+                  <button
+                    id="copy-support-details"
+                    class="text-action"
+                    type="button"
+                    data-copy-from="support-details"
+                  >
+                    <.icon name="hero-document-duplicate" class="size-4" />
+                    <span data-copy-label aria-live="polite">Copy details for support</span>
+                  </button>
+                </div>
+              </div>
+            </section>
+          <% else %>
+            <button
+              id="report-missing"
+              class="text-action missing-action"
+              type="button"
+              phx-click="report-missing"
+              phx-value-missing="true"
+            >Can’t find this delivery?</button>
+          <% end %>
+        </div>
+
         <p id="refresh-status" class="record-meta refresh-status" role="status">
           {refresh_status(@parcel, @next_refresh_at, @now)}
         </p>
@@ -465,6 +482,45 @@
           <.icon name="hero-clock" class="size-5 shrink-0" />
           <p>Tracking hasn’t updated recently. The last carrier information is shown below.</p>
         </div>
+
+        <section
+          :if={@has_follow_ups?}
+          id="parcel-follow-ups"
+          class="record-section"
+          aria-labelledby="parcel-follow-ups-title"
+        >
+          <h2 id="parcel-follow-ups-title">Follow-ups</h2>
+          <ul id="parcel-follow-up-list" phx-update="stream" class="record-follow-ups" role="list">
+            <li :for={{id, entry} <- @streams.follow_ups} id={id}>
+              <ParcelioWeb.FollowUpComponents.entry entry={entry} link_to_parcel={false} />
+            </li>
+          </ul>
+        </section>
+
+        <section
+          :if={@offer_alerts? && @live_action == :show}
+          id="delivery-alert-offer"
+          class="delivery-alert-offer"
+          phx-hook="DeliveryAlertOffer"
+          phx-update="ignore"
+          data-account-id={@current_scope.user.id}
+          data-key={Notifications.public_key()}
+          aria-labelledby="alert-offer-title"
+          hidden
+        >
+          <.icon name="hero-bell" class="size-5 shrink-0" />
+          <div>
+            <h2 id="alert-offer-title">Delivery alerts</h2>
+            <p class="record-meta" data-alert-message role="status">
+              Get an alert on this device when a parcel is delivered or needs attention.
+            </p>
+            <div class="workflow-actions">
+              <button type="button" class="button button-primary" data-alert-enable>Enable alerts</button>
+              <button type="button" class="button button-secondary" data-alert-test hidden>Send a test alert</button>
+              <button type="button" class="button button-quiet" data-alert-dismiss>Maybe later</button>
+            </div>
+          </div>
+        </section>
 
         <section class="record-section tracking-section" aria-labelledby="tracking-timeline-title">
           <div class="section-heading">
@@ -609,6 +665,52 @@
               {tag}
             </li>
           </ul>
+          <div :if={@has_carrier_legs?} id="carrier-handoff" class="linked-parcels">
+            <h3>Carrier handoff</h3>
+            <ul id="carrier-handoff-list" phx-update="stream" role="list">
+              <li :for={{id, leg} <- @streams.carrier_legs} id={id}>
+                <.icon name="hero-arrows-right-left" class="size-4 shrink-0" />
+                <div>
+                  <strong>{carrier(leg)}</strong>
+                  <span class="record-meta">{leg.tracking_number}</span>
+                  <a
+                    :if={
+                      url =
+                        Engine.carrier_url(
+                          leg.carrier_override || leg.carrier,
+                          leg.tracking_number
+                        )
+                    }
+                    href={url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="text-action"
+                  >
+                    Track with this carrier
+                    <.icon name="hero-arrow-top-right-on-square" class="size-3.5" />
+                  </a>
+                </div>
+              </li>
+            </ul>
+          </div>
+          <div :if={@owner? && (@parcel.return_of_id || @has_returns?)} class="linked-parcels">
+            <h3>{if(@parcel.return_of_id, do: "Original purchase", else: "Returns")}</h3>
+            <.link
+              :if={@parcel.return_of_id}
+              navigate={~p"/parcels/#{@parcel.return_of_id}"}
+              class="text-action"
+            >
+              View original parcel <.icon name="hero-arrow-right" class="size-4" />
+            </.link>
+            <ul :if={@has_returns?} id="parcel-returns" phx-update="stream" role="list">
+              <li :for={{id, parcel} <- @streams.parcel_returns} id={id}>
+                <.link navigate={~p"/parcels/#{parcel.id}"} class="text-action">
+                  {parcel.tracking_number}
+                  <.icon name="hero-arrow-right" class="size-4 shrink-0" />
+                </.link>
+              </li>
+            </ul>
+          </div>
           <div :if={@parcel.notes} class="parcel-notes">
             <h3>Notes</h3>
             <p>{@parcel.notes}</p>
@@ -628,6 +730,55 @@
           </dl>
         </section>
 
+        <section
+          :if={@live_action == :show}
+          id="parcel-tools"
+          class="record-section record-facts-panel parcel-tools"
+          aria-labelledby="parcel-tools-title"
+          tabindex="-1"
+        >
+          <h2 id="parcel-tools-title">Parcel actions</h2>
+          <.action_disclosure
+            id="share-delivery-update"
+            title="Share delivery update"
+            icon="hero-share"
+          >
+            <div class="snapshot-preview" aria-label="Message preview">
+              <span :if={@parcel.name} data-snapshot-name>{@parcel.name}</span><span data-snapshot>{share_snapshot(
+                @parcel,
+                @delivery,
+                @latest_scan,
+                DateTime.to_date(Time.localize(@now))
+              )}</span>
+            </div>
+            <.input
+              :if={@parcel.name}
+              id="share-parcel-name"
+              name="include-name"
+              type="checkbox"
+              value={false}
+              label="Include parcel name"
+              data-share-name
+            />
+            <button type="button" class="button button-secondary" data-share-snapshot><span data-share-label>Share update</span></button>
+            <span class="record-meta" role="status" data-share-feedback></span>
+          </.action_disclosure>
+          <ParcelioWeb.FollowUpComponents.parcel_actions
+            :if={@owner?}
+            parcel={@parcel}
+            members={@household_choices}
+            delivery_date={@delivery.date}
+          />
+          <.link
+            :if={@owner? && @has_receipt?}
+            href={~p"/parcels/#{@parcel.id}/receipt"}
+            download
+            class="receipt-link text-action"
+          >
+            <.icon name="hero-arrow-down-tray" class="size-4 shrink-0" />
+            Download drop-off receipt
+          </.link>
+        </section>
         <section :if={!@owner?} id="parcel-follow" class="record-section record-facts-panel">
           <h2>Follow this delivery</h2>
           <p class="muted">Receive updates about this parcel on your devices.</p>
@@ -744,36 +895,4 @@
       />
     </.parcel_dialog>
   </:dialog>
-  <ParcelioWeb.FollowUpComponents.parcel
-    :if={@live_action == :show && @owner?}
-    parcel={@parcel}
-    pickup={@pickup}
-    entries={@follow_ups}
-    members={@household_choices}
-    returns={@parcel_returns}
-    has_receipt={@has_receipt?}
-  />
-  <details :if={@live_action == :show} class="settings-card" id="share-delivery-update">
-    <summary>Share delivery update</summary>
-    <pre><span data-snapshot-name hidden>{@parcel.name}{"\n"}</span><span data-snapshot>{share_snapshot(@parcel, @delivery, @latest_scan, DateTime.to_date(Parcelio.Tracking.Time.localize(@now)))}</span></pre>
-    <label :if={@parcel.name}><input type="checkbox" data-share-name value={@parcel.name} />
-    Include parcel name</label>
-    <button type="button" class="button" data-share-snapshot>Share update</button>
-    <span role="status" data-share-feedback></span>
-  </details>
-  <div
-    :if={@offer_alerts? && @live_action == :show}
-    id="delivery-alert-offer"
-    class="settings-card"
-    phx-hook="DeliveryAlertOffer"
-    phx-update="ignore"
-    data-account-id={@current_scope.user.id}
-    data-key={Notifications.public_key()}
-    hidden
-  >
-    <p data-alert-message role="status"></p>
-    <button type="button" class="button button-primary" data-alert-enable>Notify me about deliveries and problems</button>
-    <button type="button" class="button" data-alert-dismiss>Maybe later</button>
-    <button type="button" class="button" data-alert-test hidden>Send a test to this device</button>
-  </div>
 </Layouts.app>
