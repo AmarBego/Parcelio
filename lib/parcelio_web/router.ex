@@ -87,6 +87,7 @@ defmodule ParcelioWeb.Router do
     post "/follow-ups/:operation", FollowUpController, :update, log: false
     get "/reminders", NotificationController, :reminders, log: false
     get "/notifications", NotificationController, :index, log: false
+    post "/notifications/start", NotificationController, :start, log: false
     put "/notifications/subscription", SessionController, :register_push, log: false
     delete "/notifications/subscription", SessionController, :remove_push
     get "/parcels", ParcelController, :index, log: false

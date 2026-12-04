@@ -70,7 +70,9 @@ defmodule ParcelioWeb.MobileDeviceController do
   end
 
   def qr(conn, _) do
-    image = ParcelioWeb.Endpoint.url() |> EQRCode.encode() |> EQRCode.png() |> IO.iodata_to_binary()
+    image =
+      ParcelioWeb.Endpoint.url() |> EQRCode.encode() |> EQRCode.png() |> IO.iodata_to_binary()
+
     conn |> put_resp_content_type("image/png") |> send_resp(200, image)
   end
 

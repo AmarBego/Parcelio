@@ -382,6 +382,7 @@ defmodule ParcelioWeb.UserLive.Settings do
       case Notifications.register_device(socket.assigns.current_scope, payload) do
         {:ok, device} ->
           Notifications.start_delivery_alerts(socket.assigns.current_scope)
+
           {:reply, %{registered: true},
            socket
            |> assign(:current_device_id, device.id)

@@ -48,6 +48,7 @@ function fixture(permission = "granted") {
   })
   const settings = Object.assign(BrowserAlertSettings, {
     el: { ...marker, querySelector: (id) => elements[id] },
+    pushEvent: async (event) => requests.push({ event }),
   })
   alerts.mounted()
   settings.mounted()
@@ -64,7 +65,7 @@ test("tab alerts are opt-in and display an OS notification without the Push API"
   assert.deepEqual(requests, [])
 
   await settings.toggle()
-  assert.deepEqual(requests, [{ event: "browser-alerts:listen", enabled: true }])
+  assert.deepEqual(requests, [{ event: "alerts:tab-start" }, { event: "browser-alerts:listen", enabled: true }])
   await deliver(update)
   assert.equal(shown[0].title, "Hiking boots")
   assert.equal(shown[0].body, "Delivered · Swiss Post")
@@ -101,4 +102,15 @@ test("receiving tabs rejoin after a disconnect and stop on sign-out", async () =
   alerts.destroyed()
   await handlers.get("browser-alerts")(update)
   assert.equal(shown.length, 0)
+})
+
+test("a private reception reminder opens the overview and respects the tab opt-in", async () => {
+  const { settings, handlers, shown } = fixture()
+  const reminder = { body: "A parcel for Alex needs someone to receive it.", tag: "parcelio-reminder-7" }
+  await handlers.get("household-reminder")(reminder)
+  assert.equal(shown.length, 0)
+  await settings.toggle()
+  await handlers.get("household-reminder")(reminder)
+  assert.equal(shown[0].data.url, "/")
+  assert.equal(shown[0].body, reminder.body)
 })

@@ -3,6 +3,11 @@ defmodule ParcelioWeb.Mobile.NotificationController do
 
   alias Parcelio.Notifications
 
+  def start(conn, _) do
+    Notifications.start_delivery_alerts(conn.assigns.current_scope)
+    send_resp(conn, :no_content, "")
+  end
+
   def index(conn, params) do
     case cursor(params["after"]) do
       {:ok, cursor} ->

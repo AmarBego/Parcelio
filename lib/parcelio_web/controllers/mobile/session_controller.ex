@@ -42,6 +42,7 @@ defmodule ParcelioWeb.Mobile.SessionController do
            attrs
          ) do
       {:ok, _} ->
+        Notifications.start_delivery_alerts(conn.assigns.current_scope)
         send_resp(conn, :no_content, "")
 
       {:error, :push_unavailable} ->
