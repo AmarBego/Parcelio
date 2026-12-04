@@ -28,6 +28,15 @@ defmodule Parcelio.HouseholdMigrationTest do
 
     on_exit(fn -> Enum.each([path, path <> "-wal", path <> "-shm"], &File.rm/1) end)
 
+    # Establish the persistent journal mode before the pool opens parallel connections.
+    {:ok, db} = Exqlite.Sqlite3.open(path)
+
+    try do
+      :ok = Exqlite.Sqlite3.execute(db, "PRAGMA journal_mode=WAL")
+    after
+      :ok = Exqlite.Sqlite3.close(db)
+    end
+
     repo =
       start_supervised!(
         {Repo, name: nil, database: path, pool: DBConnection.ConnectionPool, pool_size: 4}
@@ -84,6 +93,21 @@ defmodule Parcelio.HouseholdMigrationTest do
     assert {:ok, %{role: :administrator}} = Household.select_administrator("second@example.com")
     assert {:error, :selection_unavailable} = Household.select_administrator("first@example.com")
     assert Accounts.get_user_by_email("first@example.com").role == :member
+  end
+
+  test "upgrading v0.6 expires old household invitations and recoveries but keeps console setup",
+       %{migrations: migrations} do
+    Ecto.Migrator.run(Repo, migrations, :up, to: 20_261_202_013_339, log: false)
+
+    for kind <- ["invitation", "recovery", "setup"] do
+      Repo.query!(
+        "INSERT INTO household_links (kind, digest, expires_at, inserted_at) VALUES (?, ?, datetime('now', '+1 hour'), CURRENT_TIMESTAMP)",
+        [kind, {:blob, :crypto.strong_rand_bytes(32)}]
+      )
+    end
+
+    Ecto.Migrator.run(Repo, migrations, :up, all: true, log: false)
+    assert Repo.query!("SELECT kind FROM household_links").rows == [["setup"]]
   end
 
   test "SQLite serializes concurrent setup and invitation redemption", %{
@@ -143,7 +167,9 @@ defmodule Parcelio.HouseholdMigrationTest do
         fn act ->
           Repo.put_dynamic_repo(context.repo)
           act.()
-        end, max_concurrency: 2)
+        end,
+        max_concurrency: 2
+      )
       |> Enum.map(fn {:ok, result} -> result end)
     end
 
