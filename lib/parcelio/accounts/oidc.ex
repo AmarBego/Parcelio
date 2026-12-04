@@ -129,11 +129,17 @@ defmodule Parcelio.Accounts.OIDC do
 
   def identity(%Scope{user: %User{id: id}}), do: Repo.get_by(Identity, user_id: id)
 
-  def link(scope, %Settings{} = config, subject) do
+  def linked_user?(id, config, subject) do
+    current?(config) and
+      Repo.get_by(Identity, user_id: id, issuer: config.issuer, subject: subject) != nil
+  end
+
+  def link(scope, %Settings{} = config, subject, session) when is_binary(session) do
     Repo.transact(
       fn ->
         with true <- current?(config) and valid_subject?(subject),
-             %User{id: id} <- Accounts.active_user(scope) do
+             {%User{id: id}, _} when id == scope.user.id <-
+               Accounts.get_user_by_session_token(session) do
           %Identity{user_id: id, issuer: config.issuer, subject: subject}
           |> change()
           |> unique_constraint([:issuer, :subject])
@@ -146,6 +152,8 @@ defmodule Parcelio.Accounts.OIDC do
       mode: :immediate
     )
   end
+
+  def link(_, _, _, _), do: {:error, :invalid_sign_in}
 
   def unlink(scope) do
     with %User{} <- Accounts.active_user(scope), %Identity{} = identity <- identity(scope) do

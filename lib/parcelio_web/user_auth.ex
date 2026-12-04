@@ -33,11 +33,11 @@ defmodule ParcelioWeb.UserAuth do
   Redirects to the session's `:user_return_to` path
   or falls back to the `signed_in_path/1`.
   """
-  def log_in_user(conn, user, params \\ %{}) do
+  def log_in_user(conn, user, params \\ %{}, mode \\ :login) do
     user_return_to = get_session(conn, :user_return_to)
 
     conn
-    |> create_or_extend_session(user, params)
+    |> create_or_extend_session(user, params, mode)
     |> delete_session(:user_return_to)
     |> redirect(to: user_return_to || signed_in_path(conn))
   end
@@ -110,7 +110,7 @@ defmodule ParcelioWeb.UserAuth do
   # When the session is created, rather than extended, the renew_session
   # function will clear the session to avoid fixation attacks. See the
   # renew_session function to customize this behaviour.
-  defp create_or_extend_session(conn, user, params, mode \\ :login) do
+  defp create_or_extend_session(conn, user, params, mode) do
     previous =
       if match?(%{user: %{id: id}} when id == user.id, conn.assigns[:current_scope]),
         do: get_session(conn, :user_token)

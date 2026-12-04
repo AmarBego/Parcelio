@@ -77,6 +77,7 @@ defmodule Parcelio.Accounts do
       fn ->
         with %User{status: :active, hashed_password: hash, role: role}
              when hash == user.hashed_password and role == user.role <- Repo.get(User, user.id),
+             true <- valid_login?(user.id, mode),
              {:ok, record} <- rotate_parent(record, previous, mode) do
           Repo.insert!(record)
           {:ok, token}
@@ -93,7 +94,12 @@ defmodule Parcelio.Accounts do
     end
   end
 
-  defp rotate_parent(record, nil, :login), do: {:ok, record}
+  defp valid_login?(id, {:oidc, config, subject}),
+    do: Parcelio.Accounts.OIDC.linked_user?(id, config, subject)
+
+  defp valid_login?(_, mode), do: mode in [:login, :renew]
+
+  defp rotate_parent(record, nil, mode) when mode != :renew, do: {:ok, record}
 
   defp rotate_parent(record, previous, mode) when is_binary(previous) do
     with {user, _} when user.id == record.user_id <- get_user_by_session_token(previous) do

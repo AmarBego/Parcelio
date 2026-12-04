@@ -101,7 +101,7 @@ defmodule ParcelioWeb.OIDCController do
          %OIDC.Settings{} = config <- OIDC.enabled_settings(),
          {:ok, subject, authenticated_at} <-
            OIDC.finish_login(config, attempt, callback_url(), params) do
-      complete(conn, config, mode, subject, authenticated_at)
+      complete(conn, config, mode, subject, authenticated_at, attempt[:link_session])
     else
       _ ->
         failure(
@@ -120,7 +120,10 @@ defmodule ParcelioWeb.OIDCController do
     with %OIDC.Settings{} = config <- OIDC.enabled_settings(),
          {:ok, url, attempt} <- OIDC.begin_login(config, callback_url(), mode) do
       conn
-      |> put_session(:oidc_attempt, attempt)
+      |> put_session(
+        :oidc_attempt,
+        Map.put(attempt, :link_session, get_session(conn, :user_token))
+      )
       |> redirect(external: url)
     else
       _ ->
@@ -132,10 +135,15 @@ defmodule ParcelioWeb.OIDCController do
     end
   end
 
-  defp complete(conn, config, :login, subject, authenticated_at) do
+  defp complete(conn, config, :login, subject, authenticated_at, _session) do
     case OIDC.account_for(config, subject) do
       %User{} = user ->
-        UserAuth.log_in_user(conn, %{user | authenticated_at: authenticated_at})
+        UserAuth.log_in_user(
+          conn,
+          %{user | authenticated_at: authenticated_at},
+          %{},
+          {:oidc, config, subject}
+        )
 
       _ ->
         failure(
@@ -146,8 +154,8 @@ defmodule ParcelioWeb.OIDCController do
     end
   end
 
-  defp complete(conn, config, {:link, _} = mode, subject, _authenticated_at) do
-    case OIDC.link(conn.assigns.current_scope, config, subject) do
+  defp complete(conn, config, {:link, _} = mode, subject, _authenticated_at, session) do
+    case OIDC.link(conn.assigns.current_scope, config, subject, session) do
       {:ok, _} ->
         conn
         |> put_flash(:info, "External sign-in linked.")

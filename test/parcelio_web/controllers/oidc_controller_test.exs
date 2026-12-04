@@ -202,8 +202,22 @@ defmodule ParcelioWeb.OIDCControllerTest do
     refute get_session(rejected, :user_token)
     assert Repo.aggregate(User, :count) == 2
 
-    assert {:ok, _} = OIDC.link(Scope.for_user(context.member), config, "unlinked")
-    assert {:error, %Ecto.Changeset{}} = OIDC.link(context.scope, config, "unlinked")
+    assert {:ok, _} =
+             OIDC.link(
+               Scope.for_user(context.member),
+               config,
+               "unlinked",
+               Parcelio.Accounts.generate_user_session_token(context.member)
+             )
+
+    assert {:error, %Ecto.Changeset{}} =
+             OIDC.link(
+               context.scope,
+               config,
+               "unlinked",
+               Parcelio.Accounts.generate_user_session_token(context.admin)
+             )
+
     assert OIDC.account_for(config, "unlinked").role == :member
     context.member |> Ecto.Changeset.change(status: :disabled) |> Repo.update!()
     assert is_nil(OIDC.account_for(config, "unlinked"))
@@ -247,7 +261,15 @@ defmodule ParcelioWeb.OIDCControllerTest do
   test "rejects a wrong nonce, audience, signing key and disabled provider while retaining local login",
        context do
     config = enable(context.scope)
-    assert {:ok, _} = OIDC.link(context.scope, config, "subject")
+
+    assert {:ok, _} =
+             OIDC.link(
+               context.scope,
+               config,
+               "subject",
+               Parcelio.Accounts.generate_user_session_token(context.admin)
+             )
+
     key = stub_provider()
 
     for options <- [
@@ -288,6 +310,14 @@ defmodule ParcelioWeb.OIDCControllerTest do
 
     assert redirected_to(signed_in) == ~p"/"
     assert get_session(signed_in, :user_token)
+  end
+
+  test "link completion requires its initiating session to remain live", context do
+    config = enable(context.scope)
+    token = Parcelio.Accounts.generate_user_session_token(context.admin)
+    Parcelio.Accounts.delete_user_session_token(token)
+    assert {:error, :invalid_sign_in} = OIDC.link(context.scope, config, "subject", token)
+    refute OIDC.identity(context.scope)
   end
 
   defp enable(scope) do
