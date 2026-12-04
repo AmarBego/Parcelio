@@ -325,7 +325,30 @@ defmodule ParcelioWeb.UserAuth do
   end
 
   defp maybe_store_return_to(%{method: "GET"} = conn) do
-    put_session(conn, :user_return_to, current_path(conn))
+    path = current_path(conn, %{})
+
+    target =
+      cond do
+        byte_size(path) > 512 or String.starts_with?(path, "//") or String.contains?(path, "\\") ->
+          "/"
+
+        path == "/mobile/authorize" ->
+          params = fetch_query_params(conn).query_params
+
+          if Enum.all?(
+               ~w(challenge state),
+               &Parcelio.Accounts.MobileDevices.valid_nonce?(params[&1])
+             ) do
+            current_path(conn, Map.take(params, ~w(challenge state)))
+          else
+            "/"
+          end
+
+        true ->
+          path
+      end
+
+    put_session(conn, :user_return_to, target)
   end
 
   defp maybe_store_return_to(conn), do: conn

@@ -140,7 +140,7 @@ defmodule ParcelioWeb.OIDCControllerTest do
     assert OIDC.account_for(config, "member-235").id == context.member.id
 
     pairing =
-      ~p"/mobile/authorize?#{%{challenge: String.duplicate("a", 43), state: String.duplicate("b", 43)}}"
+      ~p"/mobile/authorize?#{%{challenge: Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false), state: Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false)}}"
 
     waiting = get(build_conn(), pairing)
     assert redirected_to(waiting) == ~p"/users/log-in"

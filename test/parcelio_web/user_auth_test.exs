@@ -326,7 +326,7 @@ defmodule ParcelioWeb.UserAuthTest do
         |> UserAuth.require_authenticated_user([])
 
       assert halted_conn.halted
-      assert get_session(halted_conn, :user_return_to) == "/foo?bar=baz"
+      assert get_session(halted_conn, :user_return_to) == "/foo"
 
       halted_conn =
         %{conn | path_info: ["foo"], query_string: "bar", method: "POST"}
