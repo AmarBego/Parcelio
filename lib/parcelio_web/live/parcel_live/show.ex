@@ -96,7 +96,21 @@ defmodule ParcelioWeb.ParcelLive.Show do
     end
   end
 
-  def handle_event("report-missing", %{"missing" => value}, socket) when value in ["true", "false"] do
+  def handle_event("workflow", %{"work" => %{"action" => action} = attrs}, socket) do
+    case Parcelio.Tracking.FollowUps.perform(socket.assigns.current_scope, action, attrs) do
+      {:ok, %Parcelio.Tracking.Parcel{} = p} when action == "return" ->
+        {:noreply, push_navigate(socket, to: ~p"/parcels/#{p.id}")}
+
+      {:ok, _} ->
+        {:noreply, socket |> reload() |> put_flash(:info, "Saved.")}
+
+      _ ->
+        {:noreply, put_flash(socket, :error, "Check the details and try again.")}
+    end
+  end
+
+  def handle_event("report-missing", %{"missing" => value}, socket)
+      when value in ["true", "false"] do
     Tracking.report_missing(socket.assigns.current_scope, socket.assigns.id, value == "true")
     {:noreply, reload(socket)}
   end
@@ -241,6 +255,17 @@ defmodule ParcelioWeb.ParcelLive.Show do
       |> assign(
         parcel: parcel,
         carrier_legs: Tracking.legs(scope, parcel.id),
+        household_choices:
+          if(owner? && parcel.visibility == :private,
+            do: Enum.map(Parcelio.Tracking.FollowUps.members(scope), &{&1.name, &1.id}),
+            else: []
+          ),
+        parcel_returns: Parcelio.Tracking.FollowUps.returns(scope, parcel.id),
+        follow_ups:
+          Enum.map(
+            Parcelio.Tracking.FollowUps.entries_for(scope, parcel.id),
+            &Parcelio.Tracking.FollowUps.present(&1, scope)
+          ),
         pickup: Tracking.pickup_details(scope, parcel),
         owner?: owner?,
         following?: !!follow,
@@ -275,17 +300,25 @@ defmodule ParcelioWeb.ParcelLive.Show do
   end
 
   def share_snapshot(parcel, delivery, scan, today) do
-    status = case parcel.stage || parcel.status do
-      "ready_for_pickup" -> "Ready for pickup"
-      "out_for_delivery" -> "Out for delivery"
-      "delivered" -> "Delivered"
-      "failed_attempt" -> "Delivery attempted"
-      "returned" -> "Returned"
-      "in_transit" -> "In transit"
-      _ -> "Tracking update"
-    end
-    [status, delivery.date && "Expected #{delivery.date}", scan && scan.occurred_at && "Last carrier scan #{scan.occurred_at}", "Shared #{today}"]
-    |> Enum.reject(&is_nil/1) |> Enum.join("\n")
+    status =
+      case parcel.stage || parcel.status do
+        "ready_for_pickup" -> "Ready for pickup"
+        "out_for_delivery" -> "Out for delivery"
+        "delivered" -> "Delivered"
+        "failed_attempt" -> "Delivery attempted"
+        "returned" -> "Returned"
+        "in_transit" -> "In transit"
+        _ -> "Tracking update"
+      end
+
+    [
+      status,
+      delivery.date && "Expected #{delivery.date}",
+      scan && scan.occurred_at && "Last carrier scan #{scan.occurred_at}",
+      "Shared #{today}"
+    ]
+    |> Enum.reject(&is_nil/1)
+    |> Enum.join("\n")
   end
 
   defp update_timeline(socket, recent, earlier) do
@@ -442,6 +475,7 @@ defmodule ParcelioWeb.ParcelLive.Show do
       </span>
       <div class="scan-copy">
         <p class="scan-title">{event_description(@entry.event)}</p>
+        <p :if={@entry.event.source_carrier} class="record-meta">{@entry.event.source_carrier}</p>
         <p :if={@entry.event.location not in [nil, ""]} class="record-meta scan-location">
           {@entry.event.location}
         </p>

@@ -50,6 +50,19 @@ defmodule ParcelioWeb.ParcelLive.Index do
     {:noreply, socket |> assign(visibility_scope: selection) |> set_filters(%{})}
   end
 
+  def handle_event("workflow", %{"work" => %{"action" => action} = attrs}, socket) do
+    case Parcelio.Tracking.FollowUps.perform(socket.assigns.current_scope, action, attrs) do
+      {:ok, %Parcelio.Tracking.Parcel{} = p} ->
+        {:noreply, push_navigate(socket, to: ~p"/parcels/#{p.id}")}
+
+      {:ok, _} ->
+        {:noreply, socket |> load_shipments() |> put_flash(:info, "Saved.")}
+
+      _ ->
+        {:noreply, put_flash(socket, :error, "Check the details and try again.")}
+    end
+  end
+
   def handle_event("filter", %{"filter" => filters}, socket) do
     {:noreply, set_filters(socket, filters)}
   end
@@ -140,10 +153,13 @@ defmodule ParcelioWeb.ParcelLive.Index do
       end
 
     entries = list_entries(section, matching)
+    tasks = if section == :active, do: Parcelio.Tracking.FollowUps.list(scope), else: []
 
     socket =
       socket
+      |> stream(:follow_ups, tasks, reset: true)
       |> assign(
+        has_follow_ups?: tasks != [],
         summary: summary(section, all_rows),
         has_shipments?: all != [],
         empty_reason: empty_reason,

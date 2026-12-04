@@ -17,9 +17,18 @@
       <.icon name="hero-arrow-left" class="size-4" /> {section_label(@return_section)}
     </.link>
 
-    <section :if={@parcel.status == "delivered" && !@parcel.archived_at} class="settings-card" id="missing-delivery">
+    <section
+      :if={@parcel.status == "delivered" && !@parcel.archived_at}
+      class="settings-card"
+      id="missing-delivery"
+    >
       <p :if={@parcel.missing_since}>Marked delivered, still missing</p>
-      <button class="button" type="button" phx-click="report-missing" phx-value-missing={to_string(is_nil(@parcel.missing_since))}>
+      <button
+        class="button"
+        type="button"
+        phx-click="report-missing"
+        phx-value-missing={to_string(is_nil(@parcel.missing_since))}
+      >
         {if @parcel.missing_since, do: "Found it", else: "Can’t find this delivery"}
       </button>
       <%= if @parcel.missing_since do %>
@@ -30,8 +39,19 @@
     </section>
     <section :if={@carrier_legs != []} class="settings-card" id="carrier-handoff">
       <h2>Carrier handoff</h2>
-      <p :for={leg <- @carrier_legs}>{carrier(leg)} · {leg.tracking_number}
-        <a :if={url = Parcelio.Tracking.Engine.carrier_url(leg.carrier_override || leg.carrier, leg.tracking_number)} href={url} rel="noreferrer">Track with this carrier</a>
+      <p :for={leg <- @carrier_legs}>
+        {carrier(leg)} · {leg.tracking_number}
+        <a
+          :if={
+            url =
+              Parcelio.Tracking.Engine.carrier_url(
+                leg.carrier_override || leg.carrier,
+                leg.tracking_number
+              )
+          }
+          href={url}
+          rel="noreferrer"
+        >Track with this carrier</a>
       </p>
     </section>
     <header class="parcel-heading">
@@ -42,7 +62,9 @@
           </span>
         </h1>
         <div class="parcel-byline">
-          <span :if={@parcel.order_progress}>{@parcel.order_progress} · </span><span>{carrier(@parcel)}</span>
+          <span :if={@parcel.order_progress}>{@parcel.order_progress} · </span><span>{carrier(
+            @parcel
+          )}</span>
           <span :if={@parcel.visibility == :household} class="parcel-shared-label">
             <.icon name="hero-user-group" class="size-4" />
             {if @owner?,
@@ -722,16 +744,32 @@
       />
     </.parcel_dialog>
   </:dialog>
+  <ParcelioWeb.FollowUpComponents.parcel
+    :if={@live_action == :show && @owner?}
+    parcel={@parcel}
+    pickup={@pickup}
+    entries={@follow_ups}
+    members={@household_choices}
+    returns={@parcel_returns}
+  />
   <details :if={@live_action == :show} class="settings-card" id="share-delivery-update">
     <summary>Share delivery update</summary>
     <pre data-snapshot>{share_snapshot(@parcel, @delivery, @latest_scan, DateTime.to_date(@now))}</pre>
-    <label :if={@parcel.name}><input type="checkbox" data-share-name value={@parcel.name} /> Include parcel name</label>
+    <label :if={@parcel.name}><input type="checkbox" data-share-name value={@parcel.name} />
+    Include parcel name</label>
     <button type="button" class="button" data-share-snapshot>Share update</button>
     <span role="status" data-share-feedback></span>
   </details>
-  <div :if={@offer_alerts? && @live_action == :show} id="delivery-alert-offer" class="settings-card"
-    phx-hook="DeliveryAlertOffer" phx-update="ignore" data-account-id={@current_scope.user.id}
-    data-key={Notifications.public_key()} hidden>
+  <div
+    :if={@offer_alerts? && @live_action == :show}
+    id="delivery-alert-offer"
+    class="settings-card"
+    phx-hook="DeliveryAlertOffer"
+    phx-update="ignore"
+    data-account-id={@current_scope.user.id}
+    data-key={Notifications.public_key()}
+    hidden
+  >
     <p data-alert-message role="status"></p>
     <button type="button" class="button button-primary" data-alert-enable>Notify me about deliveries and problems</button>
     <button type="button" class="button" data-alert-dismiss>Maybe later</button>

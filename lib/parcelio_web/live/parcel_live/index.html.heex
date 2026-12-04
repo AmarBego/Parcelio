@@ -21,10 +21,20 @@
         patch={~p"/parcels/new"}
         class="button button-primary"
       >
-        <.icon name="hero-plus" class="size-[18px]" /> {if @empty_reason == :empty, do: "Track your first parcel", else: "Add parcel"}
+        <.icon name="hero-plus" class="size-[18px]" /> {if @empty_reason == :empty,
+          do: "Track your first parcel",
+          else: "Add parcel"}
       </.link>
     </header>
 
+    <section :if={@has_follow_ups?} id="household-follow-ups" class="settings-card">
+      <h2>Follow-ups</h2>
+      <div id="follow-up-list" phx-update="stream">
+        <div :for={{id, entry} <- @streams.follow_ups} id={id}>
+          <ParcelioWeb.FollowUpComponents.entry entry={entry} />
+        </div>
+      </div>
+    </section>
     <div id="shipment-scope" class="shipment-scope" role="group" aria-label="Shipment visibility">
       <button
         :for={{scope, label} <- [{"all", "All"}, {"mine", "Mine"}, {"household", "Household"}]}
@@ -158,6 +168,26 @@
       initial_focus="#parcel_tracking_number"
       return_focus="#add-parcel"
     >
+      <details class="settings-card">
+        <summary>Waiting for a tracking number?</summary>
+        <.form
+          for={to_form(%{}, as: :work)}
+          id="waiting-order"
+          phx-submit="workflow"
+          class="form-stack"
+        >
+          <.input type="hidden" name="work[action]" value="wait" />
+          <.input name="work[name]" value="" label="What did you order?" maxlength="120" required />
+          <.input
+            type="date"
+            name="work[date]"
+            value=""
+            label="Shop promised to ship by"
+            required
+          />
+          <button class="button" type="submit">Save order reminder</button>
+        </.form>
+      </details>
       <.parcel_form
         form={@form}
         id="new-parcel-form"
