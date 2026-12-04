@@ -46,6 +46,16 @@ defmodule Parcelio.AccountsTest do
              updated.id
   end
 
+  test "rejects unsupported bcrypt input before creating or checking a hash" do
+    user = user_fixture()
+    for password <- [valid_user_password() <> <<0>>, String.duplicate("é", 37)] do
+      changeset = Accounts.User.password_changeset(%Accounts.User{}, %{password: password})
+      refute changeset.valid?
+      refute Ecto.Changeset.get_change(changeset, :hashed_password)
+      refute Accounts.User.valid_password?(user, password)
+    end
+  end
+
   defp register(attrs) do
     attrs = Map.merge(attrs, %{display_name: "Test User", password_confirmation: attrs.password})
     %Accounts.User{} |> Accounts.User.registration_changeset(attrs) |> Repo.insert()

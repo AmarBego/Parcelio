@@ -117,10 +117,10 @@ defmodule Parcelio.Accounts.User do
     changeset
     |> validate_required([:password])
     |> validate_length(:password, min: 12, max: 72)
-    # Examples of additional password validation:
-    # |> validate_format(:password, ~r/[a-z]/, message: "at least one lower case character")
-    # |> validate_format(:password, ~r/[A-Z]/, message: "at least one upper case character")
-    # |> validate_format(:password, ~r/[!?@#$%^&*_0-9]/, message: "at least one digit or punctuation character")
+    |> validate_length(:password, max: 72, count: :bytes)
+    |> validate_change(:password, fn :password, password ->
+      if String.contains?(password, <<0>>), do: [password: "contains an invalid character"], else: []
+    end)
     |> maybe_hash_password(opts)
   end
 
@@ -130,10 +130,6 @@ defmodule Parcelio.Accounts.User do
 
     if hash_password? && password && changeset.valid? do
       changeset
-      # If using Bcrypt, then further validate it is at most 72 bytes long
-      |> validate_length(:password, max: 72, count: :bytes)
-      # Hashing could be done with `Ecto.Changeset.prepare_changes/2`, but that
-      # would keep the database transaction open longer and hurt performance.
       |> put_change(:hashed_password, Bcrypt.hash_pwd_salt(password))
       |> delete_change(:password)
     else
@@ -157,7 +153,7 @@ defmodule Parcelio.Accounts.User do
   """
   def valid_password?(%Parcelio.Accounts.User{hashed_password: hashed_password}, password)
       when is_binary(hashed_password) and byte_size(password) in 1..72 do
-    Bcrypt.verify_pass(password, hashed_password)
+    !String.contains?(password, <<0>>) and Bcrypt.verify_pass(password, hashed_password)
   end
 
   def valid_password?(_, _) do
