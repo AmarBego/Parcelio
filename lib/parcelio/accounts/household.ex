@@ -198,6 +198,14 @@ defmodule Parcelio.Accounts.Household do
   def form_link(_, _), do: nil
 
   def register(kind, digest, attrs) when kind in [:setup, :invitation] do
+    if form_link(kind, digest) do
+      register_with_grant(kind, digest, attrs)
+    else
+      {:error, :invalid_link}
+    end
+  end
+
+  defp register_with_grant(kind, digest, attrs) do
     role = if kind == :setup, do: :administrator, else: :member
     changeset = User.registration_changeset(%User{role: role}, attrs)
 

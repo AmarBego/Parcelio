@@ -20,21 +20,25 @@ defmodule ParcelioWeb.AuthAdmission do
   end
 
   def call(conn, _opts) do
-    case lane(conn.method, conn.path_info, conn.assigns[:current_scope]) do
+    action =
+      case conn do
+        %{method: "POST", path_info: ["users", "log-in"], params: %{"confirm" => "household"}} ->
+          :confirmation
+
+        _ ->
+          lane(conn.method, conn.path_info)
+      end
+
+    case action do
       nil ->
         conn
 
       lane ->
         account =
-          case conn.assigns[:current_scope] do
-            %{user: %{email: email}} ->
-              email
-
-            _ ->
-              case conn.params do
-                %{"user" => %{"email" => email}} -> email
-                _ -> nil
-              end
+          case {lane, conn.params, conn.assigns[:current_scope]} do
+            {:signin, %{"user" => %{"email" => email}}, _} -> email
+            {_, _, %{user: %{email: email}}} -> email
+            _ -> nil
           end
 
         case checkout(lane, conn.remote_ip, account) do
@@ -53,22 +57,22 @@ defmodule ParcelioWeb.AuthAdmission do
     end
   end
 
-  defp lane("POST", ["users", "log-in"], nil), do: :signin
+  defp lane("POST", ["users", "log-in"]), do: :signin
 
-  defp lane("POST", ["users", action], _) when action in ["log-in", "update-password"],
+  defp lane("POST", ["users", "update-password"]),
     do: :confirmation
 
-  defp lane("POST", ["mobile", "authorize"], _), do: :confirmation
+  defp lane("POST", ["mobile", "authorize"]), do: :confirmation
 
-  defp lane(method, ["auth", "oidc", "link"], _) when method in ["POST", "DELETE"],
+  defp lane(method, ["auth", "oidc", "link"]) when method in ["POST", "DELETE"],
     do: :confirmation
 
-  defp lane("POST", ["settings", "account", "single-sign-on"], _), do: :confirmation
-  defp lane("POST", ["household", "accept", _], _), do: :recovery
-  defp lane("POST", ["api", "v1", "session", "exchange"], _), do: :exchange
-  defp lane("POST", ["auth", "oidc"], _), do: :provider
-  defp lane("GET", ["auth", "oidc", "callback"], _), do: :provider
-  defp lane(_, _, _), do: nil
+  defp lane("POST", ["settings", "account", "single-sign-on"]), do: :confirmation
+  defp lane("POST", ["household", "accept", _]), do: :recovery
+  defp lane("POST", ["api", "v1", "session", "exchange"]), do: :exchange
+  defp lane("POST", ["auth", "oidc"]), do: :provider
+  defp lane("GET", ["auth", "oidc", "callback"]), do: :provider
+  defp lane(_, _), do: nil
 
   def checkout(lane, ip, email, server \\ __MODULE__) do
     account =
