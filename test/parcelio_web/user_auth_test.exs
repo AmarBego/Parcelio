@@ -149,6 +149,18 @@ defmodule ParcelioWeb.UserAuthTest do
       assert_receive %Phoenix.Socket.Broadcast{event: "disconnect", topic: ^live_socket_id}
     end
 
+    test "a logout arriving with a just-rotated cookie still revokes the active family", %{
+      conn: conn,
+      user: user
+    } do
+      previous = Accounts.generate_user_session_token(user)
+      current = Accounts.generate_user_session_token(user, previous, :renew)
+      assert current
+      response = conn |> put_session(:user_token, previous) |> delete(~p"/users/log-out")
+      assert redirected_to(response) == ~p"/users/log-in"
+      refute Accounts.get_user_by_session_token(current)
+    end
+
     test "works even if user is already logged out", %{conn: conn} do
       conn = conn |> fetch_cookies() |> UserAuth.log_out_user()
       refute get_session(conn, :user_token)

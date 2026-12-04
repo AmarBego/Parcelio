@@ -49,8 +49,12 @@ defmodule ParcelioWeb.UserAuth do
   """
   def log_out_user(conn) do
     Parcelio.SecurityEvents.record(:browser_logout, :success, conn.assigns[:current_scope])
-    user_token = get_session(conn, :user_token)
-    if user_token, do: disconnect_sessions(Accounts.delete_user_session_token(user_token))
+    conn = fetch_cookies(conn, signed: [@remember_me_cookie])
+
+    [get_session(conn, :user_token), conn.cookies[@remember_me_cookie]]
+    |> Enum.filter(&is_binary/1)
+    |> Enum.uniq()
+    |> Enum.each(fn token -> disconnect_sessions(Accounts.delete_user_session_token(token)) end)
 
     if live_socket_id = get_session(conn, :live_socket_id) do
       ParcelioWeb.Endpoint.broadcast(live_socket_id, "disconnect", %{})

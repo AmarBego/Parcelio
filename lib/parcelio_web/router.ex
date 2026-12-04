@@ -111,7 +111,6 @@ defmodule ParcelioWeb.Router do
     end
 
     post "/users/update-password", UserSessionController, :update_password
-    delete "/users/log-out", UserSessionController, :delete
     get "/mobile/authorize", MobileDeviceController, :authorize, log: false
     post "/mobile/authorize", MobileDeviceController, :approve, log: false
     get "/settings/devices/android", MobileDeviceController, :index
@@ -141,6 +140,7 @@ defmodule ParcelioWeb.Router do
     post "/household/link/:kind", HouseholdAccessController, :exchange, log: false
     get "/household/accept/:kind", HouseholdAccessController, :form
     post "/household/accept/:kind", HouseholdAccessController, :submit, log: false
+    delete "/users/log-out", UserSessionController, :delete
     post "/users/log-in", UserSessionController, :create
     post "/auth/oidc", OIDCController, :start, log: false
     get "/auth/oidc/callback", OIDCController, :callback, log: false
