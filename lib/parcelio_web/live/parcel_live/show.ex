@@ -268,6 +268,20 @@ defmodule ParcelioWeb.ParcelLive.Show do
     |> stream(:assessments, intelligence.history, reset: true)
   end
 
+  def share_snapshot(parcel, delivery, scan, today) do
+    status = case parcel.stage || parcel.status do
+      "ready_for_pickup" -> "Ready for pickup"
+      "out_for_delivery" -> "Out for delivery"
+      "delivered" -> "Delivered"
+      "failed_attempt" -> "Delivery attempted"
+      "returned" -> "Returned"
+      "in_transit" -> "In transit"
+      _ -> "Tracking update"
+    end
+    [status, delivery.date && "Expected #{delivery.date}", scan && scan.occurred_at && "Last carrier scan #{scan.occurred_at}", "Shared #{today}"]
+    |> Enum.reject(&is_nil/1) |> Enum.join("\n")
+  end
+
   defp update_timeline(socket, recent, earlier) do
     signature = :erlang.phash2({recent, earlier})
 

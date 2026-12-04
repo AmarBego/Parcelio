@@ -165,6 +165,7 @@ private fun ShipmentDetailScreen(
                     }
                 }
                 Spacer(Modifier.height(10.dp))
+                ShareDeliveryUpdate(parcel, events.orEmpty())
                 if (carrierUrl != null && Uri.parse(carrierUrl).scheme == "https") {
                     TextButton(onClick = { runCatching { uriHandler.openUri(carrierUrl) }.onFailure { notify("Couldn’t open the carrier page.") } }) {
                         Text("Check with the carrier")
@@ -362,4 +363,40 @@ private fun ScanRow(scan: Scan, latest: Boolean, first: Boolean, last: Boolean) 
             }, style = MaterialTheme.typography.labelLarge)
         }
     }
+}
+
+@Composable
+private fun ShareDeliveryUpdate(parcel: Shipment, events: List<TrackingEvent>) {
+    var preview by remember { mutableStateOf(false) }
+    var includeName by remember(parcel.id) { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    TextButton(onClick = { preview = true }) { Text("Share delivery update") }
+    if (!preview) return
+    val status = when (parcel.stageKey) {
+        "ready_for_pickup" -> "Ready for pickup"
+        "out_for_delivery" -> "Out for delivery"
+        "delivered" -> "Delivered"
+        "failed_attempt" -> "Delivery attempted"
+        "returned" -> "Returned"
+        "in_transit" -> "In transit"
+        else -> "Tracking update"
+    }
+    val text = listOfNotNull(parcel.name?.takeIf { includeName }, status,
+        parcel.deliveryDate?.let { "Expected $it" },
+        events.firstOrNull()?.occurredAt?.let { "Last carrier scan $it" },
+        "Shared ${java.time.LocalDate.now()}").joinToString("\n")
+    AlertDialog(onDismissRequest = { preview = false }, title = { Text("Share delivery update") },
+        text = { Column {
+            Text(text)
+            if (parcel.name != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(includeName, onCheckedChange = { includeName = it }); Text("Include parcel name")
+            }
+        } },
+        dismissButton = { TextButton(onClick = { preview = false }) { Text("Cancel") } },
+        confirmButton = { TextButton(onClick = {
+            val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(android.content.Intent.EXTRA_TEXT, text)
+            context.startActivity(android.content.Intent.createChooser(send, "Share delivery update"))
+            preview = false
+        }) { Text("Share") } })
 }

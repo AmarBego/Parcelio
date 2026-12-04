@@ -705,6 +705,13 @@
       />
     </.parcel_dialog>
   </:dialog>
+  <details :if={@live_action == :show} class="settings-card" id="share-delivery-update">
+    <summary>Share delivery update</summary>
+    <pre data-snapshot>{share_snapshot(@parcel, @delivery, @latest_scan, DateTime.to_date(@now))}</pre>
+    <label :if={@parcel.name}><input type="checkbox" data-share-name value={@parcel.name} /> Include parcel name</label>
+    <button type="button" class="button" data-share-snapshot>Share update</button>
+    <span role="status" data-share-feedback></span>
+  </details>
   <div :if={@offer_alerts? && @live_action == :show} id="delivery-alert-offer" class="settings-card"
     phx-hook="DeliveryAlertOffer" phx-update="ignore" data-account-id={@current_scope.user.id}
     data-key={Notifications.public_key()} hidden>

@@ -193,3 +193,18 @@ export const ParcelDialog = {
     requestAnimationFrame(() => document.querySelector(this.el.dataset.returnFocus)?.focus())
   },
 }
+
+document.addEventListener("click", async event => {
+  const box = event.target.closest("[data-share-snapshot]")?.closest("details")
+  if (!box) return
+  const name = box.querySelector("[data-share-name]")
+  const text = [name?.checked && name.value, box.querySelector("[data-snapshot]").textContent].filter(Boolean).join("\n")
+  const feedback = box.querySelector("[data-share-feedback]")
+  try {
+    if (navigator.share) await navigator.share({ text })
+    else await navigator.clipboard.writeText(text)
+    feedback.textContent = navigator.share ? "Shared." : "Update copied."
+  } catch (error) {
+    if (error.name !== "AbortError") feedback.textContent = "Select the preview to copy the update."
+  }
+})
