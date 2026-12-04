@@ -73,6 +73,8 @@ internal data class AppState(
     val lists: Map<ShipmentSection, List<Shipment>> = emptyMap(),
     val loadingShipments: Boolean = false,
     val listError: String? = null,
+    val workError: String? = null,
+    val loadingWork: Boolean = false,
     val work: io.github.amarbego.parcelio.api.FollowUpList = io.github.amarbego.parcelio.api.FollowUpList(),
     val receiptError: String? = null,
     val pickups: List<OfflinePickup> = emptyList(),
@@ -216,6 +218,7 @@ internal class MainViewModel(application: Application, private val savedState: S
     private var connection: Connection? = null
     private var accountJob: Job? = null
     private var listJob: Job? = null
+    private var workJob: Job? = null
     private var detailJob: Job? = null
 
     private val startup = viewModelScope.launch {
@@ -449,6 +452,7 @@ internal class MainViewModel(application: Application, private val savedState: S
         val current = usableConnection() ?: return@connectionAction
         if (!mutableState.value.serverSupportsBackgroundAlerts || push.settings.first() != null) return@connectionAction
         try {
+            if (state.value.compatibility?.supports("household_follow_ups") == true) server.call(current) { it.startDeliveryAlerts() }
             backgroundAlerts.enable(current)
         } catch (e: Exception) {
             if (checkFailure(current, e)) throw e
@@ -596,11 +600,15 @@ internal class MainViewModel(application: Application, private val savedState: S
     fun reloadWork() {
         val current = usableConnection() ?: return
         if (state.value.compatibility?.supports("household_follow_ups") != true) return
-        viewModelScope.launch {
+        workJob?.cancel()
+        mutableState.update { it.copy(loadingWork = true, workError = null) }
+        workJob = viewModelScope.launch {
             try {
                 val work = server.call(current) { it.followUps() }
-                if (current == connection) mutableState.update { it.copy(work = work) }
-            } catch (e: Exception) { checkFailure(current, e) }
+                if (current == connection) mutableState.update { it.copy(work = work, loadingWork = false) }
+            } catch (e: Exception) {
+                if (checkFailure(current, e)) mutableState.update { it.copy(loadingWork = false, workError = message(e)) }
+            }
         }
     }
     suspend fun performWork(operation: String, values: Map<String, String>): Long? {

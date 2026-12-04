@@ -116,7 +116,7 @@ internal fun ReceiptForm(state: AppState, model: MainViewModel, draft: String?, 
             TextButton(onClick = back) { Text("Choose a purchase") }
         }
         if (selected != null && choices.orEmpty().any { it.id == selected }) {
-            OutlinedTextField(date, { date = it }, label = { Text("Date handed over") }, placeholder = { Text("YYYY-MM-DD") }, singleLine = true)
+            WorkDate("Date handed over", date, { date = it })
             Button(onClick = { save(true) }, enabled = !busy) { Text("Keep photo only on this phone") }
             OutlinedButton(onClick = { save(false) }, enabled = !busy) { Text("Save photo with return on server") }
         }

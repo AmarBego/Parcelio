@@ -7,7 +7,8 @@ import kotlinx.serialization.Serializable
 @Serializable internal data class FollowUpList(val entries: List<FollowUp> = emptyList(), val members: List<WorkChoice> = emptyList())
 @Serializable internal data class FollowUp(val id: Long, val kind: String, val title: String, val state: String,
     @SerialName("due_on") val dueOn: String? = null, val owner: Boolean, val recipient: Boolean,
-    val person: String, @SerialName("parcel_id") val parcelId: Long? = null, val due: Boolean = false)
+    val person: String, @SerialName("parcel_id") val parcelId: Long? = null, val due: Boolean = false,
+    @SerialName("receive_window") val receiveWindow: String? = null)
 @Serializable internal data class WorkResult(@SerialName("parcel_id") val parcelId: Long? = null)
 @Serializable internal data class ReminderFeed(val cursor: Long, val alerts: List<ReminderMessage>) {
     fun validAfter(after: Long?): Boolean {

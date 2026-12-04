@@ -70,6 +70,10 @@ internal class ParcelioApi(
         request("DELETE", "notifications/subscription")
     }
 
+    suspend fun startDeliveryAlerts() {
+        request("POST", "notifications/start", "{}".toRequestBody(jsonType))
+    }
+
     suspend fun alertFeed(after: Long? = null): AlertFeed =
         decode<AlertFeed>(request("GET", "notifications", query = after?.let { "after" to it.toString() })).also {
             if (!it.validAfter(after)) throw ParcelioApiError(0, "invalid_response", emptyMap())
@@ -193,6 +197,7 @@ internal data class Shipment(
     @SerialName("delivery_label") val deliveryLabel: String? = null,
     @SerialName("delivery_detail") val deliveryDetail: String? = null,
     @SerialName("delivery_date") val deliveryDate: String? = null,
+    @SerialName("delivery_window") val deliveryWindow: String? = null,
     @SerialName("delivery_notice") val deliveryNotice: DeliveryNotice? = null,
     @SerialName("overview_group") val overviewGroup: String? = null,
     @SerialName("overview_alerts") val overviewAlerts: List<String> = emptyList(),
