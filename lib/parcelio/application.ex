@@ -34,6 +34,7 @@ defmodule Parcelio.Application do
       {Phoenix.PubSub, name: Parcelio.PubSub},
       {Task.Supervisor, name: Parcelio.TaskSupervisor},
       ParcelioWeb.HouseholdRateLimit,
+      ParcelioWeb.AuthAdmission,
       ParcelioWeb.Endpoint
     ]
 

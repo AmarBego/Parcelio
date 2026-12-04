@@ -9,10 +9,13 @@ defmodule Parcelio.Accounts do
     do: Repo.get_by(User, email: email |> String.trim() |> String.downcase())
 
   def get_user_by_email_and_password(email, password)
-      when is_binary(email) and is_binary(password) do
+      when is_binary(email) and byte_size(email) in 1..640 and is_binary(password) and
+             byte_size(password) in 1..72 do
     user = get_user_by_email(email)
     if User.valid_password?(user, password) and match?(%User{status: :active}, user), do: user
   end
+
+  def get_user_by_email_and_password(_, _), do: nil
 
   def active_user(%Scope{user: %User{id: id}}), do: Repo.get_by(User, id: id, status: :active)
   def active_user(_), do: nil

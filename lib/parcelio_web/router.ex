@@ -9,6 +9,8 @@ defmodule ParcelioWeb.Router do
     get "/readyz", HealthController, :ready, log: false
   end
 
+  defp admit_authentication(conn, opts), do: ParcelioWeb.AuthAdmission.call(conn, opts)
+
   pipeline :browser do
     plug :accepts, ["html"]
     plug :fetch_session
@@ -22,11 +24,13 @@ defmodule ParcelioWeb.Router do
     }
 
     plug :fetch_current_scope_for_user
+    plug :admit_authentication
   end
 
   pipeline :mobile_api do
     plug :accepts, ["json"]
     plug :no_store
+    plug :admit_authentication
   end
 
   pipeline :mobile_device do

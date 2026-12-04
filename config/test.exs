@@ -1,5 +1,8 @@
 import Config
 
+# The HTTP suite shares the loopback client. Admission policy tests use production limits.
+config :parcelio, :auth_rate_scale, 20
+
 config :parcelio, :scheduler_enabled, false
 
 # Only in tests, remove the complexity from the password hashing algorithm
