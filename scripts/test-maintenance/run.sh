@@ -10,6 +10,7 @@ broken="$prefix:broken"
 export PHX_HOST=parcelio.example.test
 export SECRET_KEY_BASE="$(openssl rand -hex 48)"
 export PARCELIO_PORT=0 PARCELIO_IMAGE="$base"
+unset PARCELIO_TRUSTED_PROXIES
 export COMPOSE_PROJECT_NAME="$prefix"
 source_stack=(docker compose --env-file /dev/null -p "$prefix")
 target_stack=(docker compose --env-file /dev/null -p "$prefix-restored")
@@ -80,6 +81,18 @@ if [[ "$redirect" != "301 https://$PHX_HOST/" ]]; then
   echo "Expected the public page to redirect to HTTPS, got $redirect" >&2
   exit 1
 fi
+
+# A separate tunnel on the private network must reach the mobile API using
+# Docker's service name, even when the connector starts after Parcelio.
+proxy_network="${prefix}-restored_default"
+tunnel_request=(--silent --show-error --max-time 5 -H 'X-Forwarded-Proto: https'
+  -H "Host: $PHX_HOST" http://app:4000/api/compatibility)
+untrusted_status=$(docker run --rm --network "$proxy_network" --entrypoint curl "$base" \
+  -o /dev/null -w '%{http_code}' "${tunnel_request[@]}")
+[[ "$untrusted_status" == "503" ]]
+docker run --rm --network "$proxy_network" --network-alias cloudflared --entrypoint curl "$base" \
+  --fail --retry 12 --retry-delay 1 "${tunnel_request[@]}" |
+  python3 -c 'import json,sys; assert 1 in json.load(sys.stdin)["api_versions"]'
 
 # Exercise the origin as a TLS-terminating proxy on its trusted loopback peer.
 proxy_get() {

@@ -10,23 +10,39 @@ defmodule ParcelioWeb.TrustedProxy.DockerDNS do
     timeout: 500
   ]
 
-  # Docker's PTR records identify the network of each interface. Qualifying the
-  # service by that network also works when containers share multiple networks.
   def addresses(services) do
     with {:ok, interfaces} <- :net.getifaddrs() do
-      for %{flags: flags, addr: %{addr: local, family: family}, netmask: %{addr: mask}} <-
-            interfaces,
-          :up in flags and :loopback not in flags and private?(local),
-          ptr <- lookup(local, :ptr),
-          [_host, network] <- [:string.split(ptr, ~c".")],
+      networks =
+        for %{flags: flags, addr: %{addr: ip, family: family}, netmask: %{addr: mask}} <-
+              interfaces,
+            :up in flags and :loopback not in flags and private?(ip),
+            do: {ip, mask, if(family == :inet, do: :a, else: :aaaa)}
+
+      for {local, mask, type} <- networks,
           service <- services,
-          name = String.to_charlist(service) ++ ~c"." ++ network ++ ~c".",
-          ip <- lookup(name, if(family == :inet, do: :a, else: :aaaa)),
+          name <- service_names(service, local, length(networks) > 1),
+          ip <- lookup(name, type),
           on_link?(ip, local, mask),
           do: ip
     else
       _ -> []
     end
+  end
+
+  # An absolute service name works even if the Compose network has a name
+  # too long for a DNS label. On multihomed containers also ask for each
+  # network's alias, since Docker can return just one network for a bare name.
+  defp service_names(service, _local, false), do: [String.to_charlist(service <> ".")]
+
+  defp service_names(service, local, true) do
+    name = String.to_charlist(service <> ".")
+
+    scoped =
+      for ptr <- lookup(local, :ptr),
+          [_host, network] <- [:string.split(ptr, ~c".")],
+          do: name ++ network ++ ~c"."
+
+    [name | scoped]
   end
 
   defp lookup(name, type), do: :inet_res.lookup(name, :in, type, @dns, 600)
