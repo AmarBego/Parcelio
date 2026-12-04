@@ -27,13 +27,6 @@ defmodule Parcelio.Accounts.MobileDevices do
           case Parcelio.Accounts.get_user_by_session_token(browser_token) do
             {%User{id: id, hashed_password: hash} = session_user, _}
             when id == user.id and hash == user.hashed_password ->
-              expired = DateTime.add(DateTime.utc_now(:second), -@pairing_minutes, :minute)
-
-              from(t in UserToken,
-                where: t.context == @pairing and t.inserted_at <= ^expired
-              )
-              |> Repo.delete_all()
-
               code = nonce()
 
               Repo.insert!(%{

@@ -13,7 +13,17 @@ defmodule Parcelio.Accounts.OIDC.Attempts do
   def take(_, _), do: nil
 
   @impl true
-  def init(state), do: {:ok, state}
+  def init(state) do
+    Process.send_after(self(), :expire, 60_000)
+    {:ok, state}
+  end
+
+  @impl true
+  def handle_info(:expire, entries) do
+    now = System.monotonic_time(:second)
+    Process.send_after(self(), :expire, 60_000)
+    {:noreply, Map.reject(entries, fn {_, {_, deadline, _}} -> deadline <= now end)}
+  end
 
   @impl true
   def handle_call({:put, browser, attempt}, _, entries) do
