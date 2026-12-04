@@ -62,11 +62,20 @@ defmodule ParcelioWeb.OIDCControllerTest do
 
   test "preserves a successful pushed authorization response status and body" do
     Req.Test.stub(__MODULE__, fn conn ->
-      conn |> Plug.Conn.put_status(:created) |> Req.Test.json(%{request_uri: "urn:example:request", expires_in: 60})
+      conn
+      |> Plug.Conn.put_status(:created)
+      |> Req.Test.json(%{request_uri: "urn:example:request", expires_in: 60})
     end)
 
     assert {:ok, {{_, 201, _}, _, body}} =
-             OIDC.HTTP.request(:post, {~c"https://idp.example.test/par", [], ~c"application/x-www-form-urlencoded", ""}, [timeout: 1000], [], %{})
+             OIDC.HTTP.request(
+               :post,
+               {~c"https://idp.example.test/par", [], ~c"application/x-www-form-urlencoded", ""},
+               [timeout: 1000],
+               [],
+               %{}
+             )
+
     assert %{"request_uri" => "urn:example:request"} = Jason.decode!(body)
   end
 
@@ -112,6 +121,7 @@ defmodule ParcelioWeb.OIDCControllerTest do
 
     params = authorization_params(link)
     assert params["prompt"] == "login"
+    assert params["max_age"] == "0"
     assert params["scope"] == "openid"
     assert params["redirect_uri"] == @callback_url
     assert params["code_challenge_method"] == "S256"
@@ -242,6 +252,8 @@ defmodule ParcelioWeb.OIDCControllerTest do
 
     for options <- [
           [nonce: "wrong"],
+          [claims: %{"auth_time" => nil}],
+          [claims: %{"auth_time" => System.system_time(:second) - 1000}],
           [claims: %{"aud" => "another-client"}],
           [signing_key: new_key()]
         ] do
@@ -342,6 +354,7 @@ defmodule ParcelioWeb.OIDCControllerTest do
                 "sub" => Keyword.fetch!(opts, :subject),
                 "nonce" => Keyword.fetch!(opts, :nonce),
                 "iat" => now,
+                "auth_time" => now,
                 "exp" => now + 300
               },
               Keyword.get(opts, :claims, %{})

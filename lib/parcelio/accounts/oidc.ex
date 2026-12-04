@@ -72,7 +72,7 @@ defmodule Parcelio.Accounts.OIDC do
       authorization_options(attempt, callback)
       |> Map.merge(%{scopes: ["openid"], state: attempt.state})
 
-    opts = if mode == :login, do: opts, else: Map.put(opts, :url_extension, [{"prompt", "login"}])
+    opts = Map.put(opts, :url_extension, [{"max_age", "0"}, {"prompt", "login"}])
 
     with true <- Settings.https_url?(callback),
          {:ok, ctx} <- context(config),
@@ -105,9 +105,12 @@ defmodule Parcelio.Accounts.OIDC do
            ]),
          {:ok, %Token{id: %Token.Id{claims: claims}}} <- Token.retrieve(code, ctx, opts),
          %{"sub" => subject} <- claims,
+         auth_time when is_integer(auth_time) <- claims["auth_time"],
+         true <- auth_time >= attempt.started_at - 60 and auth_time <= System.system_time(:second),
+         {:ok, authenticated_at} <- DateTime.from_unix(auth_time),
          true <- valid_subject?(subject),
          true <- authorized_party?(claims, config.client_id) do
-      {:ok, subject}
+      {:ok, subject, authenticated_at}
     else
       _ -> {:error, :invalid_sign_in}
     end

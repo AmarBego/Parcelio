@@ -99,8 +99,9 @@ defmodule ParcelioWeb.OIDCController do
     with %{mode: mode} <- attempt,
          true <- appropriate_session?(scope, mode),
          %OIDC.Settings{} = config <- OIDC.enabled_settings(),
-         {:ok, subject} <- OIDC.finish_login(config, attempt, callback_url(), params) do
-      complete(conn, config, mode, subject)
+         {:ok, subject, authenticated_at} <-
+           OIDC.finish_login(config, attempt, callback_url(), params) do
+      complete(conn, config, mode, subject, authenticated_at)
     else
       _ ->
         failure(
@@ -131,10 +132,10 @@ defmodule ParcelioWeb.OIDCController do
     end
   end
 
-  defp complete(conn, config, :login, subject) do
+  defp complete(conn, config, :login, subject, authenticated_at) do
     case OIDC.account_for(config, subject) do
       %User{} = user ->
-        UserAuth.log_in_user(conn, user)
+        UserAuth.log_in_user(conn, %{user | authenticated_at: authenticated_at})
 
       _ ->
         failure(
@@ -145,7 +146,7 @@ defmodule ParcelioWeb.OIDCController do
     end
   end
 
-  defp complete(conn, config, {:link, _} = mode, subject) do
+  defp complete(conn, config, {:link, _} = mode, subject, _authenticated_at) do
     case OIDC.link(conn.assigns.current_scope, config, subject) do
       {:ok, _} ->
         conn
