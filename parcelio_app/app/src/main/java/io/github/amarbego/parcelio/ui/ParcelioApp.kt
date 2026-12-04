@@ -42,6 +42,10 @@ internal fun ParcelioApp(state: AppState, model: MainViewModel) {
         delay((expiry - System.currentTimeMillis()).coerceAtLeast(1))
         model.prunePickups()
     }
+    state.receiptError?.let { error ->
+        AlertDialog(onDismissRequest = model::clearReceiptError, text = { Text(error) },
+            confirmButton = { TextButton(onClick = model::clearReceiptError) { Text("OK") } })
+    }
     BackHandler(offline) { offline = false }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when {
@@ -70,6 +74,11 @@ private fun ConnectedApp(state: AppState, model: MainViewModel, openPickups: () 
 
     LaunchedEffect(nav, model) {
         model.requestedShipments.collect { id -> nav.navigate(if (id == 0L) "follow-ups" else "shipment/$id") { launchSingleTop = true } }
+    }
+    LaunchedEffect(nav, model) {
+        model.receiptDraft.collect { draft ->
+            if (draft != null) nav.navigate("attach-receipt") { launchSingleTop = true }
+        }
     }
     LaunchedEffect(nav, model) {
         model.sharedNumbers.collect { candidates ->
@@ -124,6 +133,8 @@ private fun ConnectedApp(state: AppState, model: MainViewModel, openPickups: () 
                     val sections = rememberSaveableStateHolder()
                     Column {
                         CompatibilityNotice(current.compatibilityStatus, Modifier.padding(18.dp), showUpdateButton = true)
+                        val draft by model.receiptDraft.collectAsState()
+                        if (draft != null) TextButton(onClick = { nav.navigate("attach-receipt") }) { Text("Attach shared receipt") }
                         if (current.pickups.isNotEmpty()) TextButton(onClick = openPickups) { Text("Saved pickup codes (${current.pickups.size})") }
                         if (current.section == ShipmentSection.Active && current.compatibility?.supports("household_follow_ups") == true) {
                             TextButton(onClick = { nav.navigate("follow-ups") }) {
@@ -158,6 +169,12 @@ private fun ConnectedApp(state: AppState, model: MainViewModel, openPickups: () 
                             }
                         }
                     }
+                }
+                composable("attach-receipt") {
+                    val draft by model.receiptDraft.collectAsState()
+                    ReceiptForm(latest.value, model, draft, back = { nav.popBackStack() },
+                        open = { id -> nav.navigate("shipment/$id") { popUpTo("attach-receipt") { inclusive = true }; launchSingleTop = true } },
+                        notify = { message -> scope.launch { snackbar.showSnackbar(message) } })
                 }
                 composable("follow-ups") { FollowUpPage(latest.value, model) { id -> nav.navigate("shipment/$id") } }
                 composable("settings") {

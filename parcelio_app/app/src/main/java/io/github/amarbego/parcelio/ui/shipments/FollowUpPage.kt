@@ -50,6 +50,7 @@ internal fun ParcelWorkPanel(detail: ShipmentDetail, state: AppState, model: Mai
             detail.returns.forEach { item -> TextButton(onClick = { model.showParcel(item.id) }) { Text("Return · ${item.name}") } }
         } else {
             TextButton(onClick = { model.showParcel(detail.returnOfId) }) { Text("Original purchase") }
+            if (state.compatibility?.supports("return_receipts") == true) ReceiptPanel(detail, model)
             detail.handedOverOn?.let { SupportingText("Handed over $it") }
             WorkAction("Save drop-off date", "handover", model, p.id, mapOf("date" to "Date handed over"))
         }

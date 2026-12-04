@@ -94,6 +94,13 @@ internal class ParcelioApi(
             if (!it.validAfter(after)) throw ParcelioApiError(0, "invalid_response", emptyMap())
         }
 
+    suspend fun returnChoices(): List<WorkChoice> = decode<ReturnChoices>(request("GET", "returns")).returns
+    suspend fun receipt(id: Long): io.github.amarbego.parcelio.data.ReceiptPhoto =
+        decode(request("GET", "parcels/$id/receipt"))
+    suspend fun saveReceipt(id: Long, image: String, date: String) {
+        request("PUT", "parcels/$id/receipt", mapOf("image" to image, "date" to date).body())
+    }
+
     suspend fun setMissing(id: Long, missing: Boolean) {
         request("PUT", "parcels/$id/missing", mapOf("missing" to missing).body())
     }

@@ -24,6 +24,8 @@ import io.github.amarbego.parcelio.auth.AccessSignInRequired
 import io.github.amarbego.parcelio.auth.PendingPairing
 import io.github.amarbego.parcelio.auth.validNonce
 import io.github.amarbego.parcelio.ui.shipments.SharedTracking
+import io.github.amarbego.parcelio.data.ReceiptPhoto
+import io.github.amarbego.parcelio.data.ReceiptPhotos
 import io.github.amarbego.parcelio.data.OfflinePickup
 import io.github.amarbego.parcelio.data.canSavePickup
 import io.github.amarbego.parcelio.data.Connection
@@ -72,6 +74,7 @@ internal data class AppState(
     val loadingShipments: Boolean = false,
     val listError: String? = null,
     val work: io.github.amarbego.parcelio.api.FollowUpList = io.github.amarbego.parcelio.api.FollowUpList(),
+    val receiptError: String? = null,
     val pickups: List<OfflinePickup> = emptyList(),
     val detail: ShipmentDetail? = null,
     val detailId: Long? = null,
@@ -132,6 +135,69 @@ internal class MainViewModel(application: Application, private val savedState: S
     private val services = application as ParcelioApplication
     private val transport = services.transport
     private val store = services.store
+    private val photos = ReceiptPhotos(application, store)
+    val receiptDraft = savedState.getStateFlow<String?>("receipt_draft", null)
+    private var photoImport: Job? = null
+    val receiptTarget get() = savedState.get<Long>("receipt_target")
+
+    fun receiveReceipt(uri: Uri, target: Long? = null) {
+        photoImport?.cancel()
+        photoImport = viewModelScope.launch {
+            startup.join()
+            val session = connection?.token
+            try {
+                val id = photos.import(uri)
+                if (session != null && connection?.token != session) { photos.discard(id); return@launch }
+                receiptDraft.value?.let { photos.discard(it) }
+                savedState["receipt_target"] = target
+                savedState["receipt_draft"] = id
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { mutableState.update { it.copy(receiptError = "Couldn’t read that photo. Choose an image under 16 MB.") } }
+        }
+    }
+
+    fun clearReceiptError() { mutableState.update { it.copy(receiptError = null) } }
+
+    suspend fun discardReceipt(id: String) {
+        if (receiptDraft.value == id) {
+            savedState.set<String?>("receipt_draft", null)
+            savedState.set<Long?>("receipt_target", null)
+        }
+        photos.discard(id)
+    }
+
+    suspend fun draftPhoto(id: String) = photos.draft(id)
+    suspend fun receiptChoices(): List<io.github.amarbego.parcelio.api.WorkChoice> {
+        val current = usableConnection() ?: error("Reconnect to your server.")
+        return server.call(current) { it.returnChoices() }.also { check(connection?.token == current.token) }
+    }
+
+    suspend fun readReceipt(id: Long, local: Boolean): ReceiptPhoto? {
+        val current = connection ?: return null
+        return (if (local) photos.local(current, id) else server.call(current) { it.receipt(id) })
+            .also { check(current.token == connection?.token) }
+    }
+
+    suspend fun storeReceipt(draft: String, parcel: Long, date: String, phoneOnly: Boolean): String {
+        java.time.LocalDate.parse(date)
+        val current = connection ?: error("Reconnect to your server.")
+        val photo = requireNotNull(photos.draft(draft))
+        val message = if (phoneOnly) {
+            photos.save(current, parcel, photo.copy(date = date))
+            try {
+                server.call(current) { it.work("handover", mapOf("id" to parcel.toString(), "date" to date)) }
+                "Receipt saved on this phone."
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { "Receipt and date saved on this phone. Update the return’s date when connected." }
+        } else {
+            server.call(current) { it.saveReceipt(parcel, photo.image, date) }
+            "Receipt saved with the return."
+        }
+        check(current.token == connection?.token)
+        discardReceipt(draft)
+        if (state.value.detailId == parcel) loadDetail(parcel)
+        return message
+    }
     private val gateway = services.gateway
     private val server = services.server
     private val push = services.push
@@ -710,12 +776,16 @@ internal class MainViewModel(application: Application, private val savedState: S
     }
 
     private suspend fun clearConnection(error: String? = null) {
+        val previous = connection
         connection = null
+        photoImport?.cancel()
+        receiptDraft.value?.let { discardReceipt(it) }
         sharedDraftOpened()
         repeatSetup = null
         val current = mutableState.value
         mutableState.value = AppState(starting = false, origin = current.origin, connectionError = error)
         store.saveConnection(null)
+        previous?.let { photos.forget(it) }
         push.forgetLocal()
         backgroundAlerts.disable()
     }

@@ -20,3 +20,5 @@ import kotlinx.serialization.Serializable
     }
 }
 @Serializable internal data class ReminderMessage(val id: Long, val body: String)
+
+@Serializable internal data class ReturnChoices(val returns: List<WorkChoice>)

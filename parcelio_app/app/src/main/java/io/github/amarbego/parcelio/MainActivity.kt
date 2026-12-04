@@ -62,7 +62,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntent(intent: Intent) {
-        if (intent.type == "text/plain" && intent.action in setOf(Intent.ACTION_SEND, Intent.ACTION_PROCESS_TEXT)) {
+        if (intent.action == Intent.ACTION_SEND && intent.type?.startsWith("image/") == true) {
+            @Suppress("DEPRECATION")
+            val photo = intent.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM)
+            if (photo?.scheme == "content") model.receiveReceipt(photo)
+        } else if (intent.type == "text/plain" && intent.action in setOf(Intent.ACTION_SEND, Intent.ACTION_PROCESS_TEXT)) {
             val extra = if (intent.action == Intent.ACTION_PROCESS_TEXT) Intent.EXTRA_PROCESS_TEXT else Intent.EXTRA_TEXT
             intent.getCharSequenceExtra(extra)?.let(model::receiveSharedText)
         } else if (intent.action == OPEN_SHIPMENT) {
