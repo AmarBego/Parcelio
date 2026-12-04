@@ -234,6 +234,7 @@ defmodule Parcelio.Accounts.OIDC do
       redirect_uri: callback,
       nonce: attempt.nonce,
       pkce_verifier: attempt.verifier,
+      trusted_audiences: [],
       require_pkce: true
     })
   end

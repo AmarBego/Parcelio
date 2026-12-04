@@ -255,6 +255,7 @@ defmodule ParcelioWeb.OIDCControllerTest do
           [claims: %{"auth_time" => nil}],
           [claims: %{"auth_time" => System.system_time(:second) - 1000}],
           [claims: %{"aud" => "another-client"}],
+          [claims: %{"aud" => [@client_id, "other-client"], "azp" => @client_id}],
           [signing_key: new_key()],
           [ineligible_signer: new_key()]
         ] do
