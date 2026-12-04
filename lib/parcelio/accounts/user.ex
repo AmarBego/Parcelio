@@ -43,11 +43,10 @@ defmodule Parcelio.Accounts.User do
     user
     |> cast(attrs, [:display_name])
     |> update_change(:display_name, &String.trim/1)
-    |> validate_required([:display_name])
     |> validate_length(:display_name, max: 80)
     |> email_changeset(attrs, validate_unique: false)
     |> unique_constraint(:email)
-    |> password_changeset(attrs, require_confirmation: true)
+    |> password_changeset(attrs)
     |> confirm_changeset()
   end
 

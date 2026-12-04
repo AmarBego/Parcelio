@@ -150,6 +150,13 @@ defmodule ParcelioWeb.UserLive.Settings do
     if Snapshot.id?(id), do: request_maintenance(socket, "verify", [id]), else: {:noreply, socket}
   end
 
+  def handle_event("save-name", %{"profile" => %{"display_name" => name}}, socket) do
+    case Accounts.save_display_name(socket.assigns.current_scope, name) do
+      {:ok, user} -> {:noreply, saved_user(socket, user, "Display name saved.")}
+      _ -> {:noreply, put_flash(socket, :error, "Use a name up to 80 characters.")}
+    end
+  end
+
   def handle_event("edit-settings", params, %{assigns: %{live_action: action}} = socket)
       when action in @editor_pages do
     previous = socket.assigns.drafts[action] || %{}

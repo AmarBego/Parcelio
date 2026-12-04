@@ -8,6 +8,11 @@
     <span class="settings-profile-role">{if(@administrator?, do: "Administrator", else: "Member")}</span>
   </div>
 
+  <.form for={to_form(%{"display_name" => @current_scope.user.display_name}, as: :profile)}
+    id="account-display-name" phx-submit="save-name" class="settings-card">
+    <.input name="profile[display_name]" value={@current_scope.user.display_name} label="Display name (optional)" maxlength="80" />
+    <button class="button" type="submit">Save name</button>
+  </.form>
   <.settings_section id="account-security" title="Sign-in" rows>
     <.form
       :if={Parcelio.Accounts.SignInPolicy.protected?(@current_scope.user.email)}

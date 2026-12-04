@@ -261,7 +261,10 @@
                 />
                 <div class="household-dialog-actions">
                   <.dialog_cancel label="Done" />
+                  <button :if={@dialog.purpose == :invitation} id="share-household-invitation" type="button"
+                    class="button button-primary" data-household-focus>Copy invitation</button>
                   <button
+                    :if={@dialog.purpose != :invitation}
                     id="copy-household-code"
                     type="button"
                     class="button button-secondary"
@@ -270,6 +273,7 @@
                     <span data-copy-label>Copy code</span>
                   </button>
                   <button
+                    :if={@dialog.purpose != :invitation}
                     id="copy-household-link"
                     type="button"
                     class="button button-primary"

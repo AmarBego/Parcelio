@@ -212,6 +212,7 @@ defmodule ParcelioWeb.UserLive.Household do
     socket
     |> show_dialog(%{
       kind: :link,
+      purpose: kind,
       title: if(kind == :invitation, do: "Invitation ready", else: "Password reset link ready"),
       detail: link_detail(kind, recipient),
       url: HouseholdAccessController.link_url(kind),

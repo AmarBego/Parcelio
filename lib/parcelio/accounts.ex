@@ -21,6 +21,15 @@ defmodule Parcelio.Accounts do
   def active_user(%Scope{user: %User{id: id}}), do: Repo.get_by(User, id: id, status: :active)
   def active_user(_), do: nil
 
+  def save_display_name(scope, name) when is_binary(name) do
+    with %User{} = user <- active_user(scope) do
+      user
+      |> Ecto.Changeset.cast(%{"display_name" => String.trim(name)}, [:display_name])
+      |> Ecto.Changeset.validate_length(:display_name, max: 80)
+      |> Repo.update()
+    end
+  end
+
   def save_accent(scope, color) when is_binary(color) do
     with true <- Regex.match?(~r/\A#[0-9a-f]{6}\z/, color),
          %User{} = user <- active_user(scope) do

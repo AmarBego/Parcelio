@@ -41,6 +41,33 @@ async function exchange(form, message, token) {
 }
 
 document.addEventListener("click", async event => {
+  const toggle = event.target.closest("[data-toggle-password]")
+  if (toggle) {
+    const password = document.getElementById(toggle.dataset.togglePassword)
+    const reveal = password.type === "password"
+    password.type = reveal ? "text" : "password"
+    toggle.textContent = reveal ? "Hide password" : "Show password"
+    toggle.setAttribute("aria-pressed", String(reveal))
+    return
+  }
+  if (event.target.closest("#share-household-invitation")) {
+    const address = document.getElementById("household-link-value").value
+    const code = document.getElementById("household-code-value").value
+    const text = ["Join my Parcelio household", address, "One-time code", code].join("\n")
+    const feedback = document.getElementById("household-copy-feedback")
+    try {
+      if (navigator.share) await navigator.share({ text })
+      else await navigator.clipboard.writeText(text)
+      feedback.classList.remove("sr-only")
+      feedback.textContent = navigator.share ? "Invitation shared." : "Invitation copied."
+    } catch (error) {
+      if (error.name !== "AbortError") {
+        feedback.classList.remove("sr-only")
+        feedback.textContent = "Copy the address and one-time code shown above."
+      }
+    }
+    return
+  }
   const button = event.target.closest("[data-copy-from]")
   if (!button) return
   const source = document.getElementById(button.dataset.copyFrom)
@@ -131,6 +158,8 @@ export const HouseholdControls = {
   },
 
   syncDialog() {
+    const invite = this.dialog.querySelector("#share-household-invitation")
+    if (invite && navigator.share) invite.textContent = "Share invitation"
     const state = this.dialog.dataset.householdDialog
     if (!state) {
       if (this.dialog.open) {

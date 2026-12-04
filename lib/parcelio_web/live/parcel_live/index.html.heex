@@ -21,7 +21,7 @@
         patch={~p"/parcels/new"}
         class="button button-primary"
       >
-        <.icon name="hero-plus" class="size-[18px]" /> Add parcel
+        <.icon name="hero-plus" class="size-[18px]" /> {if @empty_reason == :empty, do: "Track your first parcel", else: "Add parcel"}
       </.link>
     </header>
 
