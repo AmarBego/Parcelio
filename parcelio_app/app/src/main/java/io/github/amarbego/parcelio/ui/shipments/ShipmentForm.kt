@@ -24,9 +24,10 @@ internal fun ShipmentForm(
     serverReady: Boolean,
     error: String?,
     clearError: () -> Unit,
+    sharedNumbers: List<String>?,
     submit: (NewShipment) -> Unit,
 ) {
-    var number by rememberSaveable { mutableStateOf("") }
+    var number by rememberSaveable { mutableStateOf(sharedNumbers?.firstOrNull().orEmpty()) }
     var name by rememberSaveable { mutableStateOf("") }
     var shared by rememberSaveable { mutableStateOf(false) }
     val focus = LocalFocusManager.current
@@ -52,12 +53,29 @@ internal fun ShipmentForm(
                         Text(when {
                             numberLength in 1..3 -> "Use at least 4 characters."
                             numberLength > 100 -> "Use 100 characters or fewer."
+                            sharedNumbers?.isEmpty() == true -> "Enter the tracking number from the shared message."
+                            !sharedNumbers.isNullOrEmpty() -> "Check the shared number before adding this parcel."
                             else -> "From your order confirmation or shipping label."
                         })
                     },
                     isError = numberLength > 100, shape = MaterialTheme.shapes.small,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters,
                         autoCorrectEnabled = false, imeAction = ImeAction.Next))
+                if (sharedNumbers != null && sharedNumbers.size > 1) {
+                    var expanded by remember { mutableStateOf(false) }
+                    Box {
+                        TextButton(onClick = { expanded = true }, enabled = !busy) { Text("Choose another shared number") }
+                        DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+                            sharedNumbers.forEach { candidate ->
+                                DropdownMenuItem(text = { Text(candidate) }, onClick = {
+                                    number = candidate
+                                    clearError()
+                                    expanded = false
+                                })
+                            }
+                        }
+                    }
+                }
                 OutlinedTextField(name, {
                     name = it
                     if (error != null) clearError()

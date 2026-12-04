@@ -62,10 +62,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntent(intent: Intent) {
-        if (intent.action == OPEN_SHIPMENT) {
+        if (intent.type == "text/plain" && intent.action in setOf(Intent.ACTION_SEND, Intent.ACTION_PROCESS_TEXT)) {
+            val extra = if (intent.action == Intent.ACTION_PROCESS_TEXT) Intent.EXTRA_PROCESS_TEXT else Intent.EXTRA_TEXT
+            intent.getCharSequenceExtra(extra)?.let(model::receiveSharedText)
+        } else if (intent.action == OPEN_SHIPMENT) {
             val instance = intent.getStringExtra(PUSH_INSTANCE) ?: return
             model.openNotification(instance, intent.getLongExtra(SHIPMENT_ID, 0))
-        } else {
+        } else if (intent.action == Intent.ACTION_VIEW) {
             model.receiveCallback(intent.data)
         }
     }

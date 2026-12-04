@@ -2,6 +2,7 @@ package io.github.amarbego.parcelio
 
 import android.app.Application
 import android.net.Uri
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.amarbego.parcelio.api.CompatibilityStatus
@@ -22,6 +23,7 @@ import io.github.amarbego.parcelio.auth.AccessSetupException
 import io.github.amarbego.parcelio.auth.AccessSignInRequired
 import io.github.amarbego.parcelio.auth.PendingPairing
 import io.github.amarbego.parcelio.auth.validNonce
+import io.github.amarbego.parcelio.ui.shipments.SharedTracking
 import io.github.amarbego.parcelio.data.Connection
 import io.github.amarbego.parcelio.notifications.BackgroundAlertPreference
 import io.github.amarbego.parcelio.notifications.PushPreference
@@ -101,7 +103,17 @@ internal data class AppState(
 
 internal data class NotificationSettings(val push: PushPreference?, val background: BackgroundAlertPreference?)
 
-internal class MainViewModel(application: Application) : AndroidViewModel(application) {
+internal class MainViewModel(application: Application, private val savedState: SavedStateHandle) : AndroidViewModel(application) {
+    val sharedNumbers = savedState.getStateFlow<ArrayList<String>?>("incoming_tracking_numbers", null)
+
+    fun receiveSharedText(text: CharSequence) {
+        savedState["incoming_tracking_numbers"] = SharedTracking.candidates(text)
+    }
+
+    fun sharedDraftOpened() {
+        savedState.set<ArrayList<String>?>("incoming_tracking_numbers", null)
+    }
+
     private val services = application as ParcelioApplication
     private val transport = services.transport
     private val store = services.store
@@ -611,6 +623,7 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
 
     private suspend fun clearConnection(error: String? = null) {
         connection = null
+        sharedDraftOpened()
         repeatSetup = null
         val current = mutableState.value
         mutableState.value = AppState(starting = false, origin = current.origin, connectionError = error)

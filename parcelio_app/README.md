@@ -6,6 +6,8 @@ In **Settings → App & server**, tap **Check for updates**. If a newer signed A
 
 Native companion for a self-hosted Parcelio instance. Browse active, delivered, and archived shipments, read carrier scans, add private or shared shipments, and request tracking refreshes.
 
+Share a tracking link or selected text into Parcelio from Android’s share menu. Review the number in **Add parcel** and choose whether to share it with the household.
+
 ## Connect
 
 Use a Parcelio server built from a revision that includes the Android API. The app shows an error if the configured server predates the API.

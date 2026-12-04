@@ -62,6 +62,16 @@ private fun ConnectedApp(state: AppState, model: MainViewModel) {
     LaunchedEffect(nav, model) {
         model.requestedShipments.collect { id -> nav.navigate("shipment/$id") { launchSingleTop = true } }
     }
+    LaunchedEffect(nav, model) {
+        model.sharedNumbers.collect { candidates ->
+            if (candidates != null) {
+                model.clearAddError()
+                nav.navigate("add")
+                nav.currentBackStackEntry?.savedStateHandle?.set("shared_numbers", candidates)
+                model.sharedDraftOpened()
+            }
+        }
+    }
     BackHandler(atInbox && state.section != ShipmentSection.Active) { model.selectSection(ShipmentSection.Active) }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -123,7 +133,8 @@ private fun ConnectedApp(state: AppState, model: MainViewModel) {
                 }
                 composable("add") { destination ->
                     val current by latest
-                    ShipmentForm(current.busy, !current.checkingServer, current.addError, model::clearAddError) { draft ->
+                    val shared = destination.savedStateHandle.get<ArrayList<String>>("shared_numbers")
+                    ShipmentForm(current.busy, !current.checkingServer, current.addError, model::clearAddError, shared) { draft ->
                         model.addShipment(draft) { id ->
                             if (nav.currentBackStackEntry == destination) {
                                 nav.navigate("shipment/$id") { popUpTo("add") { inclusive = true } }
