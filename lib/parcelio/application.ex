@@ -8,6 +8,8 @@ defmodule Parcelio.Application do
 
   @impl true
   def start(_type, _args) do
+    ParcelioWeb.TrustedProxy.configure()
+
     case prepare_release() do
       :ok ->
         start_supervisor()

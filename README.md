@@ -63,6 +63,7 @@ services:
     ports:
       - "127.0.0.1:4000:4000"
     environment:
+      PARCELIO_TRUSTED_PROXIES: 127.0.0.1,::1 # Include the IP of your proxy as seen by Parcelio.
       PHX_HOST: parcelio.example.com
       SECRET_KEY_BASE: PLEASE_CHANGE_ME
     volumes:

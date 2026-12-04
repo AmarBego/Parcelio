@@ -1,5 +1,9 @@
 import Config
 
+config :parcelio,
+       :trusted_proxy_addresses,
+       System.get_env("PARCELIO_TRUSTED_PROXIES", "127.0.0.1,::1")
+
 scraper_url = System.get_env("SCRAPER_URL", "")
 
 config :parcelio,

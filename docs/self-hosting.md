@@ -13,7 +13,7 @@ Keep Parcelio’s port on loopback. Gate the HTTPS hostname with an allowlist, a
 - A proxy or tunnel on the Docker host forwards to `http://127.0.0.1:4000`. To use a different host port, change the first `4000` in the `ports` mapping.
 - A containerized proxy or tunnel can join Parcelio’s `<project>_default` network and forward to `http://app:4000`. If both services use an existing shared network, use the app’s service name or network alias. [Docker Compose networking](https://docs.docker.com/compose/how-tos/networking/#connecting-multiple-compose-projects)
 
-Forward `X-Forwarded-Proto: https` and allow WebSocket upgrades.
+Set `PARCELIO_TRUSTED_PROXIES` to the comma-separated IP addresses of your immediate reverse proxies as seen by Parcelio. The default trusts IPv4 and IPv6 loopback. For Docker port forwarding, include the bridge gateway if it is the immediate peer. For a tunnel container, assign its connector a stable network address and include that address. Do this before upgrading to avoid HTTPS redirect loops. Configure the proxy to overwrite `X-Forwarded-Proto` with `https` and supply the verified client address in `X-Forwarded-For`. Allow WebSocket upgrades. Restrict connections to the origin to that proxy.
 
 ## Create the administrator account
 
