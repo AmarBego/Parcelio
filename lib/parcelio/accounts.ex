@@ -38,6 +38,7 @@ defmodule Parcelio.Accounts do
     sessions = session_query(user_id)
     tokens = Repo.all(sessions)
     Repo.delete_all(sessions)
+    Repo.delete_all(from s in Parcelio.Notifications.Subscription, where: s.user_id == ^user_id)
     Repo.delete_all(from l in HouseholdLink, where: l.user_id == ^user_id and l.kind == :recovery)
     tokens
   end

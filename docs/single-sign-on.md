@@ -13,7 +13,7 @@ To link an identity, accept your household invitation if you haven't already, si
 
 An external identity is identified by the exact issuer and subject, not the email address. It cannot create an account, change roles or change parcel access. To switch providers, disconnect the old identity under Account and link the new one. Disabling single sign-on or disconnecting an identity prevents future sign-ins through that link. It does not sign out already connected browsers or Android devices.
 
-Using an account recovery link clears that account’s external identity link as well as its sessions. The account owner can link again after signing in with the new local password.
+Using an account recovery link clears that account’s external identity link as well as its browser sessions, Android sessions and push subscriptions. Enable alerts again on devices you still control. The account owner can link again after signing in with the new local password.
 
 The saved client secret is encrypted with material derived from `SECRET_KEY_BASE`. Keep the original deployment secret as part of [disaster recovery](recovery.md). If your origin changes, update the callback URL at the identity provider.
 

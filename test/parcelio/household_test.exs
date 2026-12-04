@@ -90,6 +90,11 @@ defmodule Parcelio.HouseholdTest do
     member = member_scope()
     token = Accounts.generate_user_session_token(member.user)
 
+    subscription = Repo.insert!(%Parcelio.Notifications.Subscription{
+      user_id: member.user.id, endpoint: "https://push.example.test/household",
+      auth: "test", p256dh: "test", label: "Browser"
+    })
+
     identity =
       Repo.insert!(%Identity{
         user_id: member.user.id,
@@ -113,6 +118,7 @@ defmodule Parcelio.HouseholdTest do
     assert updated.id == member.user.id
     refute Accounts.get_user_by_session_token(token)
     refute Repo.get(Identity, identity.id)
+    refute Repo.get(Parcelio.Notifications.Subscription, subscription.id)
     refute Accounts.get_user_by_email_and_password(member.user.email, valid_user_password())
 
     assert Accounts.get_user_by_email_and_password(member.user.email, attrs.password).id ==
