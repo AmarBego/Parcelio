@@ -312,6 +312,38 @@ defmodule ParcelioWeb.OIDCControllerTest do
     assert get_session(signed_in, :user_token)
   end
 
+  test "checks each signing key's declared algorithm against the protected header", context do
+    config = enable(context.scope)
+    token = Parcelio.Accounts.generate_user_session_token(context.admin)
+    assert {:ok, _} = OIDC.link(context.scope, config, "subject", token)
+    key = stub_provider(declared_alg: "ES384")
+    login = post(build_conn(), ~p"/auth/oidc")
+    params = authorization_params(login)
+    stub_provider(key: key, declared_alg: "ES384", nonce: params["nonce"], subject: "subject")
+
+    denied =
+      get(recycle(login), ~p"/auth/oidc/callback", code: "provider-code", state: params["state"])
+
+    assert redirected_to(denied) == ~p"/users/log-in"
+    refute get_session(denied, :user_token)
+  end
+
+  test "a new provider key ID refreshes the signing keys during login", context do
+    config = enable(context.scope)
+    token = Parcelio.Accounts.generate_user_session_token(context.admin)
+    assert {:ok, _} = OIDC.link(context.scope, config, "subject", token)
+    stub_provider(kid: "previous")
+    login = post(build_conn(), ~p"/auth/oidc")
+    params = authorization_params(login)
+    stub_provider(kid: "current", nonce: params["nonce"], subject: "subject")
+
+    accepted =
+      get(recycle(login), ~p"/auth/oidc/callback", code: "provider-code", state: params["state"])
+
+    assert redirected_to(accepted) == ~p"/"
+    assert get_session(accepted, :user_token)
+  end
+
   test "link completion requires its initiating session to remain live", context do
     config = enable(context.scope)
     token = Parcelio.Accounts.generate_user_session_token(context.admin)
@@ -407,6 +439,9 @@ defmodule ParcelioWeb.OIDCControllerTest do
   defp stub_provider(opts \\ []) do
     key = Keyword.get_lazy(opts, :key, &new_key/0)
     {_, public} = key |> JOSE.JWK.to_public() |> JOSE.JWK.to_map()
+    spec = if opts[:declared_alg], do: %{"alg" => opts[:declared_alg]}, else: %{}
+    kid = if opts[:kid], do: %{"kid" => opts[:kid]}, else: %{}
+    public = Map.merge(public, Map.merge(spec, kid))
 
     Req.Test.stub(__MODULE__, fn conn ->
       case {conn.method, conn.request_path} do
@@ -422,7 +457,7 @@ defmodule ParcelioWeb.OIDCControllerTest do
             scopes_supported: ["openid"],
             subject_types_supported: ["public"],
             code_challenge_methods_supported: ["S256"],
-            id_token_signing_alg_values_supported: ["ES256"],
+            id_token_signing_alg_values_supported: ["ES256", "ES384"],
             token_endpoint_auth_methods_supported: ["client_secret_basic"]
           })
 
@@ -474,7 +509,7 @@ defmodule ParcelioWeb.OIDCControllerTest do
           {_, jwt} =
             opts
             |> Keyword.get(:signing_key, opts[:ineligible_signer] || key)
-            |> JOSE.JWT.sign(%{"alg" => "ES256"}, claims)
+            |> JOSE.JWT.sign(Map.put(kid, "alg", "ES256"), claims)
             |> JOSE.JWS.compact()
 
           Req.Test.json(conn, %{id_token: jwt, access_token: "unused", token_type: "Bearer"})

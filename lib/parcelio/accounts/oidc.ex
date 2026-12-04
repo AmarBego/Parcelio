@@ -111,8 +111,9 @@ defmodule Parcelio.Accounts.OIDC do
              :client_secret_basic,
              :client_secret_post
            ]),
-         {:ok, %Token{id: %Token.Id{claims: claims}}} <-
+         {:ok, %Token{id: %Token.Id{claims: claims, token: signed}}} <-
            Token.retrieve(code, ctx, Map.put(opts, :refresh_jwks, refresh_keys(config))),
+         true <- permitted_signing_key?(config, signed),
          %{"sub" => subject} <- claims,
          auth_time when is_integer(auth_time) <- claims["auth_time"],
          true <- auth_time >= attempt.started_at - 60 and auth_time <= System.system_time(:second),
@@ -252,7 +253,7 @@ defmodule Parcelio.Accounts.OIDC do
          [_ | _] = signing_keys <-
            Enum.filter(
              key_set,
-             &(signing_key?(&1) and Map.get(&1, "alg", hd(algorithms)) in algorithms)
+             &(signing_key?(&1) and (not Map.has_key?(&1, "alg") or &1["alg"] in algorithms))
            ) do
       keys = JOSE.JWK.from_map(%{"keys" => signing_keys})
 
@@ -261,6 +262,29 @@ defmodule Parcelio.Accounts.OIDC do
     else
       _ -> {:error, :provider_unavailable}
     end
+  end
+
+  # JOSE verifies the signature. Bind its protected algorithm and key ID to the same
+  # published verification key, including the key set obtained after provider rotation.
+  defp permitted_signing_key?(config, signed) do
+    with {:ok, _, jwks} <- cached_provider(config),
+         {_, %{"keys" => keys}} <- JOSE.JWK.to_map(jwks),
+         {_, %{"alg" => alg} = header} <- signed |> JOSE.JWT.peek_protected() |> JOSE.JWS.to_map(),
+         true <- alg in @signing_algorithms do
+      Enum.any?(keys, fn key ->
+        (not Map.has_key?(header, "kid") or
+           (is_binary(header["kid"]) and header["kid"] == key["kid"])) and
+          Map.get(key, "alg", alg) == alg and verifies?(key, alg, signed)
+      end)
+    else
+      _ -> false
+    end
+  end
+
+  defp verifies?(key, alg, signed) do
+    match?({true, _, _}, JOSE.JWT.verify_strict(JOSE.JWK.from_map(key), [alg], signed))
+  rescue
+    _ -> false
   end
 
   defp signing_key?(%{"kty" => kind} = key) when kind in ["RSA", "EC", "OKP"] do
