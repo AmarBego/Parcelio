@@ -8,7 +8,12 @@ defmodule Parcelio.Repo.Migrations.SecureBrowserSessionRotation do
     end
 
     create index(:users_tokens, [:session_family])
-    create unique_index(:users_tokens, [:session_family], where: "context = 'session'", name: :one_current_browser_session)
+
+    create unique_index(:users_tokens, [:session_family],
+             where: "context = 'session'",
+             name: :one_current_browser_session
+           )
+
     execute("DELETE FROM users_tokens WHERE context = 'session'", "SELECT 1")
   end
 end
