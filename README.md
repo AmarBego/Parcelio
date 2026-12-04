@@ -5,11 +5,11 @@
 # Parcelio
 
 <p>
-  <a href="https://github.com/AmarBego/Parcelio/releases/download/v0.8.0/parcelio-android-v0.8.0.apk">
-    <img src="docs/badges/android.svg" alt="Android APK v0.8.0">
+  <a href="https://github.com/AmarBego/Parcelio/releases/download/v0.9.0/parcelio-android-v0.9.0.apk">
+    <img src="docs/badges/android.svg" alt="Android APK v0.9.0">
   </a>
-  <a href="https://github.com/AmarBego/Parcelio/releases/tag/v0.8.0">
-    <img src="docs/badges/server.svg" alt="Server v0.8.0">
+  <a href="https://github.com/AmarBego/Parcelio/releases/tag/v0.9.0">
+    <img src="docs/badges/server.svg" alt="Server v0.9.0">
   </a>
 </p>
 
@@ -35,13 +35,13 @@ Track deliveries, share parcels with your household, and get notified when thing
 - See what’s ready for pickup, what needs action, and what’s expected today. When a delivery estimate is missed or uncertain, the parcel detail shows the warning above the carrier’s estimate and latest scan.
 - Invite household members and choose which parcels to share. Parcels are private by default.
 - Get directions to the collection point and reveal the pickup code when available. On a shared parcel, choose **I’ll pick it up** so everyone knows who’s going.
-- Share a tracking link or selected text from another Android app to open an editable parcel draft. If Parcelio finds several tracking numbers, choose the one you want to save.
+- Share a tracking link or selected text from another Android app to open an editable parcel draft. Check whether a number matches a saved parcel, or select the boxes to track together.
 - Get browser and Android notifications for deliveries, delays, tracking updates, and revised estimates, with preferences for each parcel.
 - Local delivery assessments and optional AI assistance using your own API key, with individual consent and spending limits. Neither is required for tracking.
 - Optional OpenID Connect sign-in alongside local accounts.
 - Automatic verified backups and protected database migrations.
 
-**In the development version**
+**New in v0.9.0**
 
 - Save an order before it ships, attach its tracking number later, and get a reminder if the shop misses its dispatch date.
 - Group boxes from one purchase or link two carriers handling one parcel. Report a missing delivery and keep it in **Needs attention** until you find it.
@@ -70,7 +70,7 @@ Save this as `compose.yaml`. Set your HTTPS hostname and replace `PLEASE_CHANGE_
 ```yaml
 services:
   app:
-    image: ghcr.io/amarbego/parcelio:v0.8.0
+    image: ghcr.io/amarbego/parcelio:v0.9.0
     restart: unless-stopped
     ports:
       - "127.0.0.1:4000:4000"

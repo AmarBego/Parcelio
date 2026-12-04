@@ -8,7 +8,7 @@ Native companion for a self-hosted Parcelio instance. Browse active, delivered, 
 
 Share a tracking link or selected text into Parcelio from Android’s share menu. Review the number in **Add parcel** and choose whether to share it with the household.
 
-## Household tools in the development build
+## Household tools
 
 Share a delivery text to see whether its number matches one of your private or shared parcels. Open a match for the latest scan and the carrier’s tracking page. Select several numbers from one message to track a split order. **Share delivery update** previews the text that will go to another app.
 

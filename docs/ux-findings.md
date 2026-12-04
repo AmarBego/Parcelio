@@ -1,6 +1,6 @@
 # Parcelio UX findings and product ideas
 
-The review below records the v0.8.0 experience on 4 December 2026. The current source implements the onboarding changes, the eight household features below, and all four earlier parcel ideas. The personal trip-deadline proposal is deferred.
+The review below records the v0.8.0 experience on 4 December 2026. Parcelio v0.9.0 includes the onboarding changes, the eight household features below, and all four earlier parcel ideas. The personal trip-deadline proposal is deferred.
 
 | To do this | Start here |
 | --- | --- |
