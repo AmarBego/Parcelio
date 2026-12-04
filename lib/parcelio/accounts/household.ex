@@ -97,7 +97,7 @@ defmodule Parcelio.Accounts.Household do
     changeset = User.email_changeset(%User{}, %{email: email}, validate_unique: false)
 
     transaction(fn ->
-      with :ok <- authorize(scope),
+      with :ok <- authorize(scope, :recent),
            {:ok, email} <- invitation_email(email, changeset),
            :ok <- available_invitation_email(email) do
         issue(:invitation, email: email)
@@ -122,7 +122,7 @@ defmodule Parcelio.Accounts.Household do
 
   def change_invitation(scope, id, action) when action in [:revoke, :replace] do
     transaction(fn ->
-      with :ok <- authorize(scope),
+      with :ok <- authorize(scope, if(action == :replace, do: :recent, else: :any)),
            {:ok, id} <- Ecto.Type.cast(:id, id),
            %HouseholdLink{} = link <- Repo.get(unexpired(:invitation), id),
            {:ok, _} <- Repo.delete(link) do
@@ -327,7 +327,7 @@ defmodule Parcelio.Accounts.Household do
     end
   end
 
-  defp authorize(scope, freshness \\ :any) do
+  defp authorize(scope, freshness) do
     cond do
       not Accounts.administrator?(scope) ->
         {:error, :forbidden}

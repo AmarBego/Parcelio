@@ -108,6 +108,11 @@ defmodule Parcelio.HouseholdTest do
 
     old_auth = %{admin.user | authenticated_at: DateTime.add(DateTime.utc_now(), -601)}
 
+    assert {:error, :recent_authentication} = Household.invite(Scope.for_user(old_auth), "")
+
+    assert {:error, :recent_authentication} =
+             Household.change_invitation(Scope.for_user(old_auth), 1, :replace)
+
     assert {:error, :recent_authentication} =
              Household.issue_recovery(Scope.for_user(old_auth), member.user.id)
 

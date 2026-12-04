@@ -236,12 +236,13 @@ defmodule ParcelioWeb.UserLive.Household do
 
   defp show_dialog(socket, dialog), do: assign(socket, dialog: dialog, dialog_error: nil)
 
+  defp show_error(socket, :recent_authentication) do
+    push_navigate(socket, to: ~p"/users/log-in?confirm=household")
+  end
+
   defp show_error(socket, reason) do
     message =
       case reason do
-        :recent_authentication ->
-          "Confirm your password to continue."
-
         :last_administrator ->
           "Your household needs at least one active administrator."
 
