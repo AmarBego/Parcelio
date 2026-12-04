@@ -36,6 +36,7 @@ defmodule Parcelio.Application do
       ParcelioWeb.HouseholdRateLimit,
       ParcelioWeb.AuthAdmission,
       Parcelio.Accounts.OIDC.Attempts,
+      Parcelio.Accounts.OIDC.ProviderCache,
       ParcelioWeb.Endpoint
     ]
 

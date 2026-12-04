@@ -6,7 +6,7 @@ defmodule Parcelio.Accounts.OIDC do
   alias Oidcc.{Authorization, ClientContext, ProviderConfiguration, Token}
   alias Parcelio.{Accounts, Repo}
   alias Parcelio.Accounts.{Scope, User}
-  alias Parcelio.Accounts.OIDC.{HTTP, Identity, Settings}
+  alias Parcelio.Accounts.OIDC.{HTTP, Identity, ProviderCache, Settings}
 
   @request_opts %{request_opts: %{http_adapter: {HTTP, %{}}, timeout: 4_000}}
   @client_auth ["client_secret_basic", "client_secret_post"]
@@ -53,7 +53,7 @@ defmodule Parcelio.Accounts.OIDC do
     issuer
     |> provider()
     |> case do
-      {:ok, _, _} -> :ok
+      {:ok, _, _, _} -> :ok
       {:error, _} = error -> error
     end
   end
@@ -103,7 +103,8 @@ defmodule Parcelio.Accounts.OIDC do
              :client_secret_basic,
              :client_secret_post
            ]),
-         {:ok, %Token{id: %Token.Id{claims: claims}}} <- Token.retrieve(code, ctx, opts),
+         {:ok, %Token{id: %Token.Id{claims: claims}}} <-
+           Token.retrieve(code, ctx, Map.put(opts, :refresh_jwks, refresh_keys(config))),
          %{"sub" => subject} <- claims,
          auth_time when is_integer(auth_time) <- claims["auth_time"],
          true <- auth_time >= attempt.started_at - 60 and auth_time <= System.system_time(:second),
@@ -181,14 +182,31 @@ defmodule Parcelio.Accounts.OIDC do
 
   defp context(config) do
     with {:ok, secret} <- Settings.open(config),
-         {:ok, provider, jwks} <- provider(config.issuer) do
+         {:ok, provider, jwks} <- cached_provider(config) do
       {:ok, ClientContext.from_manual(provider, jwks, config.client_id, secret)}
+    end
+  end
+
+  defp cached_provider(config, refresh \\ false) do
+    ProviderCache.fetch(
+      {config.issuer, config.revision},
+      fn -> provider(config.issuer) end,
+      refresh
+    )
+  end
+
+  defp refresh_keys(config) do
+    fn _keys, _kid ->
+      case cached_provider(config, true) do
+        {:ok, _, keys} -> {:ok, JOSE.JWK.to_record(keys)}
+        error -> error
+      end
     end
   end
 
   defp provider(issuer) do
     with true <- Settings.https_url?(issuer) and is_nil(URI.parse(issuer).query),
-         {:ok, {%{issuer: ^issuer} = provider, _}} <-
+         {:ok, {%{issuer: ^issuer} = provider, configuration_ttl}} <-
            ProviderConfiguration.load_configuration(issuer, @request_opts),
          true <-
            Enum.all?(
@@ -212,7 +230,7 @@ defmodule Parcelio.Accounts.OIDC do
              provider.id_token_signing_alg_values_supported,
              &(&1 in @signing_algorithms)
            ),
-         {:ok, {_, _, %{"keys" => key_set}}} <-
+         {:ok, {_, keys_ttl, %{"keys" => key_set}}} <-
            ProviderConfiguration.load_jwks_raw(provider.jwks_uri, @request_opts),
          true <- is_list(key_set),
          [_ | _] = signing_keys <-
@@ -221,7 +239,9 @@ defmodule Parcelio.Accounts.OIDC do
              &(signing_key?(&1) and Map.get(&1, "alg", hd(algorithms)) in algorithms)
            ) do
       keys = JOSE.JWK.from_map(%{"keys" => signing_keys})
-      {:ok, %{provider | id_token_signing_alg_values_supported: algorithms}, keys}
+
+      {:ok, %{provider | id_token_signing_alg_values_supported: algorithms}, keys,
+       min(configuration_ttl, keys_ttl)}
     else
       _ -> {:error, :provider_unavailable}
     end

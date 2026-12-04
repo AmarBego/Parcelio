@@ -338,6 +338,23 @@ defmodule ParcelioWeb.OIDCControllerTest do
     assert {:error, :egress_denied} = OIDC.HTTP.destination(%{uri | port: 8080}, [{8, 8, 8, 8}])
   end
 
+  test "reuses discovery per revision and coalesces signing-key refreshes" do
+    key = make_ref()
+    caller = self()
+
+    loader = fn ->
+      send(caller, :provider_load)
+      {:ok, :metadata, :keys, 30_000}
+    end
+
+    for _ <- 1..2, do: assert({:ok, :metadata, :keys} == OIDC.ProviderCache.fetch(key, loader))
+    assert_received :provider_load
+    refute_received :provider_load
+    for _ <- 1..2, do: OIDC.ProviderCache.fetch(key, loader, true)
+    assert_received :provider_load
+    refute_received :provider_load
+  end
+
   defp enable(scope) do
     {:ok, config} = OIDC.save_settings(scope, @attrs, @secret)
     config
