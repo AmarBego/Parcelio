@@ -220,10 +220,31 @@ defmodule ParcelioWeb.MobileAPITest do
     )
     |> Repo.update!()
 
-    assert %{"parcels" => [%{"delivery_label" => "Tomorrow"} = summary]} =
+    assert %{
+             "parcels" => [
+               %{
+                 "delivery_label" => "Tomorrow",
+                 "delivery_date" => ^tomorrow,
+                 "overview_group" => "upcoming",
+                 "delivery_notice" => nil
+               } = summary
+             ]
+           } =
              api(token) |> get(~p"/api/v1/parcels") |> json_response(200)
 
     assert %{"parcel" => ^summary} =
+             api(token) |> get(~p"/api/v1/parcels/#{parcel.id}") |> json_response(200)
+
+    parcel
+    |> Ecto.Changeset.change(metadata: %{"expected_delivery" => "2020-01-01"})
+    |> Repo.update!()
+
+    assert %{
+             "parcel" => %{
+               "overview_group" => "attention",
+               "delivery_notice" => %{"label" => "Estimate missed", "source" => "carrier"}
+             }
+           } =
              api(token) |> get(~p"/api/v1/parcels/#{parcel.id}") |> json_response(200)
   end
 

@@ -8,6 +8,39 @@ defmodule ParcelioWeb.ParcelLive.IndexTest do
 
   setup :register_and_log_in_user
 
+  test "ready parcels and recipient actions have distinct groups even on a small overview", %{
+    conn: conn,
+    scope: scope
+  } do
+    pickup =
+      parcel(scope, "COLLECT01", %{
+        stage: "ready_for_pickup",
+        metadata: %{"expected_delivery" => "2020-01-02"}
+      })
+
+    {:ok, view, _} = live(conn, ~p"/")
+    assert has_element?(view, "#shipment-group-pickup + #shipment-#{pickup.id}")
+    refute has_element?(view, "#shipment-#{pickup.id} .shipment-alert")
+    refute has_element?(view, "#shipment-#{pickup.id} .shipment-date")
+
+    action =
+      parcel(scope, "CUSTOMS01", %{
+        stage: "customs",
+        metadata: %{"recipient_action" => "documents"}
+      })
+
+    {:ok, view, _} = live(conn, ~p"/")
+    assert has_element?(view, "#shipment-group-pickup + #shipment-#{pickup.id}")
+
+    assert has_element?(
+             view,
+             "#shipment-group-action + #shipment-#{action.id} .shipment-alert",
+             "Send customs documents"
+           )
+
+    refute has_element?(view, "#shipment-group-attention")
+  end
+
   test "an exception expected today appears once under Needs attention", %{
     conn: conn,
     scope: scope

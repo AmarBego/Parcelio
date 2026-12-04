@@ -30,6 +30,24 @@ import io.github.amarbego.parcelio.api.Shipment
 import io.github.amarbego.parcelio.api.ShipmentSection
 import io.github.amarbego.parcelio.ui.*
 
+internal enum class OverviewGroup(val key: String, val title: String) {
+    Pickup("pickup", "Ready for pickup"),
+    Action("action", "Action required"),
+    Attention("attention", "Needs attention"),
+    Today("today", "Expected today"),
+    Upcoming("upcoming", "Coming up"),
+    Waiting("waiting", "Awaiting delivery information");
+}
+
+internal val Shipment.group: OverviewGroup
+    get() = OverviewGroup.entries.firstOrNull { it.key == overviewGroup } ?: when {
+        stageKey == "ready_for_pickup" -> OverviewGroup.Pickup
+        hasException -> OverviewGroup.Attention
+        deliveryLabel?.split(" – ")?.contains("Today") == true -> OverviewGroup.Today
+        !deliveryLabel.isNullOrBlank() -> OverviewGroup.Upcoming
+        else -> OverviewGroup.Waiting
+    }
+
 @Composable
 internal fun ShipmentList(state: AppState, onReload: () -> Unit, onOpen: (Long) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
@@ -114,9 +132,12 @@ internal fun ShipmentList(state: AppState, onReload: () -> Unit, onOpen: (Long) 
             }
         }
         if (state.section == ShipmentSection.Active) {
-            val (attention, other) = results.partition { it.needsAttention }
-            parcelRows(attention, "Needs attention", onOpen)
-            parcelRows(other, if (attention.isNotEmpty()) "Other shipments" else null, onOpen)
+            val groups = results.groupBy { it.group }
+            for (group in OverviewGroup.entries) {
+                val rows = groups[group] ?: continue
+                val heading = group.title.takeIf { groups.size > 1 || group in setOf(OverviewGroup.Pickup, OverviewGroup.Action, OverviewGroup.Attention) }
+                parcelRows(rows.sortedBy { it.deliveryDate ?: "9999-12-31" }, heading, onOpen)
+            }
         } else {
             parcelRows(results, null, onOpen)
         }
@@ -159,13 +180,14 @@ private fun LazyListScope.parcelRows(rows: List<Shipment>, heading: String?, onO
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         ParcelStatus(parcel)
-                        if (parcel.deliveryLabel != null && parcel.archivedAt == null && parcel.stageKey != "delivered") {
+                        if (parcel.deliveryLabel != null && parcel.archivedAt == null && parcel.stageKey !in setOf("delivered", "ready_for_pickup")) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                 Glyph(R.drawable.ic_calendar_days, 15.dp, MaterialTheme.colorScheme.onSurfaceVariant, "Expected delivery")
                                 SupportingText(parcel.deliveryLabel)
                             }
                         }
                     }
+                    if (parcel.overviewAlerts.isNotEmpty()) SupportingText(parcel.overviewAlerts.joinToString(" · "))
                 }
                 Glyph(R.drawable.ic_chevron_right, 16.dp, MaterialTheme.colorScheme.onSurfaceVariant)
             }

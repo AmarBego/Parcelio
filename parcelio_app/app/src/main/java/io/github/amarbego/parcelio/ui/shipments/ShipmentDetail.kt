@@ -42,7 +42,7 @@ import java.time.format.FormatStyle
 
 internal val Shipment.stageKey get() = if (status == "delivered") status else stage ?: status
 private val exceptions = setOf("exception", "failed_attempt", "returned", "cancelled", "canceled")
-internal val Shipment.needsAttention get() = stageKey in exceptions || stageKey == "ready_for_pickup"
+internal val Shipment.hasException get() = stageKey in exceptions
 
 private val Shipment.stageLabel: String get() = when (stageKey) {
     "pending" -> "Waiting for pickup"
@@ -166,7 +166,7 @@ private fun ShipmentDetailScreen(
                     PickupPanel(parcel.id, pickup, loading, onClaim, notify)
                     Spacer(Modifier.height(12.dp))
                 }
-                DeliveryPanel(parcel, loading, events?.isEmpty() == true || parcel.stageKey in exceptions, onRefresh)
+                DeliveryPanel(parcel, scans.firstOrNull(), pickup != null, loading, events?.isEmpty() == true || parcel.hasException, onRefresh)
             }
         }
         if (error != null) {
@@ -236,25 +236,52 @@ private fun PickupPanel(id: Long, pickup: Pickup, loading: Boolean, onClaim: (Bo
 }
 
 @Composable
-private fun DeliveryPanel(parcel: Shipment, loading: Boolean, showCarrierText: Boolean, onRefresh: () -> Unit) {
+private fun DeliveryPanel(parcel: Shipment, latestScan: Scan?, pickupMode: Boolean, loading: Boolean, showCarrierText: Boolean, onRefresh: () -> Unit) {
     val delivered = parcel.stageKey == "delivered"
     val showDate = parcel.deliveryLabel != null && (parcel.archivedAt == null || delivered)
+    val expiry = parcel.deliveryNotice?.validUntil?.let(::instantMillis)
+    var expired by remember(expiry) { mutableStateOf(expiry != null && expiry <= System.currentTimeMillis()) }
+    LaunchedEffect(expiry) {
+        if (expiry != null && !expired) {
+            delay((expiry - System.currentTimeMillis()).coerceAtLeast(0))
+            expired = true
+        }
+    }
+    val notice = parcel.deliveryNotice.takeUnless { expired }
     GroupPanel {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        if (pickupMode) {
+            if (showDate) SupportingText("Carrier estimate · ${parcel.deliveryLabel}", Modifier.padding(16.dp))
+        } else Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             SupportingText(when {
                 parcel.archivedAt != null && !delivered -> "Archived parcel"
+                notice?.source == "assessment" -> "Parcelio assessment"
                 showDate -> if (delivered) "Delivered on" else "Expected delivery"
                 else -> "Shipment status"
             })
-            if (showDate) {
+            if (notice != null) {
+                Text(notice.label, style = MaterialTheme.typography.headlineSmall,
+                    color = if (isSystemInDarkTheme()) Color(0xFFFFB477) else Color(0xFF934418))
+                SupportingText(if (showDate) listOfNotNull("Carrier estimate", parcel.deliveryLabel, parcel.deliveryDetail).joinToString(" · ")
+                    else "No carrier estimate available")
+            } else if (showDate) {
                 Text(parcel.deliveryLabel.orEmpty(), style = MaterialTheme.typography.headlineSmall)
                 parcel.deliveryDetail?.let { SupportingText(it) }
             }
-            ParcelStatus(parcel, prominent = !showDate)
+            ParcelStatus(parcel, prominent = !showDate && notice == null)
             parcel.statusText?.takeIf { showCarrierText && it.isNotBlank() && !it.equals(parcel.stageLabel, ignoreCase = true) }
                 ?.let { SupportingText(it) }
         }
-        RowDivider(0.dp)
+        if (latestScan != null && parcel.archivedAt == null && !delivered) {
+            if (!pickupMode || showDate) RowDivider(0.dp)
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                SupportingText("Latest carrier scan")
+                Text(latestScan.description, style = MaterialTheme.typography.bodyLarge)
+                val placeAndTime = listOfNotNull(latestScan.event.location?.takeIf { it.isNotBlank() },
+                    latestScan.day?.format(dateFormat), latestScan.time).joinToString(" · ")
+                if (placeAndTime.isNotBlank()) SupportingText(placeAndTime)
+            }
+        }
+        if (!pickupMode || showDate || latestScan != null) RowDivider(0.dp)
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             val pending = parcel.refreshPending == true
             val due = parcel.refreshDueAt?.takeIf { pending && (instantMillis(it) ?: 0) > System.currentTimeMillis() + 60_000 }
@@ -287,6 +314,7 @@ private fun displayTime(value: String) = offsetTime(value)?.atZoneSameInstant(Zo
     ?: localTime(value)?.format(dateTimeFormat) ?: value
 
 private class Scan(val event: TrackingEvent) {
+    val description = event.description?.takeIf { it.isNotBlank() } ?: "Carrier scan"
     private val instant = event.occurredAt?.let(::offsetTime) ?: event.carrierTime?.let(::offsetTime)
     private val raw = event.carrierTime ?: event.occurredAt
     private val local = instant?.atZoneSameInstant(ZoneId.systemDefault())?.toLocalDateTime() ?: raw?.let(::localTime)
@@ -313,7 +341,7 @@ private fun ScanRow(scan: Scan, latest: Boolean, first: Boolean, last: Boolean) 
         }.padding(start = 24.dp, bottom = 14.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        Text(scan.event.description?.takeIf { it.isNotBlank() } ?: "Carrier scan", style = MaterialTheme.typography.bodyLarge,
+        Text(scan.description, style = MaterialTheme.typography.bodyLarge,
             fontWeight = if (latest) FontWeight.SemiBold else FontWeight.Normal)
         val byline = listOfNotNull(scan.time, scan.event.location?.takeIf { it.isNotBlank() }).joinToString(" · ")
         if (byline.isNotEmpty()) SupportingText(byline)

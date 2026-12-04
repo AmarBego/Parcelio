@@ -19,7 +19,7 @@ defmodule Parcelio.DeliveryIntelligence do
   alias Parcelio.Tracking.{Engine, Event, Parcel, Scheduler, Snapshot, Time}
 
   @terminal ~w(delivered returned cancelled canceled)
-  @alerts ~w(potential_delay likely_delayed estimate_missed)
+  @alerts Assessment.warning_verdicts()
 
   def subscribe(%Scope{user: user}), do: Phoenix.PubSub.subscribe(Parcelio.PubSub, topic(user.id))
 
@@ -567,6 +567,7 @@ defmodule Parcelio.DeliveryIntelligence do
       enabled?: false,
       manual?: false,
       assessment: nil,
+      alert: nil,
       fresh?: false,
       history: [],
       pending?: false,
@@ -583,12 +584,20 @@ defmodule Parcelio.DeliveryIntelligence do
       Repo.all(
         from a in Assessment, where: a.parcel_id == ^parcel.id, order_by: [desc: a.id], limit: 20
       )
-      |> Enum.map(fn a -> %{id: a.id, record: a, fresh?: fresh?(a, parcel, facts, now)} end)
+      |> Enum.map(fn a ->
+        %{id: a.id, record: a, fresh?: enabled? and fresh?(a, parcel, facts, now)}
+      end)
+
+    current = List.first(history)
+
+    alert =
+      if current && current.fresh? && Assessment.warning?(current.record), do: current.record
 
     %{
       enabled?: enabled? or history != [],
       manual?: enabled? and owner? and config.manual_enabled and not terminal?(parcel),
-      assessment: List.first(history),
+      assessment: current,
+      alert: alert,
       history: history,
       pending?:
         not terminal?(parcel) and not is_nil(job) and
@@ -596,6 +605,8 @@ defmodule Parcelio.DeliveryIntelligence do
       error: job && job.last_error
     }
   end
+
+  def list_alerts(_scope, [], _now), do: %{}
 
   def list_alerts(scope, parcels, now) do
     ids = Enum.map(parcels, & &1.id)

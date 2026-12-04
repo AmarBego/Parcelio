@@ -224,6 +224,8 @@ defmodule ParcelioWeb.ParcelLive.Show do
     delivery_time =
       if recorded_delivery, do: recorded_delivery.occurred_at || recorded_delivery.carrier_time
 
+    delivery = delivery(parcel, now, delivery_time)
+
     {recent, earlier} =
       if length(events) > @history_disclosure_threshold,
         do: Enum.split(events, @recent_scan_limit),
@@ -238,7 +240,9 @@ defmodule ParcelioWeb.ParcelLive.Show do
         following?: !!follow,
         preference_form: to_form(preferences, as: :preferences),
         page_title: title(parcel),
-        delivery: delivery(parcel, now, delivery_time),
+        delivery: delivery,
+        delivery_notice: delivery_notice(parcel, delivery, intelligence.alert),
+        latest_scan: List.first(events),
         now: now,
         intelligence: intelligence,
         display_timer: display_timer(socket, parcel, intelligence, now),
@@ -344,9 +348,11 @@ defmodule ParcelioWeb.ParcelLive.Show do
 
   defp event_clock(_), do: {nil, nil, nil, false}
 
-  def event_description(event),
-    do:
-      (event.data || %{})["original_description"] || event.description || stage_label(event.stage)
+  def scan_byline(event) do
+    [event.location, Time.display(event.occurred_at || event.carrier_time)]
+    |> Enum.reject(&(&1 in [nil, ""]))
+    |> Enum.join(" · ")
+  end
 
   defp planned_events(events) when is_list(events) do
     for %{"description" => description} = event <- events,
@@ -356,22 +362,14 @@ defmodule ParcelioWeb.ParcelLive.Show do
 
   defp planned_events(_), do: []
 
-  def assessment_warning?(record),
-    do: record.verdict in ~w(potential_delay likely_delayed estimate_missed)
-
-  def delivery_warning?(parcel, delivery, intelligence) do
+  def delivery_warning?(parcel, notice) do
     if is_nil(parcel.archived_at) && parcel.status != "delivered" do
-      delivery.missed? || exception?(stage(parcel)) ||
-        action_label(parcel.metadata["recipient_action"]) ||
-        case intelligence.assessment do
-          %{fresh?: true, record: record} -> assessment_warning?(record)
-          _ -> false
-        end
+      notice || exception?(stage(parcel)) || action_label(parcel.metadata["recipient_action"])
     end
   end
 
   def assessment_copy(record) do
-    warning? = assessment_warning?(record) && record.explanation not in [nil, ""]
+    warning? = Assessment.warning?(record) && record.explanation not in [nil, ""]
 
     if warning?,
       do: {record.explanation, record.summary},

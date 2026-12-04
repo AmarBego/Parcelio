@@ -187,26 +187,42 @@
           </div>
         </section>
 
+        <% show_carrier_status? =
+          @parcel.status_text && @parcel.status_text != stage_label(stage(@parcel)) &&
+            (@event_count == 0 || exception?(stage(@parcel))) &&
+            is_nil(action_label(@parcel.metadata["recipient_action"])) %>
+        <% show_assessment? =
+          @intelligence.enabled? && !DeliveryIntelligence.terminal?(@parcel) &&
+            (@intelligence.assessment || @intelligence.pending? || @intelligence.error) %>
         <section
+          :if={
+            !@pickup || @delivery.exact || @latest_scan || show_carrier_status? ||
+              @parcel.metadata["last_update"] ||
+              action_label(@parcel.metadata["recipient_action"]) ||
+              show_assessment?
+          }
           id="delivery-expectation"
           class={[
             "delivery-expectation",
             @parcel.status == "delivered" && "delivery-complete",
             (@parcel.archived_at || is_nil(@delivery.exact)) && @parcel.status != "delivered" &&
               "delivery-neutral",
-            delivery_warning?(@parcel, @delivery, @intelligence) && "delivery-warning"
+            delivery_warning?(@parcel, @delivery_notice) && "delivery-warning"
           ]}
-          aria-labelledby="delivery-expectation-title"
+          aria-labelledby={if(!@pickup, do: "delivery-expectation-title")}
+          aria-label={if(@pickup, do: "Carrier updates")}
         >
           <% carrier_estimate? =
             @delivery.exact && is_nil(@parcel.archived_at) && @parcel.status != "delivered" %>
-          <header class="expectation-heading">
+          <header :if={!@pickup} class="expectation-heading">
             <h2 id="delivery-expectation-title" class="expectation-label">
               <%= cond do %>
                 <% @parcel.status == "delivered" -> %>
                   <.status stage="delivered" badge />
                 <% @parcel.archived_at -> %>
                   <.icon name="hero-archive-box" class="size-4" /> Archived parcel
+                <% @delivery_notice && @delivery_notice.source == "assessment" -> %>
+                  <.icon name="hero-exclamation-circle" class="size-4" /> Parcelio assessment
                 <% true -> %>
                   <.icon name="hero-calendar-days" class="size-4" /> Expected delivery
               <% end %>
@@ -215,17 +231,30 @@
               :if={is_nil(@parcel.archived_at) || @parcel.status == "delivered"}
               class="expectation-date-block"
             >
-              <p class="expectation-date" title={@delivery.exact}>{@delivery.label}</p>
               <% subtitle = delivery_subtitle(@delivery, @now) %>
-              <p
-                :if={subtitle || carrier_estimate?}
-                class={if(subtitle, do: "expectation-exact", else: "record-meta")}
-              >
-                {subtitle}
-                <span :if={carrier_estimate?} class="record-meta expectation-carrier">
-                  <span :if={subtitle} aria-hidden="true">·</span> Carrier estimate
-                </span>
-              </p>
+              <%= if @delivery_notice do %>
+                <p id="delivery-headline" class="expectation-date tone-warning">
+                  {@delivery_notice.label}
+                </p>
+                <p id="carrier-estimate" class="expectation-exact" title={@delivery.exact}>
+                  <%= if carrier_estimate? do %>
+                    Carrier estimate · {@delivery.label}<span :if={subtitle}> · {subtitle}</span>
+                  <% else %>
+                    No carrier estimate available
+                  <% end %>
+                </p>
+              <% else %>
+                <p class="expectation-date" title={@delivery.exact}>{@delivery.label}</p>
+                <p
+                  :if={subtitle || carrier_estimate?}
+                  class={if(subtitle, do: "expectation-exact", else: "record-meta")}
+                >
+                  {subtitle}
+                  <span :if={carrier_estimate?} class="record-meta expectation-carrier">
+                    <span :if={subtitle} aria-hidden="true">·</span> Carrier estimate
+                  </span>
+                </p>
+              <% end %>
             </div>
 
             <div :if={@parcel.status != "delivered"} class="expectation-status">
@@ -233,25 +262,29 @@
             </div>
           </header>
 
-          <span
-            :if={@delivery.missed?}
-            class="shipment-status status-badge tone-warning expectation-alert"
+          <p :if={@pickup && @delivery.exact} class="expectation-exact">
+            Carrier estimate · {@delivery.label}
+          </p>
+          <div
+            :if={@latest_scan && @section == :active}
+            id="latest-confirmed-scan"
+            class="expectation-scan"
           >
-            <.icon name="hero-clock" class="size-4 shrink-0" /> Estimate missed
-          </span>
-
-          <p :if={@parcel.metadata["last_update"]} class="record-meta expectation-source">
+            <.icon name="hero-map-pin" class="size-4 shrink-0" />
+            <div>
+              <p class="record-meta">Latest carrier scan</p>
+              <p>{event_description(@latest_scan)}</p>
+              <p class="record-meta">{scan_byline(@latest_scan)}</p>
+            </div>
+          </div>
+          <p
+            :if={@parcel.metadata["last_update"] && (!@latest_scan || @section != :active)}
+            class="record-meta expectation-source"
+          >
             Last carrier update {Time.display(@parcel.metadata["last_update"])}
           </p>
 
-          <p
-            :if={
-              @parcel.status_text && @parcel.status_text != stage_label(stage(@parcel)) &&
-                (@event_count == 0 || exception?(stage(@parcel))) &&
-                is_nil(action_label(@parcel.metadata["recipient_action"]))
-            }
-            class="record-meta"
-          >
+          <p :if={show_carrier_status?} class="record-meta">
             {@parcel.status_text}
           </p>
 
@@ -271,11 +304,7 @@
           </div>
 
           <section
-            :if={
-              @intelligence.enabled? && !DeliveryIntelligence.terminal?(@parcel) &&
-                (@intelligence.assessment || @intelligence.pending? ||
-                   @intelligence.error)
-            }
+            :if={show_assessment?}
             id="parcel-assessment"
             class="delivery-assessment"
             aria-labelledby="parcel-assessment-title"
@@ -301,17 +330,24 @@
               <%= if entry.fresh? do %>
                 <% {primary, extra} = assessment_copy(entry.record) %>
                 <div id="assessment-current" class="assessment-current">
-                  <p class={[
-                    "assessment-verdict",
-                    assessment_warning?(entry.record) && "tone-warning",
-                    entry.record.verdict == "on_track" && "tone-positive"
-                  ]}>
+                  <p
+                    :if={
+                      is_nil(@delivery_notice) ||
+                        (@delivery_notice.label != Assessment.label(entry.record.verdict) &&
+                           @delivery_notice.source != "assessment")
+                    }
+                    class={[
+                      "assessment-verdict",
+                      Assessment.warning?(entry.record) && "tone-warning",
+                      entry.record.verdict == "on_track" && "tone-positive"
+                    ]}
+                  >
                     <.icon
                       :if={
-                        assessment_warning?(entry.record) || entry.record.verdict == "on_track"
+                        Assessment.warning?(entry.record) || entry.record.verdict == "on_track"
                       }
                       name={
-                        if(assessment_warning?(entry.record),
+                        if(Assessment.warning?(entry.record),
                           do: "hero-exclamation-circle",
                           else: "hero-check-circle"
                         )
@@ -331,7 +367,7 @@
                     phx-mounted={JS.ignore_attributes("open")}
                   >
                     <summary class="disclosure-trigger">
-                      {if(assessment_warning?(entry.record),
+                      {if(Assessment.warning?(entry.record),
                         do: "Assessment details",
                         else: "Full explanation"
                       )}

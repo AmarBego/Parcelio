@@ -6,6 +6,8 @@ defmodule ParcelioWeb.ParcelLive.Index do
   alias Parcelio.Tracking.Engine
 
   @groups [
+    {:pickup, "Ready for pickup"},
+    {:action, "Action required"},
     {:attention, "Needs attention"},
     {:today, "Expected today"},
     {:upcoming, "Coming up"},
@@ -178,35 +180,22 @@ defmodule ParcelioWeb.ParcelLive.Index do
 
   defp shipment(parcel, assessment, now) do
     delivery = delivery(parcel, now)
-    alerts = shipment_alerts(parcel, delivery, assessment)
-
-    group =
-      cond do
-        alerts != [] or exception?(stage(parcel)) or stage(parcel) == "ready_for_pickup" ->
-          :attention
-
-        delivery.today? ->
-          :today
-
-        delivery.date ->
-          :upcoming
-
-        true ->
-          :waiting
-      end
+    alerts = shipment_alerts(parcel, delivery_notice(parcel, delivery, assessment))
 
     %{
       dom_id: "shipment-#{parcel.id}",
       parcel: parcel,
       delivery: delivery,
       alerts: alerts,
-      group: group
+      group: shipment_group(parcel, delivery, alerts)
     }
   end
 
   defp list_entries(:active, rows) do
     groups = Enum.group_by(rows, & &1.group)
-    show_groups? = length(rows) > 2 and map_size(groups) > 1
+
+    show_groups? =
+      map_size(groups) > 1 or Enum.any?([:pickup, :action, :attention], &Map.has_key?(groups, &1))
 
     Enum.flat_map(@groups, fn {group, label} ->
       case Map.get(groups, group, []) do
@@ -239,6 +228,8 @@ defmodule ParcelioWeb.ParcelLive.Index do
 
     [
       if(length(rows) == 1, do: "1 active shipment", else: "#{length(rows)} active shipments"),
+      if(count = groups[:pickup], do: "#{count} ready for pickup"),
+      if(count = groups[:action], do: "#{count} requiring action"),
       if(count = groups[:today], do: "#{count} expected today"),
       if(count = groups[:attention],
         do: "#{count} #{if(count == 1, do: "needs", else: "need")} attention"

@@ -60,8 +60,10 @@ defmodule ParcelioWeb.ParcelLive.ShowTest do
 
     {:ok, view, _} = live(conn, ~p"/parcels/#{parcel.id}")
 
-    assert has_element?(view, "#delivery-expectation .expectation-date", "8 January 2020")
-    assert has_element?(view, "#delivery-expectation .tone-warning", "Estimate missed")
+    assert has_element?(view, "#delivery-headline", "Estimate missed")
+    assert has_element?(view, "#carrier-estimate", "8 January 2020")
+    assert has_element?(view, "#latest-confirmed-scan", "Sorting and forwarding")
+    assert has_element?(view, "#latest-confirmed-scan", "carrier local time")
     assert has_element?(view, "#refresh-error", "Couldn’t update tracking")
     refute has_element?(view, "#refresh-error", "Raw carrier failure")
     assert has_element?(view, "#parcel-synchronization dd", "Raw carrier failure")

@@ -1,7 +1,7 @@
 defmodule ParcelioWeb.Mobile.ParcelController do
   use ParcelioWeb, :controller
 
-  alias Parcelio.Tracking
+  alias Parcelio.{DeliveryIntelligence, Tracking}
   alias ParcelioWeb.ParcelComponents
 
   @summary_fields ~w(id tracking_number name merchant carrier_name status status_text stage visibility
@@ -13,8 +13,15 @@ defmodule ParcelioWeb.Mobile.ParcelController do
          search when is_binary(search) and byte_size(search) <= 200 <-
            Map.get(params, "search", "") do
       scope = conn.assigns.current_scope
-      parcels = Enum.map(Tracking.list(scope, section, search), &summary(&1, scope))
-      json(conn, %{parcels: parcels})
+      now = Tracking.now()
+      parcels = Tracking.list(scope, section, search)
+
+      alerts =
+        if section == :active,
+          do: DeliveryIntelligence.list_alerts(scope, parcels, now),
+          else: %{}
+
+      json(conn, %{parcels: Enum.map(parcels, &summary(&1, scope, now, alerts[&1.id]))})
     else
       _ -> failure(conn, :bad_request, "invalid_filter")
     end
@@ -25,10 +32,18 @@ defmodule ParcelioWeb.Mobile.ParcelController do
 
     with {:ok, id} <- parcel_id(id),
          %{} = parcel <- Tracking.get(scope, id) do
+      now = Tracking.now()
+      assessment = DeliveryIntelligence.list_alerts(scope, [parcel], now)[parcel.id]
+
       json(conn, %{
-        parcel: summary(parcel, scope),
+        parcel: summary(parcel, scope, now, assessment),
         pickup: Tracking.pickup_details(scope, parcel),
-        events: Enum.map(Tracking.events(scope, parcel.id), &Map.take(&1, @event_fields))
+        events:
+          Enum.map(Tracking.events(scope, parcel.id), fn event ->
+            event
+            |> Map.take(@event_fields)
+            |> Map.put(:description, ParcelComponents.event_description(event))
+          end)
       })
     else
       _ -> failure(conn, :not_found, "parcel_not_found")
@@ -41,7 +56,9 @@ defmodule ParcelioWeb.Mobile.ParcelController do
 
     case Tracking.create(scope, attrs) do
       {:ok, parcel} ->
-        conn |> put_status(:created) |> json(%{parcel: summary(parcel, scope)})
+        conn
+        |> put_status(:created)
+        |> json(%{parcel: summary(parcel, scope, Tracking.now(), nil)})
 
       {:error, %Ecto.Changeset{} = changeset} ->
         errors =
@@ -99,9 +116,10 @@ defmodule ParcelioWeb.Mobile.ParcelController do
 
   defp parcel_id(_), do: {:error, :not_found}
 
-  defp summary(parcel, scope) do
-    now = Tracking.now()
+  defp summary(parcel, scope, now, assessment) do
     delivery = ParcelComponents.delivery(parcel, now)
+    notice = ParcelComponents.delivery_notice(parcel, delivery, assessment)
+    alerts = ParcelComponents.shipment_alerts(parcel, notice)
     pending? = parcel.refresh_requested || Tracking.refreshing?(parcel)
 
     parcel
@@ -110,6 +128,10 @@ defmodule ParcelioWeb.Mobile.ParcelController do
       owned: parcel.user_id == scope.user.id,
       delivery_label: if(delivery.exact, do: delivery.label),
       delivery_detail: ParcelComponents.delivery_subtitle(delivery, now),
+      delivery_date: delivery.date,
+      delivery_notice: notice,
+      overview_group: ParcelComponents.shipment_group(parcel, delivery, alerts),
+      overview_alerts: alerts,
       refresh_pending: pending?,
       refresh_due_at: if(pending?, do: parcel.next_refresh_at)
     })

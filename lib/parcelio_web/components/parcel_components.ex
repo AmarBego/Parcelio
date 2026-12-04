@@ -33,6 +33,10 @@ defmodule ParcelioWeb.ParcelComponents do
   def stage(%{status: "delivered"}), do: "delivered"
   def stage(parcel), do: parcel.stage || parcel.status
 
+  def event_description(event),
+    do:
+      (event.data || %{})["original_description"] || event.description || stage_label(event.stage)
+
   def title(parcel), do: parcel.name || parcel.merchant || parcel.tracking_number
 
   def carrier(parcel) do
@@ -188,17 +192,46 @@ defmodule ParcelioWeb.ParcelComponents do
 
   defp display_date(_, _), do: nil
 
-  def shipment_alerts(%{archived_at: archived_at}, _, _) when not is_nil(archived_at), do: []
-  def shipment_alerts(%{status: "delivered"}, _, _), do: []
+  def delivery_notice(parcel, delivery, assessment) do
+    cond do
+      parcel.archived_at || parcel.status == "delivered" || Parcel.ready_for_pickup?(parcel) ->
+        nil
 
-  def shipment_alerts(parcel, delivery, assessment) do
+      delivery.missed? ->
+        %{label: "Estimate missed", source: "carrier", valid_until: nil}
+
+      assessment ->
+        label =
+          if assessment.verdict == "uncertain",
+            do: "Delivery date uncertain",
+            else: Assessment.label(assessment.verdict)
+
+        %{label: label, source: "assessment", valid_until: assessment.fresh_until}
+
+      true ->
+        nil
+    end
+  end
+
+  def shipment_group(parcel, delivery, alerts) do
+    cond do
+      parcel.archived_at || parcel.status == "delivered" -> nil
+      Parcel.ready_for_pickup?(parcel) -> :pickup
+      action_label(parcel.metadata["recipient_action"]) -> :action
+      alerts != [] or exception?(stage(parcel)) -> :attention
+      delivery.today? -> :today
+      delivery.date -> :upcoming
+      true -> :waiting
+    end
+  end
+
+  def shipment_alerts(%{archived_at: archived_at}, _) when not is_nil(archived_at), do: []
+  def shipment_alerts(%{status: "delivered"}, _), do: []
+
+  def shipment_alerts(parcel, notice) do
     [
       action_label(parcel.metadata["recipient_action"]),
-      cond do
-        delivery.missed? -> "Estimate missed"
-        assessment -> Assessment.label(assessment.verdict)
-        true -> nil
-      end,
+      notice && notice.label,
       if(parcel.last_error, do: "Tracking update unavailable")
     ]
     |> Enum.reject(&is_nil/1)
@@ -281,7 +314,10 @@ defmodule ParcelioWeb.ParcelComponents do
           <.status stage={stage(@parcel)} />
           <p :if={@alerts != []} class="shipment-alert">{Enum.join(@alerts, " · ")}</p>
         </div>
-        <div :if={@section != :archived} class="shipment-delivery">
+        <div
+          :if={@section != :archived && !Parcel.ready_for_pickup?(@parcel)}
+          class="shipment-delivery"
+        >
           <span class="sr-only">{if(@section == :delivered,
             do: "Delivered",
             else: "Expected delivery"

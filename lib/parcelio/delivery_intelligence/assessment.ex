@@ -36,8 +36,11 @@ defmodule Parcelio.DeliveryIntelligence.Assessment do
     delivery_stage_not_reached deadline_passed conflicting_information delivery_exception estimate_postponed
     calendar_constraint missing_information)
   @keys ~w(verdict reason_codes summary explanation)
+  @warnings ~w(potential_delay likely_delayed estimate_missed uncertain)
 
   def label(verdict), do: Map.fetch!(@labels, verdict)
+  def warning_verdicts, do: @warnings
+  def warning?(%{verdict: verdict}), do: verdict in @warnings
 
   def schema do
     %{

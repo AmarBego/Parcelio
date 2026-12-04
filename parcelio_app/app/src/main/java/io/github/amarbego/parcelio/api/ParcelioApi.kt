@@ -168,11 +168,22 @@ internal data class Shipment(
     val merchant: String? = null,
     @SerialName("delivery_label") val deliveryLabel: String? = null,
     @SerialName("delivery_detail") val deliveryDetail: String? = null,
+    @SerialName("delivery_date") val deliveryDate: String? = null,
+    @SerialName("delivery_notice") val deliveryNotice: DeliveryNotice? = null,
+    @SerialName("overview_group") val overviewGroup: String? = null,
+    @SerialName("overview_alerts") val overviewAlerts: List<String> = emptyList(),
     @SerialName("refresh_pending") val refreshPending: Boolean? = null,
     @SerialName("refresh_due_at") val refreshDueAt: String? = null,
 ) {
     val title get() = name ?: merchant ?: trackingNumber
 }
+
+@Serializable
+internal data class DeliveryNotice(
+    val label: String,
+    val source: String,
+    @SerialName("valid_until") val validUntil: String? = null,
+)
 
 @Serializable
 internal data class ShipmentDetail(val parcel: Shipment, val events: List<TrackingEvent>, val pickup: Pickup? = null)
