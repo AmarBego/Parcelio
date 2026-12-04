@@ -49,7 +49,7 @@ defmodule ParcelioWeb.UserAuth do
   """
   def log_out_user(conn) do
     user_token = get_session(conn, :user_token)
-    user_token && Accounts.delete_user_session_token(user_token)
+    if user_token, do: disconnect_sessions(Accounts.delete_user_session_token(user_token))
 
     if live_socket_id = get_session(conn, :live_socket_id) do
       ParcelioWeb.Endpoint.broadcast(live_socket_id, "disconnect", %{})
@@ -96,7 +96,7 @@ defmodule ParcelioWeb.UserAuth do
     token_age = DateTime.diff(DateTime.utc_now(:second), token_inserted_at, :day)
 
     if token_age >= @session_reissue_age_in_days do
-      create_or_extend_session(conn, user, %{})
+      create_or_extend_session(conn, user, %{}, :renew)
     else
       conn
     end
@@ -110,8 +110,10 @@ defmodule ParcelioWeb.UserAuth do
   # When the session is created, rather than extended, the renew_session
   # function will clear the session to avoid fixation attacks. See the
   # renew_session function to customize this behaviour.
-  defp create_or_extend_session(conn, user, params) do
-    if token = Accounts.generate_user_session_token(user) do
+  defp create_or_extend_session(conn, user, params, mode \\ :login) do
+    previous = if match?(%{user: %{id: id}} when id == user.id, conn.assigns[:current_scope]), do: get_session(conn, :user_token)
+    if token = Accounts.generate_user_session_token(user, previous, mode) do
+      if previous, do: disconnect_sessions([%{token: previous}])
       remember_me = get_session(conn, :user_remember_me)
 
       conn
@@ -119,7 +121,7 @@ defmodule ParcelioWeb.UserAuth do
       |> put_token_in_session(token)
       |> maybe_write_remember_me_cookie(token, params, remember_me)
     else
-      conn |> renew_session(nil) |> delete_resp_cookie(@remember_me_cookie, @remember_me_options)
+      assign(conn, :current_scope, nil)
     end
   end
 

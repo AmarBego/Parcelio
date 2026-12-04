@@ -117,6 +117,18 @@ defmodule ParcelioWeb.UserAuthTest do
     end
   end
 
+  test "a retired token can revoke only its browser family", %{user: user} do
+    parent = Accounts.generate_user_session_token(user)
+    other_browser = Accounts.generate_user_session_token(user)
+    current = Accounts.generate_user_session_token(user, parent, :renew)
+    refute Accounts.get_user_by_session_token(parent)
+    assert Accounts.get_user_by_session_token(current)
+    Accounts.delete_user_session_token(parent)
+    refute Accounts.get_user_by_session_token(current)
+    refute Accounts.generate_user_session_token(user, parent, :renew)
+    assert Accounts.get_user_by_session_token(other_browser)
+  end
+
   describe "logout_user/1" do
     test "erases session and cookies", %{conn: conn, user: user} do
       user_token = Accounts.generate_user_session_token(user)

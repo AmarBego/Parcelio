@@ -31,6 +31,10 @@ On a Docker Standalone environment, go to **Stacks → Add stack → Web editor*
 
 Open the app container’s `/bin/sh` console and run `/app/bin/parcelio eval 'Parcelio.Release.setup()'`. Keep the stack name when updating so it reuses its volumes.
 
+## Browser sessions
+
+The session-hardening migration signs existing browsers out once because older cookies have no recorded relationship to one another. Each browser can then renew its session for up to 30 days from sign-in. Signing out revokes that browser’s session, including earlier cookies from the same login.
+
 ## After installation
 
 - Enable browser alerts if you want them. [Web Push setup](web-push.md)
