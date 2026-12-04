@@ -16,6 +16,7 @@ defmodule Parcelio.Tracking do
   end
 
   def broadcast(%Parcel{} = parcel) do
+    Parcelio.Tracking.FollowUps.sync(parcel.id)
     Phoenix.PubSub.broadcast(Parcelio.PubSub, topic(parcel.user_id), {:parcel_changed, parcel.id})
 
     if Repo.exists?(from p in Parcel, where: p.id == ^parcel.id and p.visibility == :household) do
@@ -38,7 +39,12 @@ defmodule Parcelio.Tracking do
 
   defmacrop final_status(p) do
     quote do
-      fragment("coalesce((select l.status from parcels l where l.leg_of_id = ? and l.user_id = ? and l.status is not null order by l.id desc limit 1), ?)", unquote(p).id, unquote(p).user_id, unquote(p).status)
+      fragment(
+        "coalesce((select l.status from parcels l where l.leg_of_id = ? and l.user_id = ? and l.status is not null order by l.id desc limit 1), ?)",
+        unquote(p).id,
+        unquote(p).user_id,
+        unquote(p).status
+      )
     end
   end
 
@@ -56,10 +62,30 @@ defmodule Parcelio.Tracking do
 
   defp decorate_orders(parcels, scope) do
     groups = parcels |> Enum.map(& &1.order_group) |> Enum.reject(&is_nil/1) |> Enum.uniq()
-    totals = if groups == [], do: %{}, else: (scope |> visible("all")
-      |> where([p], p.order_group in ^groups) |> group_by([p], p.order_group)
-      |> select([p], {p.order_group, {count(p.id), count(fragment("CASE WHEN ? = 'delivered' AND ? IS NULL THEN 1 END", final_status(p), p.missing_since))}})
-      |> Repo.all() |> Map.new())
+
+    totals =
+      if groups == [],
+        do: %{},
+        else:
+          scope
+          |> visible("all")
+          |> where([p], p.order_group in ^groups)
+          |> group_by([p], p.order_group)
+          |> select(
+            [p],
+            {p.order_group,
+             {count(p.id),
+              count(
+                fragment(
+                  "CASE WHEN ? = 'delivered' AND ? IS NULL THEN 1 END",
+                  final_status(p),
+                  p.missing_since
+                )
+              )}}
+          )
+          |> Repo.all()
+          |> Map.new()
+
     Enum.map(parcels, fn p ->
       case totals[p.order_group] do
         {total, delivered} -> %{p | order_progress: "#{delivered} of #{total} delivered"}
@@ -75,7 +101,11 @@ defmodule Parcelio.Tracking do
       fragment("? IS NOT NULL", p.archived_at),
       fragment("? = 'delivered' AND ? IS NULL", final_status(p), p.missing_since)
     ])
-    |> select([p], {not is_nil(p.archived_at), final_status(p) == "delivered" and is_nil(p.missing_since), count(p.id)})
+    |> select(
+      [p],
+      {not is_nil(p.archived_at), final_status(p) == "delivered" and is_nil(p.missing_since),
+       count(p.id)}
+    )
     |> Repo.all()
     |> Enum.reduce(%{active: 0, delivered: 0, archived: 0}, fn
       {true, _, count}, acc -> Map.update!(acc, :archived, &(&1 + count))
@@ -119,6 +149,7 @@ defmodule Parcelio.Tracking do
 
   def get(scope, id) do
     owner_names = from u in User, select: struct(u, [:id, :display_name, :email])
+
     case get_by_id(preload(visible(scope, "all"), user: ^owner_names), id) do
       nil -> nil
       parcel -> [parcel] |> decorate_orders(scope) |> apply_last_mile() |> hd()
@@ -126,10 +157,22 @@ defmodule Parcelio.Tracking do
   end
 
   def match_numbers(scope, numbers) when is_list(numbers) and length(numbers) <= 6 do
-    keys = for number <- numbers, is_binary(number), byte_size(number) in 4..100,
-      do: number |> String.upcase() |> String.replace(~r/[^A-Z0-9]/, "")
-    linked = from l in Parcel, where: l.tracking_key in ^keys and not is_nil(l.leg_of_id), select: l.leg_of_id
-    scope |> visible("all") |> where([p], p.tracking_key in ^keys or p.id in subquery(linked)) |> order_by([p], desc: p.id) |> Repo.all()
+    keys =
+      for number <- numbers,
+          is_binary(number),
+          byte_size(number) in 4..100,
+          do: number |> String.upcase() |> String.replace(~r/[^A-Z0-9]/, "")
+
+    linked =
+      from l in Parcel,
+        where: l.tracking_key in ^keys and not is_nil(l.leg_of_id),
+        select: l.leg_of_id
+
+    scope
+    |> visible("all")
+    |> where([p], p.tracking_key in ^keys or p.id in subquery(linked))
+    |> order_by([p], desc: p.id)
+    |> Repo.all()
   end
 
   def get_owned(scope, id), do: get_by_id(owned(scope), id)
@@ -143,33 +186,68 @@ defmodule Parcelio.Tracking do
 
   def legs(scope, id) do
     case get_owned_or_visible(scope, id) do
-      nil -> []
-      parent -> Repo.all(from l in Parcel, where: l.leg_of_id == ^parent.id and l.user_id == ^parent.user_id, order_by: l.id)
+      nil ->
+        []
+
+      parent ->
+        Repo.all(
+          from l in Parcel,
+            where: l.leg_of_id == ^parent.id and l.user_id == ^parent.user_id,
+            order_by: l.id
+        )
     end
   end
 
   defp get_owned_or_visible(scope, id), do: get_by_id(visible(scope, "all"), id)
 
   defp apply_last_mile([]), do: []
+
   defp apply_last_mile(parcels) do
     ids = Enum.map(parcels, & &1.id)
-    legs = Repo.all(from l in Parcel, where: l.leg_of_id in ^ids and not is_nil(l.status), order_by: l.id)
+
+    legs =
+      Repo.all(
+        from l in Parcel, where: l.leg_of_id in ^ids and not is_nil(l.status), order_by: l.id
+      )
       |> Map.new(&{{&1.leg_of_id, &1.user_id}, &1})
+
     Enum.map(parcels, fn p ->
       case legs[{p.id, p.user_id}] do
-        nil -> p
-        l -> %{p | stage: l.stage, status: l.status, status_text: l.status_text, delivered_at: l.delivered_at,
-                   metadata: Map.merge(p.metadata, l.metadata)}
+        nil ->
+          p
+
+        l ->
+          %{
+            p
+            | stage: l.stage,
+              status: l.status,
+              status_text: l.status_text,
+              delivered_at: l.delivered_at,
+              metadata: Map.merge(p.metadata, l.metadata)
+          }
       end
     end)
   end
 
   def events(scope, id) do
     Repo.all(
-      from e in Event, join: source in Parcel, on: source.id == e.parcel_id,
-        join: root in subquery(visible(scope, "all")), on: root.id == ^id and source.user_id == root.user_id and
-          (source.id == root.id or source.leg_of_id == root.id),
-        select_merge: %{source_carrier: fragment("coalesce(?, ?, ?, ?)", source.carrier_name, source.carrier_override, source.carrier, source.tracking_number)},
+      from e in Event,
+        join: source in Parcel,
+        on: source.id == e.parcel_id,
+        join: root in subquery(visible(scope, "all")),
+        on:
+          root.id == ^id and source.user_id == root.user_id and
+            (source.id == root.id or source.leg_of_id == root.id),
+        select_merge: %{
+          source_carrier:
+            fragment(
+              "coalesce(?, ?, ?, ?)",
+              source.carrier_name,
+              source.carrier_override,
+              source.carrier,
+              source.tracking_number
+            )
+        },
         order_by: [desc_nulls_last: e.sort_time, desc: e.tie_order, desc: e.id]
     )
   end
@@ -186,6 +264,12 @@ defmodule Parcelio.Tracking do
          [current] <- apply_last_mile([current]),
          true <- Parcel.ready_for_pickup?(current) do
       %{
+        deadline:
+          Repo.one(
+            from f in Parcelio.Tracking.FollowUp,
+              where: f.parcel_id == ^current.id and f.kind == "pickup",
+              select: f.due_on
+          ) || Parcelio.Tracking.FollowUps.carrier_deadline(current.metadata),
         point: pickup_text(current.metadata["pickup_point"]),
         code: pickup_text(current.metadata["pickup_code"]),
         shared: current.visibility == :household,
@@ -227,13 +311,21 @@ defmodule Parcelio.Tracking do
   end
 
   def report_missing(scope, id, missing?) when is_boolean(missing?) do
-    Repo.transact(fn ->
-      case get(scope, id) do
-        %Parcel{status: "delivered", archived_at: nil} = p ->
-          p |> change(missing_since: if(missing?, do: p.missing_since || now())) |> Repo.update()
-        _ -> {:error, :unavailable}
-      end
-    end, mode: :immediate) |> publish_change()
+    Repo.transact(
+      fn ->
+        case get(scope, id) do
+          %Parcel{status: "delivered", archived_at: nil} = p ->
+            p
+            |> change(missing_since: if(missing?, do: p.missing_since || now()))
+            |> Repo.update()
+
+          _ ->
+            {:error, :unavailable}
+        end
+      end,
+      mode: :immediate
+    )
+    |> publish_change()
   end
 
   def estimates(scope, id) do
@@ -250,45 +342,76 @@ defmodule Parcelio.Tracking do
 
   def create(scope, %{"same_as" => number} = attrs) when is_binary(number) and number != "" do
     key = number |> String.upcase() |> String.replace(~r/[^A-Z0-9]/, "")
-    Repo.transact(fn ->
-      case Repo.one(where(owned(scope), [p], p.tracking_key == ^key and is_nil(p.archived_at))) do
-        nil -> {:error, %Parcel{} |> change([]) |> add_error(:tracking_number, "enter the original tracking number of one of your active parcels")}
-        parent ->
-          %Parcel{user_id: scope.user.id, leg_of_id: parent.id, next_refresh_at: now()}
-          |> change_parcel(Map.take(attrs, ["tracking_number", "carrier_override"]))
-          |> Repo.insert()
-          |> case do
-            {:ok, _leg} -> {:ok, parent}
-            error -> error
-          end
-      end
-    end, mode: :immediate) |> publish_change()
+
+    Repo.transact(
+      fn ->
+        case Repo.one(where(owned(scope), [p], p.tracking_key == ^key and is_nil(p.archived_at))) do
+          nil ->
+            {:error,
+             %Parcel{}
+             |> change([])
+             |> add_error(
+               :tracking_number,
+               "enter the original tracking number of one of your active parcels"
+             )}
+
+          parent ->
+            %Parcel{user_id: scope.user.id, leg_of_id: parent.id, next_refresh_at: now()}
+            |> change_parcel(Map.take(attrs, ["tracking_number", "carrier_override"]))
+            |> Repo.insert()
+            |> case do
+              {:ok, _leg} -> {:ok, parent}
+              error -> error
+            end
+        end
+      end,
+      mode: :immediate
+    )
+    |> publish_change()
   end
 
   def create(scope, %{"extra_numbers" => extra} = attrs) when extra not in ["", [], nil] do
     numbers = if is_binary(extra), do: String.split(extra, ~r/[\r\n,]+/, trim: true), else: extra
-    if is_list(numbers) and length(numbers) in 1..19 and Enum.all?(numbers, &(is_binary(&1) and byte_size(&1) <= 100)) do
+
+    if is_list(numbers) and length(numbers) in 1..19 and
+         Enum.all?(numbers, &(is_binary(&1) and byte_size(&1) <= 100)) do
       group = Ecto.UUID.generate()
       attrs = Map.delete(attrs, "extra_numbers")
-      Repo.transact(fn ->
-        if Accounts.active_user(scope) do
-          Enum.reduce_while([attrs["tracking_number"] | numbers], {:ok, []}, fn number, {:ok, rows} ->
-            result = %Parcel{user_id: scope.user.id, order_group: group, next_refresh_at: now()}
-              |> change_parcel(Map.put(attrs, "tracking_number", number)) |> Repo.insert()
-            case result do
-              {:ok, row} -> {:cont, {:ok, [row | rows]}}
-              error -> {:halt, error}
-            end
-          end)
-        else
-          {:error, :not_found}
-        end
-      end, mode: :immediate) |> case do
-        {:ok, rows} -> Enum.each(rows, &broadcast/1); {:ok, List.last(rows)}
-        error -> error
+
+      Repo.transact(
+        fn ->
+          if Accounts.active_user(scope) do
+            Enum.reduce_while([attrs["tracking_number"] | numbers], {:ok, []}, fn number,
+                                                                                  {:ok, rows} ->
+              result =
+                %Parcel{user_id: scope.user.id, order_group: group, next_refresh_at: now()}
+                |> change_parcel(Map.put(attrs, "tracking_number", number))
+                |> Repo.insert()
+
+              case result do
+                {:ok, row} -> {:cont, {:ok, [row | rows]}}
+                error -> {:halt, error}
+              end
+            end)
+          else
+            {:error, :not_found}
+          end
+        end,
+        mode: :immediate
+      )
+      |> case do
+        {:ok, rows} ->
+          Enum.each(rows, &broadcast/1)
+          {:ok, List.last(rows)}
+
+        error ->
+          error
       end
     else
-      {:error, %Parcel{} |> change([]) |> add_error(:tracking_number, "use up to 20 tracking numbers per order")}
+      {:error,
+       %Parcel{}
+       |> change([])
+       |> add_error(:tracking_number, "use up to 20 tracking numbers per order")}
     end
   end
 
@@ -577,15 +700,28 @@ defmodule Parcelio.Tracking do
   defp visible_ids(scope), do: select(visible(scope, "all"), [p], p.id)
 
   defp active_viewer(id) do
-    from p in Parcel, join: u in User, on: u.id == ^id and u.status == :active, where: is_nil(p.leg_of_id)
+    from p in Parcel,
+      join: u in User,
+      on: u.id == ^id and u.status == :active,
+      where: is_nil(p.leg_of_id)
   end
 
   defp section_query(query, :active) do
-    where(query, [p], is_nil(p.archived_at) and (is_nil(final_status(p)) or final_status(p) != "delivered" or not is_nil(p.missing_since)))
+    where(
+      query,
+      [p],
+      is_nil(p.archived_at) and
+        (is_nil(final_status(p)) or final_status(p) != "delivered" or not is_nil(p.missing_since))
+    )
   end
 
   defp section_query(query, :delivered),
-    do: where(query, [p], is_nil(p.archived_at) and final_status(p) == "delivered" and is_nil(p.missing_since))
+    do:
+      where(
+        query,
+        [p],
+        is_nil(p.archived_at) and final_status(p) == "delivered" and is_nil(p.missing_since)
+      )
 
   defp section_query(query, :archived), do: where(query, [p], not is_nil(p.archived_at))
 

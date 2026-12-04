@@ -26,6 +26,7 @@ defmodule Parcelio.Notifications do
 
   def public_key do
     Parcelio.Notifications.SigningKey.ensure_configured()
+
     with %{public_key: public, private_key: private, subject: subject}
          when is_binary(public) and is_binary(private) and is_binary(subject) <-
            Application.get_env(:web_push_ex, :vapid, []) |> Map.new(),
@@ -224,22 +225,35 @@ defmodule Parcelio.Notifications do
 
   def start_delivery_alerts(%Scope{user: user} = scope) do
     preferences = Map.new(~w(delivered exception recipient_action), &{&1, true})
-    Repo.update_all(from(u in User, where: u.id == ^user.id and u.status == :active and u.notification_preferences == ^%{}),
-      set: [notification_preferences: preferences])
+
+    Repo.update_all(
+      from(u in User,
+        where: u.id == ^user.id and u.status == :active and u.notification_preferences == ^%{}
+      ),
+      set: [notification_preferences: preferences]
+    )
+
     Parcelio.Accounts.active_user(scope)
   end
 
   def test_browser(scope, endpoint) when is_binary(endpoint) do
     with true <- ParcelioWeb.HouseholdRateLimit.allow?({:push_test, scope.user.id}),
-         %Subscription{mobile_session_id: nil} = device <- Enum.find(list_devices(scope), &(&1.endpoint == endpoint)),
+         %Subscription{mobile_session_id: nil} = device <-
+           Enum.find(list_devices(scope), &(&1.endpoint == endpoint)),
          true <- enabled?() and allowed_endpoint?(endpoint),
          {:ok, %{status: status}} when status in 200..299 <-
-           post_message(device, %{title: "Parcelio", body: "Delivery alerts work on this device.", url: "/", tag: "parcelio-test"}) do
+           post_message(device, %{
+             title: "Parcelio",
+             body: "Delivery alerts work on this device.",
+             url: "/",
+             tag: "parcelio-test"
+           }) do
       :ok
     else
       _ -> :error
     end
   end
+
   def test_browser(_, _), do: :error
 
   def save_preferences(%Scope{} = scope, params) do
@@ -262,8 +276,11 @@ defmodule Parcelio.Notifications do
 
   def enqueue(%Parcel{leg_of_id: parent} = leg, snapshot, kinds, now) when not is_nil(parent) do
     case Repo.get(Parcel, parent) do
-      %Parcel{user_id: owner} = root when owner == leg.user_id -> enqueue(root, snapshot, kinds, now)
-      _ -> :ok
+      %Parcel{user_id: owner} = root when owner == leg.user_id ->
+        enqueue(root, snapshot, kinds, now)
+
+      _ ->
+        :ok
     end
   end
 
@@ -501,7 +518,25 @@ defmodule Parcelio.Notifications do
   end
 
   defp post(device, notification, title, body) do
-    post_message(device, %{title: title, body: body, url: "/parcels/#{notification.parcel_id}", tag: "parcelio-#{notification.id}"})
+    post_message(device, %{
+      title: title,
+      body: body,
+      url: "/parcels/#{notification.parcel_id}",
+      tag: "parcelio-#{notification.id}"
+    })
+  end
+
+  def send_reminder(scope, device, message) do
+    if device.user_id == scope.user.id and active_device?(scope, device.mobile_session_id) and
+         allowed_endpoint?(device.endpoint) and enabled?() do
+      case post_message(device, message) do
+        {:ok, %{status: status}} when status in 200..299 -> :ok
+        {:ok, %{status: status}} when status in [404, 410] -> :gone
+        _ -> :retry
+      end
+    else
+      :gone
+    end
   end
 
   defp post_message(device, message) do

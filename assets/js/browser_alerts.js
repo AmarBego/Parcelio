@@ -43,6 +43,13 @@ export const BrowserAlerts = {
     }
 
     this.stopObserving = observe(this.refresh)
+    this.handleEvent("household-reminder", async alert => {
+      if (!enabled(this.el)) return
+      const worker = await activeParcelioWorker()
+      if (worker && this.el.isConnected && enabled(this.el)) await worker.showNotification("Parcelio", {
+        body: alert.body, tag: alert.tag, data: { url: "/" },
+      })
+    })
     this.handleEvent("browser-alerts", async ({ alerts }) => {
       if (!enabled(this.el)) return
       try {

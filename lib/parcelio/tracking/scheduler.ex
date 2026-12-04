@@ -40,6 +40,7 @@ defmodule Parcelio.Tracking.Scheduler do
     {:ok,
      %{
        tracking: nil,
+       reminders: nil,
        push: nil,
        catalog: nil,
        assessment: nil,
@@ -76,6 +77,7 @@ defmodule Parcelio.Tracking.Scheduler do
 
     {:noreply,
      state
+     |> start_task(:reminders, &Parcelio.Notifications.FollowUpAlerts.run/0)
      |> maybe_start_tracking()
      |> maybe_start_push()
      |> maybe_start_assessment()
@@ -187,6 +189,8 @@ defmodule Parcelio.Tracking.Scheduler do
       do: state |> maybe_start_tracking() |> maybe_start_push() |> maybe_start_assessment(),
       else: state
   end
+
+  defp finish_task(%{reminders: ref} = state, ref, _result), do: %{state | reminders: nil}
 
   defp finish_task(%{tracking: ref} = state, ref, _result), do: %{state | tracking: nil}
 

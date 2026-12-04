@@ -19,7 +19,7 @@ defmodule Parcelio.Tracking.Refresh do
   }
 
   @metadata_fields ~w(weight_kg dimensions_text service_name import_charges destination_country
-    destination_country_name destination_timezone destination_point customs_pending delivery_calendar delivered_at pickup_point pickup_code last_update expected_delivery
+    destination_country_name destination_timezone destination_point customs_pending delivery_calendar delivered_at pickup_point pickup_code pickup_deadline pickup_until collect_by collection_deadline last_update expected_delivery
     expected_delivery_from planned_events timezone)
   @exception_stages ~w(exception failed_attempt returned)
 

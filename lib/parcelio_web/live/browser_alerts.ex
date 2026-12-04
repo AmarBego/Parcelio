@@ -41,17 +41,25 @@ defmodule ParcelioWeb.BrowserAlerts do
 
   defp listen("alerts:start", %{"subscription" => payload}, socket) when is_map(payload) do
     scope = socket.assigns.current_scope
+
     case Notifications.enabled?() && Notifications.register_device(scope, payload) do
-      {:ok, _} -> Notifications.start_delivery_alerts(scope); {:halt, %{ok: true}, socket}
-      _ -> {:halt, %{ok: false}, socket}
+      {:ok, _} ->
+        Notifications.start_delivery_alerts(scope)
+        {:halt, %{ok: true}, socket}
+
+      _ ->
+        {:halt, %{ok: false}, socket}
     end
   end
+
   defp listen("alerts:tab-start", _, socket) do
     Notifications.start_delivery_alerts(socket.assigns.current_scope)
     {:halt, %{ok: true}, socket}
   end
+
   defp listen("alerts:test", %{"endpoint" => endpoint}, socket) do
-    {:halt, %{ok: Notifications.test_browser(socket.assigns.current_scope, endpoint) == :ok}, socket}
+    {:halt, %{ok: Notifications.test_browser(socket.assigns.current_scope, endpoint) == :ok},
+     socket}
   end
 
   defp listen(_event, _params, socket), do: {:cont, socket}
@@ -73,6 +81,14 @@ defmodule ParcelioWeb.BrowserAlerts do
            else: push_event(socket, "browser-alerts", %{alerts: alerts})
          )}
     end
+  end
+
+  defp deliver({:follow_up_notice, id}, socket) do
+    msg = Parcelio.Notifications.FollowUpAlerts.message(socket.assigns.current_scope, id)
+
+    if socket.assigns.browser_alert_cursor && msg,
+      do: {:halt, push_event(socket, "household-reminder", msg)},
+      else: {:halt, socket}
   end
 
   defp deliver(_message, socket), do: {:cont, socket}
