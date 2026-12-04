@@ -61,6 +61,16 @@ export const PushDevice = {
     this.activation = this.el.querySelector("#push-device-activation")
     this.state = this.el.querySelector("#push-device-state")
     this.detail = this.el.querySelector("#push-device-detail")
+    this.testButton = this.el.querySelector("#test-this-browser")
+    if (this.testButton) this.testButton.onclick = async () => {
+      const subscription = await this.registration?.pushManager.getSubscription()
+      if (!subscription) return
+      this.testButton.disabled = true
+      try {
+        const { ok } = await this.pushEvent("alerts:test", { endpoint: subscription.endpoint })
+        this.detail.textContent = ok ? "Test sent. Check notifications on this device." : "Couldn’t send the test. Try again."
+      } finally { this.testButton.disabled = false }
+    }
     this.check = 0
     this.enrolling = false
 
@@ -151,6 +161,7 @@ export const PushDevice = {
   },
 
   showPermission(permission, registered, detail) {
+    if (this.testButton) this.testButton.hidden = !(registered && permission === "granted")
     if (permission === "denied") {
       this.showState("Notifications are blocked by your browser.",
         "Open this site’s permissions from the address bar and allow notifications. In the installed iPhone or iPad app, check Settings → Notifications.")

@@ -16,6 +16,8 @@ Chrome uses Google’s push service. Desktop Firefox uses Mozilla’s, Edge on W
 
 ### Server setup for Web Push
 
+Parcelio generates and stores its signing key in the instance database when you first use background Web Push. Restoring the database with the same deployment secret preserves subscriptions. Use the following steps only if you supply your own key pair.
+
 1. Generate a VAPID key pair in the running Parcelio container.
 
    ```sh

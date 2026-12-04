@@ -705,4 +705,12 @@
       />
     </.parcel_dialog>
   </:dialog>
+  <div :if={@offer_alerts? && @live_action == :show} id="delivery-alert-offer" class="settings-card"
+    phx-hook="DeliveryAlertOffer" phx-update="ignore" data-account-id={@current_scope.user.id}
+    data-key={Notifications.public_key()} hidden>
+    <p data-alert-message role="status"></p>
+    <button type="button" class="button button-primary" data-alert-enable>Notify me about deliveries and problems</button>
+    <button type="button" class="button" data-alert-dismiss>Maybe later</button>
+    <button type="button" class="button" data-alert-test hidden>Send a test to this device</button>
+  </div>
 </Layouts.app>

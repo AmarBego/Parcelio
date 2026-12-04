@@ -1,5 +1,7 @@
 import Config
 
+config :parcelio, :automatic_web_push, false
+
 # The HTTP suite shares the loopback client. Admission policy tests use production limits.
 config :parcelio, :auth_rate_scale, 20
 

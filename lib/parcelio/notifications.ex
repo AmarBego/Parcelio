@@ -25,6 +25,7 @@ defmodule Parcelio.Notifications do
   def kinds, do: @kinds
 
   def public_key do
+    Parcelio.Notifications.SigningKey.ensure_configured()
     with %{public_key: public, private_key: private, subject: subject}
          when is_binary(public) and is_binary(private) and is_binary(subject) <-
            Application.get_env(:web_push_ex, :vapid, []) |> Map.new(),
@@ -220,6 +221,26 @@ defmodule Parcelio.Notifications do
         {:error, :not_found}
     end
   end
+
+  def start_delivery_alerts(%Scope{user: user} = scope) do
+    preferences = Map.new(~w(delivered exception recipient_action), &{&1, true})
+    Repo.update_all(from(u in User, where: u.id == ^user.id and u.status == :active and u.notification_preferences == ^%{}),
+      set: [notification_preferences: preferences])
+    Parcelio.Accounts.active_user(scope)
+  end
+
+  def test_browser(scope, endpoint) when is_binary(endpoint) do
+    with true <- ParcelioWeb.HouseholdRateLimit.allow?({:push_test, scope.user.id}),
+         %Subscription{mobile_session_id: nil} = device <- Enum.find(list_devices(scope), &(&1.endpoint == endpoint)),
+         true <- enabled?() and allowed_endpoint?(endpoint),
+         {:ok, %{status: status}} when status in 200..299 <-
+           post_message(device, %{title: "Parcelio", body: "Delivery alerts work on this device.", url: "/", tag: "parcelio-test"}) do
+      :ok
+    else
+      _ -> :error
+    end
+  end
+  def test_browser(_, _), do: :error
 
   def save_preferences(%Scope{} = scope, params) do
     case Parcelio.Accounts.active_user(scope) do
@@ -473,19 +494,16 @@ defmodule Parcelio.Notifications do
   end
 
   defp post(device, notification, title, body) do
+    post_message(device, %{title: title, body: body, url: "/parcels/#{notification.parcel_id}", tag: "parcelio-#{notification.id}"})
+  end
+
+  defp post_message(device, message) do
     subscription = %WebPushEx.Subscription{
       endpoint: URI.parse(device.endpoint),
       keys: %{p256dh: device.p256dh, auth: device.auth}
     }
 
-    payload =
-      Jason.encode!(%{
-        title: title,
-        body: body,
-        url: "/parcels/#{notification.parcel_id}",
-        tag: "parcelio-#{notification.id}"
-      })
-
+    payload = Jason.encode!(message)
     request = WebPushEx.request(subscription, payload)
 
     Req.post(request.endpoint,

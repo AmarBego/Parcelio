@@ -101,6 +101,7 @@ export const BrowserAlertSettings = {
           }
           if (!await activeParcelioWorker()) throw new Error("Notifications unavailable")
           if (!this.el.isConnected) return
+          await this.pushEvent("alerts:tab-start", {})
           localStorage.setItem(keyFor(this.el), "on")
         }
         window.dispatchEvent(new Event(changed))

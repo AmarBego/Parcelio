@@ -39,6 +39,21 @@ defmodule ParcelioWeb.BrowserAlerts do
     {:halt, assign(socket, :browser_alert_cursor, nil)}
   end
 
+  defp listen("alerts:start", %{"subscription" => payload}, socket) when is_map(payload) do
+    scope = socket.assigns.current_scope
+    case Notifications.enabled?() && Notifications.register_device(scope, payload) do
+      {:ok, _} -> Notifications.start_delivery_alerts(scope); {:halt, %{ok: true}, socket}
+      _ -> {:halt, %{ok: false}, socket}
+    end
+  end
+  defp listen("alerts:tab-start", _, socket) do
+    Notifications.start_delivery_alerts(socket.assigns.current_scope)
+    {:halt, %{ok: true}, socket}
+  end
+  defp listen("alerts:test", %{"endpoint" => endpoint}, socket) do
+    {:halt, %{ok: Notifications.test_browser(socket.assigns.current_scope, endpoint) == :ok}, socket}
+  end
+
   defp listen(_event, _params, socket), do: {:cont, socket}
 
   defp deliver(:browser_alerts_available, socket) do
