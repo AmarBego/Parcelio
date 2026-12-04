@@ -39,7 +39,7 @@ internal fun ParcelioApp(state: AppState, model: MainViewModel) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when {
             state.starting -> Unit
-            state.gatewaySignInRequired -> GatewaySignInScreen(state, model::signInToGateway)
+            state.gatewaySignInRequired -> GatewaySignInScreen(state, model::signInToGateway, model::disconnect)
             state.connected && state.compatibilityStatus.blocking ->
                 CompatibilityProblemScreen(state, model::reloadShipments, model::forgetIncompatibleConnection)
             state.connected -> key(state.origin) { ConnectedApp(state, model) }

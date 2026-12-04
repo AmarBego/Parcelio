@@ -58,7 +58,7 @@ internal fun SettingsScreen(state: AppState, model: MainViewModel, openNotificat
         AlertDialog(
             onDismissRequest = { confirmDisconnect = false },
             title = { Text("Disconnect this device?") },
-            text = { Text("This ends the session on this device. Pair again to track your parcels here.") },
+            text = { Text("This removes the account from this device. If the server is reachable, it also revokes the device session.") },
             dismissButton = { TextButton(onClick = { confirmDisconnect = false }) { Text("Cancel") } },
             confirmButton = { TextButton(onClick = {
                 confirmDisconnect = false

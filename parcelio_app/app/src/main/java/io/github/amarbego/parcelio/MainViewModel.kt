@@ -407,7 +407,8 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
         try {
             server.call(current) { it.disconnect() }
         } catch (e: Exception) {
-            if (checkFailure(current, e)) throw e
+            if (e is CancellationException) throw e
+            clearConnection("Signed out on this device. Revoke its Android session in Parcelio’s web settings when you can reach the server.")
             return@connectionAction
         }
         clearConnection()

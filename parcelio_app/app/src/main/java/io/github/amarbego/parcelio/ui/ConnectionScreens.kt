@@ -66,10 +66,11 @@ internal fun ConnectionScreen(state: AppState, connect: (String) -> Unit) {
 }
 
 @Composable
-internal fun GatewaySignInScreen(state: AppState, signIn: () -> Unit) {
+internal fun GatewaySignInScreen(state: AppState, signIn: () -> Unit, disconnect: () -> Unit) {
     ConnectionLayout {
         PageHeading("Sign in to Cloudflare Access", "Your server needs a new access session.")
         SuggestedButton("Continue in browser", signIn, Modifier.fillMaxWidth(), enabled = !state.busy, icon = R.drawable.ic_link)
+        androidx.compose.material3.TextButton(onClick = disconnect, enabled = !state.busy) { androidx.compose.material3.Text("Sign out of this device") }
         ConnectionFeedback(state)
     }
 }
