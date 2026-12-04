@@ -147,7 +147,7 @@ class CloudflareAccessTest {
             val access = setup(server)
             val origin = server.url("/")
             val resource = server.url("/api/v1/session")
-            val probe = redirectChallenge(server.url("/.well-known/cloudflare-access-protected-resource/api/v1/session").toString())
+            val probe = redirectChallenge(server.url("/.well-known/cloudflare-access-protected-resource/api/v1/session").toString(), resource)
             server.reply("""{"resource":"$resource","authorization_servers":["$origin"]}""")
             server.reply(
                 """{"issuer":"$origin","registration_endpoint":"${server.url("/register")}",
@@ -177,7 +177,7 @@ class CloudflareAccessTest {
             )
 
             val error = runCatching {
-                access.begin(origin, challenge = redirectChallenge(server.url("/.well-known/resource").toString()))
+                access.begin(origin, challenge = redirectChallenge(server.url("/.well-known/resource").toString(), origin))
             }.exceptionOrNull()
             assertTrue(error is AccessRegistrationUnavailable)
             assertEquals(2, server.requestCount)
@@ -196,12 +196,24 @@ class CloudflareAccessTest {
         }
     }
 
-    private fun redirectChallenge(metadata: String) = ParcelioApiError(
+    @Test
+    fun resourceMetadataMustDescribeTheExactChallengedUrl() = runTest {
+        MockWebServer().use { server ->
+            val access = setup(server)
+            val origin = server.url("/")
+            val challenge = redirectChallenge(server.url("/.well-known/resource").toString(), server.url("/api/compatibility"))
+            server.reply("""{"resource":"$origin","authorization_servers":["$origin"]}""")
+            assertTrue(runCatching { access.begin(origin, challenge = challenge) }.exceptionOrNull() is AccessSetupException)
+            assertEquals(1, server.requestCount)
+        }
+    }
+
+    private fun redirectChallenge(metadata: String, requested: okhttp3.HttpUrl? = null) = ParcelioApiError(
         302, null, emptyMap(),
         headersOf(
             "WWW-Authenticate", """Cloudflare-Access resource_metadata="$metadata"""",
             "Location", "https://github.com/login/oauth/authorize",
-        ),
+        ), requested,
     )
 
     private fun setup(server: MockWebServer) = CloudflareAccess(transport(server)) { 100L }

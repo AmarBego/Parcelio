@@ -1,8 +1,6 @@
 package io.github.amarbego.parcelio.auth
 
-import io.github.amarbego.parcelio.api.COMPATIBILITY_PATH
 import io.github.amarbego.parcelio.api.HttpTransport
-import io.github.amarbego.parcelio.api.MOBILE_API_VERSION
 import io.github.amarbego.parcelio.api.ParcelioApiError
 import io.github.amarbego.parcelio.api.json
 import java.io.IOException
@@ -101,7 +99,7 @@ internal class CloudflareAccess(
         challenge: ParcelioApiError? = null,
     ): AccessAuthorization {
         if (!origin.isHttps) throw AccessSetupException()
-        val registration = existing?.takeIf { it.issuer != null && challenge == null } ?: register(origin, challenge?.let(::metadataUrl))
+        val registration = existing?.takeIf { it.issuer != null && challenge == null } ?: register(origin, challenge)
         return AccessAuthorization(origin.toString(), registration, nonce(), nonce(), now())
     }
 
@@ -124,8 +122,9 @@ internal class CloudflareAccess(
             .add("grant_type", "refresh_token")
             .add("refresh_token", grant.refreshToken ?: throw AccessSignInRequired()), grant.refreshToken)
 
-    private suspend fun register(origin: HttpUrl, metadataUrl: String?): AccessClientRegistration {
-        val protectedResource = metadataUrl?.let {
+    private suspend fun register(origin: HttpUrl, challenge: ParcelioApiError?): AccessClientRegistration {
+        val protectedResource = challenge?.let { error ->
+            val it = metadataUrl(error) ?: throw AccessSetupException()
             val endpoint = approvedEndpoint(it, origin)
             if (!sameOrigin(endpoint, origin) || !endpoint.encodedPath.startsWith("/.well-known/")) {
                 throw AccessSetupException()
@@ -134,9 +133,7 @@ internal class CloudflareAccess(
         }
         val resource = protectedResource?.let {
             val url = approvedEndpoint(it.resource, origin)
-            if (!sameOrigin(url, origin) || url.query != null ||
-                url.encodedPath !in setOf("/", COMPATIBILITY_PATH, "/api/v$MOBILE_API_VERSION/session")
-            ) throw AccessSetupException()
+            if (!sameOrigin(url, origin) || it.resource != challenge?.requestUrl?.toString()) throw AccessSetupException()
             it.resource
         } ?: origin.toString().trimEnd('/')
         val advertisedIssuer = protectedResource?.let {

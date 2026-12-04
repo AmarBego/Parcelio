@@ -110,7 +110,7 @@ internal class ParcelioApi(
         val result = transport.send(request)
         if (!result.successful) {
             val error = runCatching { json.decodeFromString<ApiError>(result.body) }.getOrNull()
-            throw ParcelioApiError(result.status, error?.error, error?.fields.orEmpty(), result.headers)
+            throw ParcelioApiError(result.status, error?.error, error?.fields.orEmpty(), result.headers, url)
         }
         return result.body
     }
@@ -198,4 +198,5 @@ internal class ParcelioApiError(
     val code: String?,
     val fields: Map<String, List<String>>,
     val headers: okhttp3.Headers = okhttp3.Headers.headersOf(),
+    val requestUrl: HttpUrl? = null,
 ) : Exception()
