@@ -8,8 +8,8 @@
   <a href="https://github.com/AmarBego/Parcelio/releases/download/v0.9.0/parcelio-android-v0.9.0.apk">
     <img src="docs/badges/android.svg" alt="Android APK v0.9.0">
   </a>
-  <a href="https://github.com/AmarBego/Parcelio/releases/tag/v0.9.1">
-    <img src="docs/badges/server.svg" alt="Server v0.9.1">
+  <a href="https://github.com/AmarBego/Parcelio/releases/tag/v0.9.2">
+    <img src="docs/badges/server.svg" alt="Server v0.9.2">
   </a>
 </p>
 
@@ -33,7 +33,7 @@ Track deliveries, share parcels with your household, and get notified when thing
 
 - Track parcels across thousands of carriers, with delivery estimates and scan history. Tracking updates become more frequent as delivery approaches, within carrier limits.
 - See what’s ready for pickup, what needs action, and what’s expected today. When a delivery estimate is missed or uncertain, the parcel detail shows the warning above the carrier’s estimate and latest scan.
-- Invite household members and choose which parcels to share. Parcels are private by default.
+- Invite household members with one private link and choose which parcels to share. Parcels are private by default.
 - Get directions to the collection point and reveal the pickup code when available. On a shared parcel, choose **I’ll pick it up** so everyone knows who’s going.
 - Share a tracking link or selected text from another Android app to open an editable parcel draft. Check whether a number matches a saved parcel, or select the boxes to track together.
 - Get browser and Android notifications for deliveries, delays, tracking updates, and revised estimates, with preferences for each parcel.
@@ -70,7 +70,7 @@ Save this as `compose.yaml`. Set your HTTPS hostname and replace `PLEASE_CHANGE_
 ```yaml
 services:
   app:
-    image: ghcr.io/amarbego/parcelio:v0.9.1
+    image: ghcr.io/amarbego/parcelio:v0.9.2
     restart: unless-stopped
     ports:
       - "127.0.0.1:4000:4000"
