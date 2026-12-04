@@ -134,7 +134,9 @@ private fun ConnectedApp(state: AppState, model: MainViewModel) {
                 composable("add") { destination ->
                     val current by latest
                     val shared = destination.savedStateHandle.get<ArrayList<String>>("shared_numbers")
-                    ShipmentForm(current.busy, !current.checkingServer, current.addError, model::clearAddError, shared) { draft ->
+                    ShipmentForm(current.busy, !current.checkingServer, current.addError, model::clearAddError, shared,
+                        if (current.compatibility?.supports("parcel_lookup") == true) model::lookupShared else null,
+                        { id -> nav.navigate("shipment/$id") }) { draft ->
                         model.addShipment(draft) { id ->
                             if (nav.currentBackStackEntry == destination) {
                                 nav.navigate("shipment/$id") { popUpTo("add") { inclusive = true } }

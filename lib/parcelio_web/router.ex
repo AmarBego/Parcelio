@@ -83,6 +83,7 @@ defmodule ParcelioWeb.Router do
     put "/notifications/subscription", SessionController, :register_push, log: false
     delete "/notifications/subscription", SessionController, :remove_push
     get "/parcels", ParcelController, :index, log: false
+    post "/parcels/lookup", ParcelController, :lookup, log: false
     post "/parcels", ParcelController, :create, log: false
     get "/parcels/:id", ParcelController, :show
     post "/parcels/:id/refresh", ParcelController, :refresh

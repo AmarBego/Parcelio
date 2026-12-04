@@ -448,6 +448,13 @@ internal class MainViewModel(application: Application, private val savedState: S
         }
     }
 
+    suspend fun lookupShared(numbers: List<String>): List<Shipment> {
+        val current = usableConnection() ?: throw IllegalStateException("Reconnect to check the number.")
+        val matches = server.call(current) { it.lookup(numbers) }
+        check(current == connection)
+        return matches
+    }
+
     fun reloadShipments() = loadHome()
 
     fun loadDetail(id: Long, quietly: Boolean = false) = fetchDetail(id, quietly, null)

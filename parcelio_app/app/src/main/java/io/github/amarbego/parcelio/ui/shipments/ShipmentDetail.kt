@@ -115,6 +115,7 @@ internal fun ShipmentDetailRoute(id: Long, state: AppState, model: MainViewModel
         parcel = parcel,
         events = detail?.events,
         pickup = detail?.pickup,
+        carrierUrl = detail?.carrierUrl,
         onClaim = { claim -> model.setPickupClaim(id, claim) },
         loading = state.loadingDetail || state.checkingServer,
         error = error,
@@ -133,6 +134,7 @@ private fun ShipmentDetailScreen(
     parcel: Shipment?,
     events: List<TrackingEvent>?,
     pickup: Pickup?,
+    carrierUrl: String?,
     onClaim: (Boolean) -> Unit,
     loading: Boolean,
     error: String?,
@@ -140,6 +142,7 @@ private fun ShipmentDetailScreen(
     onRefresh: () -> Unit,
     notify: (String) -> Unit,
 ) {
+    val uriHandler = LocalUriHandler.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     val scans = remember(events) { events.orEmpty().map { Scan(it) } }
@@ -162,6 +165,11 @@ private fun ShipmentDetailScreen(
                     }
                 }
                 Spacer(Modifier.height(10.dp))
+                if (carrierUrl != null && Uri.parse(carrierUrl).scheme == "https") {
+                    TextButton(onClick = { runCatching { uriHandler.openUri(carrierUrl) }.onFailure { notify("Couldn’t open the carrier page.") } }) {
+                        Text("Check with the carrier")
+                    }
+                }
                 if (pickup != null) {
                     PickupPanel(parcel.id, pickup, loading, onClaim, notify)
                     Spacer(Modifier.height(12.dp))

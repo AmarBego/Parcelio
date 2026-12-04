@@ -25,6 +25,8 @@ internal fun ShipmentForm(
     error: String?,
     clearError: () -> Unit,
     sharedNumbers: List<String>?,
+    lookup: (suspend (List<String>) -> List<io.github.amarbego.parcelio.api.Shipment>)?,
+    openMatch: (Long) -> Unit,
     submit: (NewShipment) -> Unit,
 ) {
     var number by rememberSaveable { mutableStateOf(sharedNumbers?.firstOrNull().orEmpty()) }
@@ -42,6 +44,33 @@ internal fun ShipmentForm(
 
     PageColumn {
         PageHeading("Add parcel")
+        if (sharedNumbers != null && lookup != null) {
+            var matches by remember(sharedNumbers) { mutableStateOf<List<io.github.amarbego.parcelio.api.Shipment>?>(null) }
+            var failed by remember(sharedNumbers) { mutableStateOf(false) }
+            var attempt by remember { mutableIntStateOf(0) }
+            LaunchedEffect(sharedNumbers, serverReady, attempt) {
+                if (serverReady) try {
+                    failed = false
+                    matches = if (sharedNumbers.isEmpty()) emptyList() else lookup(sharedNumbers)
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (_: Exception) { failed = true }
+            }
+            GroupPanel("Check delivery message") {
+                Column(Modifier.padding(16.dp)) {
+                    SupportingText(when {
+                        failed -> "Couldn’t check your saved parcels."
+                        sharedNumbers.isEmpty() -> "No tracking number found in the shared text."
+                        matches == null -> "Checking your saved parcels…"
+                        matches!!.isEmpty() -> "No matching parcel."
+                        else -> "Open a matching parcel to check the latest scan. A number alone cannot verify who sent the message."
+                    })
+                    if (failed) TextButton(onClick = { attempt++ }) { Text("Retry check") }
+                    matches.orEmpty().forEach { match ->
+                        TextButton(onClick = { openMatch(match.id) }) { Text("Open " + match.title) }
+                    }
+                }
+            }
+        }
         GroupPanel {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(number, {

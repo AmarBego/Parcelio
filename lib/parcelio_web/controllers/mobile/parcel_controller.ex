@@ -27,6 +27,12 @@ defmodule ParcelioWeb.Mobile.ParcelController do
     end
   end
 
+  def lookup(conn, %{"numbers" => numbers}) when is_list(numbers) and length(numbers) <= 6 do
+    scope = conn.assigns.current_scope
+    json(conn, %{parcels: Enum.map(Tracking.match_numbers(scope, numbers), &summary(&1, scope, Tracking.now(), nil))})
+  end
+  def lookup(conn, _), do: failure(conn, :bad_request, "invalid_numbers")
+
   def show(conn, %{"id" => id}) do
     scope = conn.assigns.current_scope
 
@@ -37,6 +43,7 @@ defmodule ParcelioWeb.Mobile.ParcelController do
 
       json(conn, %{
         parcel: summary(parcel, scope, now, assessment),
+        carrier_url: Parcelio.Tracking.Engine.carrier_url(parcel.carrier_override || parcel.carrier, parcel.tracking_number),
         pickup: Tracking.pickup_details(scope, parcel),
         events:
           Enum.map(Tracking.events(scope, parcel.id), fn event ->

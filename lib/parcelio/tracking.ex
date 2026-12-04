@@ -95,6 +95,12 @@ defmodule Parcelio.Tracking do
     get_by_id(preload(visible(scope, "all"), user: ^owner_names), id)
   end
 
+  def match_numbers(scope, numbers) when is_list(numbers) and length(numbers) <= 6 do
+    keys = for number <- numbers, is_binary(number), byte_size(number) in 4..100,
+      do: number |> String.upcase() |> String.replace(~r/[^A-Z0-9]/, "")
+    scope |> visible("all") |> where([p], p.tracking_key in ^keys) |> order_by([p], desc: p.id) |> Repo.all()
+  end
+
   def get_owned(scope, id), do: get_by_id(owned(scope), id)
 
   defp get_by_id(query, id) do

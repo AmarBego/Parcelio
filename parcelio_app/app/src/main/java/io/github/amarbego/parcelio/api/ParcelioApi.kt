@@ -78,6 +78,9 @@ internal class ParcelioApi(
     suspend fun parcels(section: ShipmentSection): List<Shipment> =
         decode<ShipmentList>(request("GET", "parcels", query = "section" to section.wireValue)).parcels
 
+    suspend fun lookup(numbers: List<String>): List<Shipment> =
+        decode<ShipmentList>(request("POST", "parcels/lookup", mapOf("numbers" to numbers).body())).parcels
+
     suspend fun parcel(id: Long): ShipmentDetail = decode(request("GET", "parcels/$id"))
 
     suspend fun create(parcel: NewShipment): Shipment =
@@ -186,7 +189,7 @@ internal data class DeliveryNotice(
 )
 
 @Serializable
-internal data class ShipmentDetail(val parcel: Shipment, val events: List<TrackingEvent>, val pickup: Pickup? = null)
+internal data class ShipmentDetail(val parcel: Shipment, val events: List<TrackingEvent>, val pickup: Pickup? = null, @SerialName("carrier_url") val carrierUrl: String? = null)
 
 @Serializable
 internal data class Pickup(
