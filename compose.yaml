@@ -4,6 +4,7 @@ services:
     image: ${PARCELIO_IMAGE:-}
     restart: unless-stopped
     environment:
+      PARCELIO_OIDC_PRIVATE_ORIGINS: ${PARCELIO_OIDC_PRIVATE_ORIGINS:-}
       PARCELIO_TRUSTED_PROXIES: ${PARCELIO_TRUSTED_PROXIES:-127.0.0.1,::1}
       PHX_HOST: ${PHX_HOST:?Set PHX_HOST in .env}
       SECRET_KEY_BASE: ${SECRET_KEY_BASE:?Set SECRET_KEY_BASE in .env}

@@ -1,6 +1,12 @@
 import Config
 
 config :parcelio,
+       :oidc_private_origins,
+       System.get_env("PARCELIO_OIDC_PRIVATE_ORIGINS", "")
+       |> String.split(",", trim: true)
+       |> Enum.map(&String.trim/1)
+
+config :parcelio,
        :trusted_proxy_addresses,
        System.get_env("PARCELIO_TRUSTED_PROXIES", "127.0.0.1,::1")
 

@@ -28,46 +28,53 @@ defmodule Parcelio.DeliveryIntelligence.HTTPS do
   # Use its existing transport directly for the assessment APIs.
   def run(%Request{method: :post, url: uri} = request) do
     with {:ok, address} <- destination(uri) do
-      scheme = if uri.scheme == "https", do: :https, else: :http
-      transport = [timeout: 4_000, inet6: is_tuple(address) and tuple_size(address) == 8]
+      headers =
+        for header <- ~w(authorization x-api-key anthropic-version content-type),
+            value <- Request.get_header(request, header),
+            do: {header, value}
 
-      transport =
-        if scheme == :https, do: Keyword.put(transport, :verify, :verify_peer), else: transport
-
-      case HTTP.connect(scheme, address, uri.port,
-             hostname: uri.host,
-             protocols: [:http1],
-             mode: :passive,
-             transport_opts: transport
-           ) do
-        {:ok, conn} ->
-          try do
-            case exchange(conn, request, uri.path) do
-              {:ok, response} -> {request, Response.new(response)}
-              {:error, reason} -> {request, %TransportError{reason: reason}}
-            end
-          after
-            HTTP.close(conn)
-          end
-
-        {:error, error} ->
-          {request, %TransportError{reason: transport_reason(error)}}
-      end
+      run_pinned(request, address, headers, @response_limit, 25_000)
     else
       {:error, reason} -> {request, %TransportError{reason: reason}}
     end
   end
 
-  defp exchange(conn, request, path) do
-    headers =
-      for header <- ~w(authorization x-api-key anthropic-version content-type),
-          value <- Request.get_header(request, header),
-          do: {header, value}
+  def run_pinned(%Request{url: uri} = request, address, headers, limit, timeout) do
+    scheme = if uri.scheme == "https", do: :https, else: :http
+    transport = [timeout: 4_000, inet6: is_tuple(address) and tuple_size(address) == 8]
 
-    case HTTP.request(conn, "POST", path, headers, request.body) do
+    transport =
+      if scheme == :https, do: Keyword.put(transport, :verify, :verify_peer), else: transport
+
+    case HTTP.connect(scheme, address, uri.port,
+           hostname: uri.host,
+           protocols: [:http1],
+           mode: :passive,
+           transport_opts: transport
+         ) do
+      {:ok, conn} ->
+        try do
+          case exchange(conn, request, headers, limit, timeout) do
+            {:ok, response} -> {request, Response.new(Map.delete(response, :limit))}
+            {:error, reason} -> {request, %TransportError{reason: reason}}
+          end
+        after
+          HTTP.close(conn)
+        end
+
+      {:error, error} ->
+        {request, %TransportError{reason: transport_reason(error)}}
+    end
+  end
+
+  defp exchange(conn, request, headers, limit, timeout) do
+    path = URI.to_string(%URI{path: request.url.path || "/", query: request.url.query})
+    method = request.method |> to_string() |> String.upcase()
+
+    case HTTP.request(conn, method, path, headers, request.body) do
       {:ok, conn, ref} ->
-        until = System.monotonic_time(:millisecond) + 25_000
-        receive_body(conn, ref, %{status: nil, headers: [], body: ""}, until)
+        until = System.monotonic_time(:millisecond) + timeout
+        receive_body(conn, ref, %{status: nil, headers: [], body: "", limit: limit}, until)
 
       {:error, _, error} ->
         {:error, transport_reason(error)}
@@ -92,7 +99,7 @@ defmodule Parcelio.DeliveryIntelligence.HTTPS do
 
   defp destination(%URI{scheme: scheme, host: host} = uri) do
     with {:ok, _} <- compatible_base(URI.to_string(uri)),
-         {:ok, addresses} <- addresses(host) do
+         {:ok, addresses} <- resolve_addresses(host) do
       case Enum.find(addresses, &allowed_address?(scheme, &1)) do
         nil -> {:error, :invalid_endpoint}
         address -> {:ok, address}
@@ -100,7 +107,7 @@ defmodule Parcelio.DeliveryIntelligence.HTTPS do
     end
   end
 
-  defp addresses(host) do
+  def resolve_addresses(host) do
     host = String.to_charlist(host)
 
     case :inet.parse_address(host) do
@@ -175,7 +182,7 @@ defmodule Parcelio.DeliveryIntelligence.HTTPS do
     do: consume(rest, ref, %{response | headers: headers})
 
   defp consume([{:data, ref, data} | rest], ref, %{body: body} = response) do
-    if byte_size(body) + byte_size(data) <= @response_limit,
+    if byte_size(body) + byte_size(data) <= response.limit,
       do: consume(rest, ref, %{response | body: body <> data}),
       else: {:error, :oversized_response}
   end

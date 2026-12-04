@@ -331,6 +331,13 @@ defmodule ParcelioWeb.OIDCControllerTest do
     refute OIDC.Attempts.take("first", a.state)
   end
 
+  test "OIDC egress checks every resolved address and the destination port" do
+    uri = URI.parse("https://idp.example.test/keys")
+    assert {:ok, {8, 8, 8, 8}} = OIDC.HTTP.destination(uri, [{8, 8, 8, 8}])
+    assert {:error, :egress_denied} = OIDC.HTTP.destination(uri, [{8, 8, 8, 8}, {127, 0, 0, 1}])
+    assert {:error, :egress_denied} = OIDC.HTTP.destination(%{uri | port: 8080}, [{8, 8, 8, 8}])
+  end
+
   defp enable(scope) do
     {:ok, config} = OIDC.save_settings(scope, @attrs, @secret)
     config
