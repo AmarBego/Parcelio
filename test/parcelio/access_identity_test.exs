@@ -121,6 +121,54 @@ defmodule Parcelio.AccessIdentityTest do
     assert Notifications.start_delivery_alerts(scope).notification_preferences == all_off
   end
 
+  test "a real encrypted test alert is sent only to the requesting member’s enrolled browser" do
+    scope = user_scope_fixture()
+    other = user_scope_fixture()
+    {pk, sk} = :crypto.generate_key(:ecdh, :prime256v1)
+
+    configure(:web_push_ex, :vapid,
+      public_key: WebPushEx.encode(pk),
+      private_key: WebPushEx.encode(sk),
+      subject: "mailto:household@example.com"
+    )
+
+    {device_public, _} = :crypto.generate_key(:ecdh, :prime256v1)
+    endpoint = "https://web.push.apple.com/parcelio-test"
+
+    {:ok, device} =
+      Notifications.register_device(scope, %{
+        "endpoint" => endpoint,
+        "keys" => %{
+          "p256dh" => WebPushEx.encode(device_public),
+          "auth" => WebPushEx.encode(:crypto.strong_rand_bytes(16))
+        }
+      })
+
+    previous = Req.default_options()
+    Req.default_options(plug: {Req.Test, __MODULE__})
+    on_exit(fn -> Req.default_options(previous) end)
+
+    Req.Test.stub(__MODULE__, fn conn ->
+      assert conn.method == "POST" and conn.host == "web.push.apple.com"
+      assert ["vapid " <> _] = Plug.Conn.get_req_header(conn, "authorization")
+      assert ["application/octet-stream"] = Plug.Conn.get_req_header(conn, "content-type")
+      bytes = Req.Test.raw_body(conn)
+
+      assert <<_salt::binary-size(16), _record_size::32, 65, 4, _key::binary-size(64),
+               _ciphertext::binary>> = bytes
+
+      assert byte_size(bytes) > 86
+      assert :binary.match(bytes, "Delivery alerts work") == :nomatch
+      Plug.Conn.send_resp(conn, 201, "")
+    end)
+
+    assert :error == Notifications.test_browser(other, endpoint)
+    assert :ok == Notifications.test_browser(scope, endpoint)
+    Req.Test.stub(__MODULE__, fn conn -> Plug.Conn.send_resp(conn, 410, "") end)
+    assert :gone == Notifications.send_reminder(scope, device, %{body: "Check your refund"})
+    assert [] == Notifications.list_devices(scope)
+  end
+
   defp configure(app, key, value) do
     old = Application.fetch_env(app, key)
     Application.put_env(app, key, value)

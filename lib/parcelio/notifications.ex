@@ -526,16 +526,25 @@ defmodule Parcelio.Notifications do
     })
   end
 
-  def send_reminder(scope, device, message) do
-    if device.user_id == scope.user.id and active_device?(scope, device.mobile_session_id) and
-         allowed_endpoint?(device.endpoint) and enabled?() do
+  def send_reminder(scope, subscription, message) do
+    with %Subscription{} = device <-
+           Repo.get_by(Subscription, id: subscription.id, user_id: scope.user.id),
+         true <-
+           active_device?(scope, device.mobile_session_id) and allowed_endpoint?(device.endpoint) and
+             enabled?() do
       case post_message(device, message) do
-        {:ok, %{status: status}} when status in 200..299 -> :ok
-        {:ok, %{status: status}} when status in [404, 410] -> :gone
-        _ -> :retry
+        {:ok, %{status: status}} when status in 200..299 ->
+          :ok
+
+        {:ok, %{status: status}} when status in [404, 410] ->
+          Repo.delete(device, stale_error_field: :id)
+          :gone
+
+        _ ->
+          :retry
       end
     else
-      :gone
+      _ -> :gone
     end
   end
 
