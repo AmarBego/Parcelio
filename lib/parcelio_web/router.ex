@@ -9,15 +9,16 @@ defmodule ParcelioWeb.Router do
     get "/readyz", HealthController, :ready, log: false
   end
 
-  defp bind_login_browser(%{method: "GET", path_info: ["users", "log-in"]} = conn, _) do
-    if get_session(conn, :oidc_browser),
-      do: conn,
-      else:
-        put_session(
-          conn,
-          :oidc_browser,
-          Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false)
-        )
+  defp bind_login_browser(%{method: "GET"} = conn, _) do
+    if ParcelioWeb.RequestParsers.decoded_path(conn) != ["users", "log-in"] or
+         not is_nil(get_session(conn, :oidc_browser)),
+       do: conn,
+       else:
+         put_session(
+           conn,
+           :oidc_browser,
+           Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false)
+         )
   end
 
   defp bind_login_browser(conn, _), do: conn
@@ -60,7 +61,9 @@ defmodule ParcelioWeb.Router do
   scope "/api/v1", ParcelioWeb.Mobile do
     pipe_through :mobile_api
 
-    post "/session/exchange", SessionController, :exchange, log: false
+    post "/session/exchange", SessionController, :exchange,
+      log: false,
+      private: %{auth_admission: :exchange}
   end
 
   scope "/api/v1", ParcelioWeb.Mobile do
@@ -110,13 +113,25 @@ defmodule ParcelioWeb.Router do
       live "/settings/account/password", UserLive.Settings, :password
     end
 
-    post "/users/update-password", UserSessionController, :update_password
+    post "/users/update-password", UserSessionController, :update_password,
+      private: %{auth_admission: :confirmation}
+
     get "/mobile/authorize", MobileDeviceController, :authorize, log: false
-    post "/mobile/authorize", MobileDeviceController, :approve, log: false
+
+    post "/mobile/authorize", MobileDeviceController, :approve,
+      log: false,
+      private: %{auth_admission: :confirmation}
+
     get "/settings/devices/android", MobileDeviceController, :index
     post "/settings/devices/android/:id/revoke", MobileDeviceController, :revoke
-    post "/auth/oidc/link", OIDCController, :link, log: false
-    delete "/auth/oidc/link", OIDCController, :unlink, log: false
+
+    post "/auth/oidc/link", OIDCController, :link,
+      log: false,
+      private: %{auth_admission: :confirmation}
+
+    delete "/auth/oidc/link", OIDCController, :unlink,
+      log: false,
+      private: %{auth_admission: :confirmation}
   end
 
   scope "/", ParcelioWeb do
@@ -125,7 +140,10 @@ defmodule ParcelioWeb.Router do
     post "/users/delivery-intelligence/key", DeliveryCredentialController, :save
     delete "/users/delivery-intelligence/key", DeliveryCredentialController, :delete
     get "/settings/account/single-sign-on", OIDCController, :settings
-    post "/settings/account/single-sign-on", OIDCController, :configure, log: false
+
+    post "/settings/account/single-sign-on", OIDCController, :configure,
+      log: false,
+      private: %{auth_admission: :confirmation}
   end
 
   scope "/", ParcelioWeb do
@@ -139,10 +157,17 @@ defmodule ParcelioWeb.Router do
     get "/household/link/:kind", HouseholdAccessController, :link
     post "/household/link/:kind", HouseholdAccessController, :exchange, log: false
     get "/household/accept/:kind", HouseholdAccessController, :form
-    post "/household/accept/:kind", HouseholdAccessController, :submit, log: false
+
+    post "/household/accept/:kind", HouseholdAccessController, :submit,
+      log: false,
+      private: %{auth_admission: :recovery}
+
     delete "/users/log-out", UserSessionController, :delete
-    post "/users/log-in", UserSessionController, :create
-    post "/auth/oidc", OIDCController, :start, log: false
-    get "/auth/oidc/callback", OIDCController, :callback, log: false
+    post "/users/log-in", UserSessionController, :create, private: %{auth_admission: :signin}
+    post "/auth/oidc", OIDCController, :start, log: false, private: %{auth_admission: :provider}
+
+    get "/auth/oidc/callback", OIDCController, :callback,
+      log: false,
+      private: %{auth_admission: :provider}
   end
 end

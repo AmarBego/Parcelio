@@ -1,6 +1,20 @@
 defmodule ParcelioWeb.AuthAdmissionTest do
-  use ExUnit.Case, async: true
+  use ParcelioWeb.ConnCase, async: true
   alias ParcelioWeb.AuthAdmission
+
+  test "the router assigns an admission budget to each credential flow" do
+    for {method, path, budget} <- [
+          {:post, "/users/log-in", :signin},
+          {:post, "/auth/oidc", :provider},
+          {:get, "/auth/oidc/callback", :provider},
+          {:post, "/api/v1/session/exchange", :exchange},
+          {:post, "/household/accept/recovery", :recovery},
+          {:post, "/mobile/authorize", :confirmation}
+        ] do
+      conn = Phoenix.ConnTest.dispatch(build_conn(), @endpoint, method, path)
+      assert conn.private.auth_admission == budget
+    end
+  end
 
   test "caps concurrent work, isolates recovery, and normalizes account attempts" do
     server = start_supervised!({AuthAdmission, name: :admission_test, scale: 1})

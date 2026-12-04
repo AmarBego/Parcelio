@@ -21,12 +21,9 @@ defmodule ParcelioWeb.AuthAdmission do
 
   def call(conn, _opts) do
     action =
-      case conn do
-        %{method: "POST", path_info: ["users", "log-in"], params: %{"confirm" => "household"}} ->
-          :confirmation
-
-        _ ->
-          lane(conn.method, conn.path_info)
+      case {conn.private[:auth_admission], conn.params, conn.assigns[:current_scope]} do
+        {:signin, %{"confirm" => "household"}, %{user: %{}}} -> :confirmation
+        {lane, _, _} -> lane
       end
 
     case action do
@@ -56,23 +53,6 @@ defmodule ParcelioWeb.AuthAdmission do
         end
     end
   end
-
-  defp lane("POST", ["users", "log-in"]), do: :signin
-
-  defp lane("POST", ["users", "update-password"]),
-    do: :confirmation
-
-  defp lane("POST", ["mobile", "authorize"]), do: :confirmation
-
-  defp lane(method, ["auth", "oidc", "link"]) when method in ["POST", "DELETE"],
-    do: :confirmation
-
-  defp lane("POST", ["settings", "account", "single-sign-on"]), do: :confirmation
-  defp lane("POST", ["household", "accept", _]), do: :recovery
-  defp lane("POST", ["api", "v1", "session", "exchange"]), do: :exchange
-  defp lane("POST", ["auth", "oidc"]), do: :provider
-  defp lane("GET", ["auth", "oidc", "callback"]), do: :provider
-  defp lane(_, _), do: nil
 
   def checkout(lane, ip, email, server \\ __MODULE__) do
     account =

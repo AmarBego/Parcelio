@@ -21,10 +21,13 @@ defmodule ParcelioWeb.RequestParsers do
     }
   end
 
+  # Route paths use Phoenix's segment decoding before choosing a body parser.
+  def decoded_path(conn), do: Enum.map(conn.path_info, &URI.decode/1)
+
   @impl true
   def call(conn, parsers) do
     kind =
-      case conn.path_info do
+      case decoded_path(conn) do
         ["api" | _] -> :api
         [area | _] when area in ["auth", "household", "mobile", "users"] -> :form
         ["settings", "account", "single-sign-on"] -> :form
