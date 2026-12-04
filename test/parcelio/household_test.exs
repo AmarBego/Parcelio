@@ -90,10 +90,14 @@ defmodule Parcelio.HouseholdTest do
     member = member_scope()
     token = Accounts.generate_user_session_token(member.user)
 
-    subscription = Repo.insert!(%Parcelio.Notifications.Subscription{
-      user_id: member.user.id, endpoint: "https://push.example.test/household",
-      auth: "test", p256dh: "test", label: "Browser"
-    })
+    subscription =
+      Repo.insert!(%Parcelio.Notifications.Subscription{
+        user_id: member.user.id,
+        endpoint: "https://push.example.test/household",
+        auth: "test",
+        p256dh: "test",
+        label: "Browser"
+      })
 
     identity =
       Repo.insert!(%Identity{
@@ -139,8 +143,11 @@ defmodule Parcelio.HouseholdTest do
     assert {:error, :last_administrator} = Household.change_member(admin, admin.user.id, :demote)
     assert {:error, :disable_first} = Household.change_member(admin, member.user.id, :remove)
 
+    old_session = Accounts.generate_user_session_token(recipient.user)
     assert {:ok, promoted} = Household.change_member(admin, recipient.user.id, :promote)
     assert promoted.role == :administrator
+    refute Accounts.get_user_by_session_token(old_session)
+    refute Accounts.generate_user_session_token(recipient.user, old_session, :renew)
     assert {:ok, demoted} = Household.change_member(admin, recipient.user.id, :demote)
     assert demoted.role == :member
 

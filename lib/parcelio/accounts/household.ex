@@ -30,6 +30,7 @@ defmodule Parcelio.Accounts.Household do
            %User{status: :active} = user <- Accounts.get_user_by_email(email),
            {:ok, user} <- Repo.update(change(user, role: :administrator)),
            {:ok, _} <- Repo.update(change(state, admin_selection_pending: false)) do
+        Accounts.revoke_browser_sessions(user.id)
         {:ok, user}
       else
         _ -> {:error, :selection_unavailable}
@@ -286,7 +287,7 @@ defmodule Parcelio.Accounts.Household do
             Accounts.revoke_credentials(user.id)
 
           action when action in [:promote, :demote] ->
-            Accounts.sessions(user.id)
+            Accounts.revoke_browser_sessions(user.id)
 
           _ ->
             []

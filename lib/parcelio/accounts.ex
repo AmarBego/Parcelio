@@ -43,7 +43,13 @@ defmodule Parcelio.Accounts do
     tokens
   end
 
-  def sessions(user_id), do: Repo.all(session_query(user_id))
+  def revoke_browser_sessions(user_id) do
+    query = from t in session_query(user_id), where: t.context in ["session", "retired_session"]
+    current = Repo.all(from t in query, where: t.context == "session", select: %{token: t.token})
+    Repo.delete_all(query)
+    current
+  end
+
   defp session_query(user_id), do: from(t in UserToken, where: t.user_id == ^user_id)
 
   def update_user_password(user, attrs) do
@@ -67,17 +73,20 @@ defmodule Parcelio.Accounts do
   def generate_user_session_token(user, previous \\ nil, mode \\ :login) do
     {token, record} = UserToken.build_session_token(user)
 
-    Repo.transact(fn ->
-      with %User{status: :active, hashed_password: hash, role: role}
-           when hash == user.hashed_password and role == user.role <- Repo.get(User, user.id),
-           {:ok, record} <- rotate_parent(record, previous, mode) do
-        Repo.insert!(record)
-        {:ok, token}
-      else
-        {:current, current} -> {:ok, current}
-        _ -> {:error, :stale}
-      end
-    end, mode: :immediate)
+    Repo.transact(
+      fn ->
+        with %User{status: :active, hashed_password: hash, role: role}
+             when hash == user.hashed_password and role == user.role <- Repo.get(User, user.id),
+             {:ok, record} <- rotate_parent(record, previous, mode) do
+          Repo.insert!(record)
+          {:ok, token}
+        else
+          {:current, current} -> {:ok, current}
+          _ -> {:error, :stale}
+        end
+      end,
+      mode: :immediate
+    )
     |> case do
       {:ok, current} -> current
       {:error, :stale} -> nil
@@ -90,21 +99,36 @@ defmodule Parcelio.Accounts do
     with {user, _} when user.id == record.user_id <- get_user_by_session_token(previous) do
       parent = Repo.get_by!(UserToken, token: previous, context: "session")
       Repo.update!(Ecto.Changeset.change(parent, context: "retired_session"))
-      {:ok, %{record | session_family: parent.session_family, family_started_at: parent.family_started_at}}
+
+      {:ok,
+       %{
+         record
+         | session_family: parent.session_family,
+           family_started_at: parent.family_started_at
+       }}
     else
       _ when mode == :renew ->
         # A concurrent request may already have rotated this browser's cookie.
-        query = from old in UserToken,
-          join: current in UserToken, on: current.session_family == old.session_family,
-          where: old.token == ^previous and old.context == "retired_session" and
-            current.user_id == ^record.user_id and current.context == "session" and
-            current.inserted_at > ago(10, "second"),
-          select: current
+        query =
+          from old in UserToken,
+            join: current in UserToken,
+            on: current.session_family == old.session_family,
+            where:
+              old.token == ^previous and old.context == "retired_session" and
+                current.user_id == ^record.user_id and current.context == "session" and
+                current.inserted_at > ago(10, "second"),
+            select: current
+
         case Repo.one(query) do
-          %UserToken{authenticated_at: at, token: token} when at == record.authenticated_at -> {:current, token}
-          _ -> {:error, :stale}
+          %UserToken{authenticated_at: at, token: token} when at == record.authenticated_at ->
+            {:current, token}
+
+          _ ->
+            {:error, :stale}
         end
-      _ -> {:error, :stale}
+
+      _ ->
+        {:error, :stale}
     end
   end
 
@@ -114,16 +138,32 @@ defmodule Parcelio.Accounts do
   end
 
   def delete_user_session_token(token) do
-    {:ok, sessions} = Repo.transact(fn ->
-      case Repo.one(from t in UserToken, where: t.token == ^token and t.context in ["session", "retired_session"], select: t.session_family) do
-        nil -> {:ok, []}
-        family ->
-          query = from t in UserToken, where: t.session_family == ^family
-          active = Repo.all(from t in query, where: t.context == "session", select: %{token: t.token})
-          Repo.delete_all(query)
-          {:ok, active}
-      end
-    end, mode: :immediate)
+    {:ok, sessions} =
+      Repo.transact(
+        fn ->
+          case Repo.one(
+                 from t in UserToken,
+                   where: t.token == ^token and t.context in ["session", "retired_session"],
+                   select: t.session_family
+               ) do
+            nil ->
+              {:ok, []}
+
+            family ->
+              query = from t in UserToken, where: t.session_family == ^family
+
+              active =
+                Repo.all(
+                  from t in query, where: t.context == "session", select: %{token: t.token}
+                )
+
+              Repo.delete_all(query)
+              {:ok, active}
+          end
+        end,
+        mode: :immediate
+      )
+
     sessions
   end
 end
