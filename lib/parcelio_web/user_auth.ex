@@ -48,6 +48,7 @@ defmodule ParcelioWeb.UserAuth do
   It clears all session data for safety. See renew_session.
   """
   def log_out_user(conn) do
+    Parcelio.SecurityEvents.record(:browser_logout, :success, conn.assigns[:current_scope])
     user_token = get_session(conn, :user_token)
     if user_token, do: disconnect_sessions(Accounts.delete_user_session_token(user_token))
 
@@ -116,6 +117,11 @@ defmodule ParcelioWeb.UserAuth do
         do: get_session(conn, :user_token)
 
     if token = Accounts.generate_user_session_token(user, previous, mode) do
+      if mode != :renew do
+        method = if match?({:oidc, _, _}, mode), do: :oidc_login, else: :local_login
+        Parcelio.SecurityEvents.record(method, :success, user.id)
+      end
+
       if previous, do: disconnect_sessions([%{token: previous}])
 
       remember_me =

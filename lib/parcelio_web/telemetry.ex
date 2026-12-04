@@ -21,6 +21,7 @@ defmodule ParcelioWeb.Telemetry do
 
   def metrics do
     [
+      sum("parcelio.security.outcome.count", tags: [:action, :outcome]),
       # Phoenix Metrics
       summary("phoenix.endpoint.start.system_time",
         unit: {:native, :millisecond}

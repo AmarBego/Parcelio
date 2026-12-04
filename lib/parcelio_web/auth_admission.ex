@@ -13,6 +13,7 @@ defmodule ParcelioWeb.AuthAdmission do
     {:ok,
      %{
        counts: %{},
+       denied: %{},
        slots: %{},
        scale: Keyword.get(opts, :scale, Application.get_env(:parcelio, :auth_rate_scale, 1))
      }}
@@ -117,7 +118,7 @@ defmodule ParcelioWeb.AuthAdmission do
            slots: Map.put(state.slots, ref, lane)
        }}
     else
-      {:reply, :limited, state}
+      {:reply, :limited, %{state | denied: Map.update(state.denied, lane, 1, &(&1 + 1))}}
     end
   end
 
@@ -142,6 +143,11 @@ defmodule ParcelioWeb.AuthAdmission do
       end)
 
     Process.send_after(self(), :prune, 60_000)
-    {:noreply, %{state | counts: counts}}
+
+    Enum.each(state.denied, fn {lane, count} ->
+      Parcelio.SecurityEvents.record(lane, :throttled, nil, nil, count)
+    end)
+
+    {:noreply, %{state | counts: counts, denied: %{}}}
   end
 end

@@ -126,8 +126,14 @@ defmodule Parcelio.Accounts.MobileDevices do
   end
 
   def revoke(%Scope{user: user}, id) when is_integer(id) do
-    Repo.delete_all(from t in valid_sessions(), where: t.user_id == ^user.id and t.id == ^id)
-    :ok
+    {count, _} =
+      Repo.delete_all(from t in valid_sessions(), where: t.user_id == ^user.id and t.id == ^id)
+
+    Parcelio.SecurityEvents.record(
+      :device_revoke,
+      if(count == 1, do: :success, else: :missing),
+      user.id
+    )
   end
 
   def active_session?(scope, id),

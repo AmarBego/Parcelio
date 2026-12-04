@@ -103,6 +103,7 @@ defmodule Parcelio.Accounts.Household do
         issue(:invitation, issuer_fields(scope) ++ [email: email])
       end
     end)
+    |> Parcelio.SecurityEvents.result(:invitation_issue, scope)
     |> notify_household()
   end
 
@@ -134,6 +135,7 @@ defmodule Parcelio.Accounts.Household do
         _ -> {:error, :not_found}
       end
     end)
+    |> Parcelio.SecurityEvents.result(action, scope)
     |> notify_household()
   end
 
@@ -147,6 +149,7 @@ defmodule Parcelio.Accounts.Household do
         _ -> {:error, :not_found}
       end
     end)
+    |> Parcelio.SecurityEvents.result(:recovery_issue, scope, id)
     |> notify_household()
   end
 
@@ -161,6 +164,7 @@ defmodule Parcelio.Accounts.Household do
         _ -> {:error, :not_found}
       end
     end)
+    |> Parcelio.SecurityEvents.result(:recovery_revoke, scope, id)
     |> notify_household()
   end
 
@@ -241,6 +245,7 @@ defmodule Parcelio.Accounts.Household do
           _ -> {:error, :invalid_link}
         end
       end)
+      |> Parcelio.SecurityEvents.result(:password_recovery, nil, id)
       |> notify_household()
     else
       _ -> {:error, :invalid_link}
@@ -259,6 +264,8 @@ defmodule Parcelio.Accounts.Household do
           _ -> {:error, :not_found}
         end
       end)
+
+    Parcelio.SecurityEvents.result(result, action, scope, id)
 
     case result do
       {:ok, {user, tokens}} ->

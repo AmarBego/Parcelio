@@ -27,7 +27,9 @@ config :phoenix, :filter_parameters, [
   "merchant",
   "notes",
   "code",
-  "state"
+  "state",
+  "verifier",
+  "challenge"
 ]
 
 config :parcelio, :scopes,

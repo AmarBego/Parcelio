@@ -50,6 +50,8 @@ defmodule ParcelioWeb.UserSessionController do
   def create(conn, _params), do: invalid_credentials(conn)
 
   defp invalid_credentials(conn) do
+    Parcelio.SecurityEvents.record(:local_login, :failure)
+
     conn
     |> put_flash(:error, "The email or password is incorrect.")
     |> redirect(to: ~p"/users/log-in")

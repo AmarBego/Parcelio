@@ -225,11 +225,16 @@ defmodule ParcelioWeb.OIDCController do
 
   defp confirm_password(_, _), do: :error
 
-  defp failure(conn, {:link, _}, message),
-    do: conn |> put_flash(:error, message) |> redirect(to: ~p"/settings/account")
+  defp failure(conn, {:link, _}, message) do
+    Parcelio.SecurityEvents.record(:oidc_link, :failure, conn.assigns[:current_scope])
 
-  defp failure(conn, _, message),
-    do: conn |> put_flash(:error, message) |> redirect(to: ~p"/users/log-in")
+    conn |> put_flash(:error, message) |> redirect(to: ~p"/settings/account")
+  end
+
+  defp failure(conn, _, message) do
+    Parcelio.SecurityEvents.record(:oidc_login, :failure)
+    conn |> put_flash(:error, message) |> redirect(to: ~p"/users/log-in")
+  end
 
   defp callback_url, do: Endpoint.url() <> ~p"/auth/oidc/callback"
 
