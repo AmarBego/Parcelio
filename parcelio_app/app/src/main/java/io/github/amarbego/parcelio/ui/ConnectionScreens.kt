@@ -16,6 +16,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.amarbego.parcelio.AppState
 import io.github.amarbego.parcelio.R
+import io.github.amarbego.parcelio.SetupStep
+import io.github.amarbego.parcelio.BuildConfig
+import io.github.amarbego.parcelio.api.InstanceUrl
 
 @Composable
 internal fun ConnectionLayout(content: @Composable ColumnScope.() -> Unit) {
@@ -33,10 +36,12 @@ internal fun ConnectionScreen(state: AppState, connect: (String) -> Unit, openPa
     var address by rememberSaveable { mutableStateOf(state.origin.orEmpty().trimEnd('/')) }
     val focus = LocalFocusManager.current
     val enabled = address.isNotBlank() && !state.busy
+    val sameServer = state.origin != null && InstanceUrl.parse(address, BuildConfig.DEBUG)?.toString() == state.origin
+    val approve = sameServer && state.pairingCode != null && state.connectionError == null
     val pair = {
         if (enabled) {
             focus.clearFocus()
-            connect(address)
+            if (approve) openPairing() else connect(address)
         }
     }
     ConnectionLayout {
@@ -49,23 +54,27 @@ internal fun ConnectionScreen(state: AppState, connect: (String) -> Unit, openPa
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, imeAction = ImeAction.Go),
                     keyboardActions = KeyboardActions(onGo = { pair() }))
                 val label = when {
-                    state.busy -> "Connecting…"
-                    state.waitingForBrowser -> "Open a new pairing request"
-                    else -> "Continue in browser"
+                    state.busy -> "${state.setupStep.title}…"
+                    sameServer && state.connectionError != null -> state.setupStep.retryLabel
+                    approve -> "Continue to device approval"
+                    sameServer && state.waitingForBrowser -> "Reopen Cloudflare sign-in"
+                    else -> "Connect"
+                }
+                if (sameServer) state.pairingCode?.let { code ->
+                    SupportingText("Device code: $code. Approve only if the browser shows this code and your Parcelio account.")
                 }
                 SuggestedButton(label, pair, Modifier.fillMaxWidth(), enabled = enabled)
             }
         }
-        state.pairingCode?.let { code ->
-            SupportingText("Device code: $code. Approve only if the browser shows this code and your Parcelio account.")
-            SuggestedButton("Continue to device approval", openPairing, Modifier.fillMaxWidth(), enabled = !state.busy, icon = R.drawable.ic_link)
-        }
-        if (state.waitingForBrowser) SupportingText("Approve this device in your browser, then choose Open Parcelio for Android.")
+        if (sameServer && state.waitingForBrowser) SupportingText(
+            if (state.setupStep == SetupStep.Access) "Finish Cloudflare sign-in in your browser."
+            else "Approve this device in your browser, then choose Open Parcelio for Android."
+        )
         if (state.compatibilityStatus.blocking) {
             CompatibilityNotice(state.compatibilityStatus)
             VersionInfo(state)
         }
-        ConnectionFeedback(state)
+        ConnectionFeedback(state, showStep = true)
     }
 }
 
@@ -73,8 +82,8 @@ internal fun ConnectionScreen(state: AppState, connect: (String) -> Unit, openPa
 internal fun GatewaySignInScreen(state: AppState, signIn: () -> Unit, disconnect: () -> Unit) {
     ConnectionLayout {
         PageHeading("Sign in to Cloudflare Access", "Your server needs a new access session.")
-        SuggestedButton("Continue in browser", signIn, Modifier.fillMaxWidth(), enabled = !state.busy, icon = R.drawable.ic_link)
+        SuggestedButton(if (state.connectionError != null) state.setupStep.retryLabel else "Continue in browser", signIn, Modifier.fillMaxWidth(), enabled = !state.busy, icon = R.drawable.ic_link)
         androidx.compose.material3.TextButton(onClick = disconnect, enabled = !state.busy) { androidx.compose.material3.Text("Sign out of this device") }
-        ConnectionFeedback(state)
+        ConnectionFeedback(state, showStep = true)
     }
 }

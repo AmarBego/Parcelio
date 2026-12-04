@@ -54,6 +54,12 @@ internal data class AccessAuthorization(
         .addQueryParameter("code_challenge_method", "S256")
         .build()
 
+    fun acceptsCallback(path: String, issuers: List<String>): Boolean {
+        val issuer = registration.issuer ?: return false
+        return path == registration.callback.substringAfter(':') &&
+            (if (issuers.isEmpty()) !registration.requiresIssuer else issuers.singleOrNull() == issuer)
+    }
+
     fun current(now: Long) = now - startedAt in 0..600_000L
 }
 
@@ -105,11 +111,7 @@ internal class CloudflareAccess(
 
     suspend fun exchange(pending: AccessAuthorization, code: String, path: String, issuers: List<String>): AccessGrant {
         val registration = pending.registration
-        val issuer = registration.issuer ?: throw AccessSignInRequired()
-        if (path != registration.callback.substringAfter(':') ||
-            (issuers.isEmpty() && registration.requiresIssuer) ||
-            (issuers.isNotEmpty() && issuers.singleOrNull() != issuer)
-        ) throw AccessSignInRequired()
+        if (!pending.acceptsCallback(path, issuers)) throw AccessSignInRequired()
         return token(pending.registration, FormBody.Builder()
             .add("grant_type", "authorization_code")
             .add("code", code)

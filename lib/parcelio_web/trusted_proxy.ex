@@ -51,13 +51,20 @@ defmodule ParcelioWeb.TrustedProxy do
       "Parcelio could not verify HTTPS from proxy peer #{:inet.ntoa(peer)}. #{reason}"
     )
 
+    {type, body} =
+      case conn.path_info do
+        ["api" | _] ->
+          {"application/json", Jason.encode!(%{error: "https_proxy_unverified"})}
+
+        _ ->
+          {"text/plain",
+           "Parcelio could not verify its HTTPS proxy. The server owner can check Parcelio's logs.\n"}
+      end
+
     conn
     |> put_resp_header("cache-control", "no-store")
-    |> put_resp_content_type("text/plain")
-    |> send_resp(
-      503,
-      "Parcelio could not verify its HTTPS proxy. The server owner can check Parcelio's logs.\n"
-    )
+    |> put_resp_content_type(type)
+    |> send_resp(503, body)
     |> halt()
   end
 

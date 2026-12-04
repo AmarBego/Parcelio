@@ -57,6 +57,14 @@ internal class ConnectionStore(context: Context) {
         )
     }
 
+    suspend fun startSetup(origin: String) {
+        preferences.edit {
+            it[originKey] = origin
+            it.remove(pendingKey)
+            it.remove(accessKey)
+        }
+    }
+
     suspend fun savePending(pending: PendingPairing?) = withContext(Dispatchers.IO) {
         val encrypted = pending?.let { cipher.encrypt(json.encodeToString(it), pendingKey.name) }
         preferences.edit {

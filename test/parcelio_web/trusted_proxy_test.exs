@@ -39,6 +39,16 @@ defmodule ParcelioWeb.TrustedProxyTest do
   end
 
   @tag capture_log: true
+  test "mobile clients receive the proxy diagnostic as JSON" do
+    conn =
+      Plug.Test.conn(:get, "/api/compatibility") |> put_req_header("x-forwarded-proto", "https")
+
+    rejected = TrustedProxy.call(conn, [], true)
+    assert rejected.status == 503
+    assert Jason.decode!(rejected.resp_body) == %{"error" => "https_proxy_unverified"}
+  end
+
+  @tag capture_log: true
   test "a trusted proxy must supply an unambiguous scheme and health probes still work" do
     peer = {172, 22, 0, 6}
     conn = %{Plug.Test.conn(:get, "/users/log-in") | remote_ip: peer}

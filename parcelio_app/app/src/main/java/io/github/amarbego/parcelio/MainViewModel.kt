@@ -15,6 +15,7 @@ import io.github.amarbego.parcelio.api.Shipment
 import io.github.amarbego.parcelio.api.ShipmentDetail
 import io.github.amarbego.parcelio.api.ShipmentSection
 import io.github.amarbego.parcelio.auth.APP_SCHEME
+import io.github.amarbego.parcelio.auth.AccessClientRegistration
 import io.github.amarbego.parcelio.auth.AccessGrant
 import io.github.amarbego.parcelio.auth.AccessRegistrationUnavailable
 import io.github.amarbego.parcelio.auth.AccessSetupException
@@ -39,6 +40,12 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import okhttp3.HttpUrl
 
+internal enum class SetupStep(val title: String, val retryLabel: String) {
+    Server("Server connection", "Retry server connection"),
+    Access("Cloudflare sign-in", "Retry Cloudflare sign-in"),
+    Approval("Device approval", "Retry device approval"),
+}
+
 internal data class AppState(
     val starting: Boolean = true,
     val origin: String? = null,
@@ -52,6 +59,7 @@ internal data class AppState(
     val compatibility: ServerCompatibility? = null,
     val checkingServer: Boolean = false,
     val connectionError: String? = null,
+    val setupStep: SetupStep = SetupStep.Server,
     val cloudflareSetupHelp: Boolean = false,
     val accessCallback: String = io.github.amarbego.parcelio.auth.ACCESS_CALLBACK,
     val section: ShipmentSection = ShipmentSection.Active,
@@ -111,6 +119,7 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
     private val notificationRequests = Channel<Long>(Channel.BUFFERED)
     val requestedShipments = notificationRequests.receiveAsFlow()
 
+    private var repeatSetup: (suspend () -> Unit)? = null
     private var connection: Connection? = null
     private var accountJob: Job? = null
     private var listJob: Job? = null
@@ -120,15 +129,27 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
         try {
             val saved = store.read()
             connection = saved.connection
+            val now = System.currentTimeMillis()
+            val access = saved.accessRequest?.takeIf { it.current(now) }
+            val pairing = saved.pending?.takeIf { it.current(now) }
+            if (access != null) {
+                repeatSetup = { beginAccess(requireNotNull(InstanceUrl.parse(access.origin, false)), connection, registration = access.registration) }
+            } else if (pairing != null) {
+                repeatSetup = { startApproval(requireNotNull(InstanceUrl.parse(pairing.origin, BuildConfig.DEBUG)), pairing.access) }
+            }
             mutableState.update {
                 it.copy(
                     starting = false,
                     origin = saved.lastOrigin,
+                    setupStep = when {
+                        access != null -> SetupStep.Access
+                        pairing != null -> SetupStep.Approval
+                        else -> SetupStep.Server
+                    },
                     connected = connection != null,
                     accentColor = connection?.accentColor,
-                    pairingCode = saved.pending?.takeIf { it.current(System.currentTimeMillis()) }?.comparisonCode,
-                    waitingForBrowser = saved.pending?.current(System.currentTimeMillis()) == true ||
-                        saved.accessRequest?.current(System.currentTimeMillis()) == true,
+                    pairingCode = pairing?.comparisonCode,
+                    waitingForBrowser = access != null || pairing != null,
                 )
             }
             if (connection != null) loadHome()
@@ -140,25 +161,29 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
     fun connect(address: String) = connectionAction {
         val origin = InstanceUrl.parse(address, BuildConfig.DEBUG)
         if (origin == null) {
-            mutableState.update { it.copy(connectionError = "Enter your server’s HTTPS address.") }
+            mutableState.update { it.copy(setupStep = SetupStep.Server, connectionError = "Enter your server’s HTTPS address.") }
             return@connectionAction
         }
 
-        store.savePending(null)
-        mutableState.update { it.copy(origin = origin.toString(), compatibility = null, waitingForBrowser = false, pairingCode = null) }
-        try {
-            preparePairing(origin)
-        } catch (error: ParcelioApiError) {
-            when {
-                gateway.isManagedChallenge(error) -> beginAccess(origin, challenge = error)
-                gateway.isBrowserOnlyChallenge(error) -> throw AccessSetupException()
-                else -> throw error
-            }
+        val retry = repeatSetup
+        if (retry != null && mutableState.value.origin == origin.toString()) {
+            retry()
+            return@connectionAction
         }
+        store.startSetup(origin.toString())
+        mutableState.update { it.copy(origin = origin.toString(), compatibility = null, waitingForBrowser = false, pairingCode = null) }
+        preparePairing(origin)
+    }
+
+    private fun setupStep(step: SetupStep, retry: suspend () -> Unit) {
+        repeatSetup = retry
+        mutableState.update { it.copy(setupStep = step, pairingCode = it.pairingCode.takeIf { step == SetupStep.Approval }) }
     }
 
     fun signInToGateway() = connectionAction {
         val current = connection ?: return@connectionAction
+        repeatSetup?.let { it(); return@connectionAction }
+        mutableState.update { it.copy(setupStep = SetupStep.Access) }
         val origin = checkNotNull(InstanceUrl.parse(current.origin, BuildConfig.DEBUG))
         if (store.readConnection()?.access != null) {
             beginAccess(origin, current)
@@ -181,24 +206,43 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
         origin: HttpUrl,
         current: Connection? = null,
         challenge: ParcelioApiError? = null,
+        registration: AccessClientRegistration? = null,
     ) {
+        setupStep(SetupStep.Access) { beginAccess(origin, current, challenge, registration) }
         val access = store.readConnection()?.takeIf { current?.token == it.token }?.access
-        val pending = gateway.begin(origin, access?.registration, challenge)
+        val pending = gateway.begin(origin, registration ?: access?.registration, challenge)
         store.saveAccessRequest(pending)
         mutableState.update { it.copy(origin = pending.origin, waitingForBrowser = true) }
         browserRequests.send(Uri.parse(pending.browserUrl().toString()))
     }
 
     private suspend fun preparePairing(origin: HttpUrl, access: AccessGrant? = null) {
+        setupStep(SetupStep.Server) { preparePairing(origin, access) }
         val api = ParcelioApi(transport, origin, gateToken = access?.token)
-        val compatibility = api.compatibility()
-        mutableState.update { it.copy(compatibility = compatibility, waitingForBrowser = false) }
-        if (mutableState.value.compatibilityStatus.blocking) {
-            store.savePending(null)
-            return
+        try {
+            val compatibility = api.compatibility()
+            mutableState.update { it.copy(compatibility = compatibility, waitingForBrowser = false) }
+            if (mutableState.value.compatibilityStatus.blocking) {
+                store.savePending(null)
+                return
+            }
+            api.checkPairingAccess()
+        } catch (error: ParcelioApiError) {
+            if (gateway.isManagedChallenge(error)) {
+                beginAccess(origin, challenge = error)
+                return
+            }
+            if (gateway.isBrowserOnlyChallenge(error)) {
+                setupStep(SetupStep.Access) { preparePairing(origin, access) }
+                throw AccessSetupException()
+            }
+            throw error
         }
-        api.checkPairingAccess()
+        startApproval(origin, access)
+    }
 
+    private suspend fun startApproval(origin: HttpUrl, access: AccessGrant?) {
+        setupStep(SetupStep.Approval) { startApproval(origin, access) }
         val pending = PendingPairing.start(origin, System.currentTimeMillis(), access)
         store.savePending(pending)
         mutableState.update { it.copy(origin = pending.origin, pairingCode = pending.comparisonCode, waitingForBrowser = false) }
@@ -207,7 +251,7 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
     fun openPairingBrowser() = connectionAction {
         val pending = store.read().pending ?: return@connectionAction
         if (!pending.current(System.currentTimeMillis())) {
-            mutableState.update { it.copy(pairingCode = null, waitingForBrowser = false, connectionError = "Start a new pairing request.") }
+            startApproval(requireNotNull(InstanceUrl.parse(pending.origin, BuildConfig.DEBUG)), pending.access)
             return@connectionAction
         }
         val origin = InstanceUrl.parse(pending.origin, BuildConfig.DEBUG) ?: return@connectionAction
@@ -226,15 +270,17 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
         when {
             path == "/pair" -> if (code != null && validNonce(code)) finishPairing(code, state)
             path == "/access" || path.startsWith("/access/") -> {
-                if (uri.getQueryParameters("error").isEmpty()) finishAccess(code, state, path, uri.getQueryParameters("iss"))
+                finishAccess(code, state, path, uri.getQueryParameters("iss"), uri.getQueryParameters("error").isNotEmpty())
             }
         }
     }
 
-    private fun finishAccess(code: String?, state: String, path: String, issuers: List<String>) = connectionAction {
+    private fun finishAccess(code: String?, state: String, path: String, issuers: List<String>, denied: Boolean) = connectionAction {
         val pending = store.read().accessRequest ?: return@connectionAction
-        if (pending.state != state) return@connectionAction
-        if (!pending.current(System.currentTimeMillis()) || code.isNullOrBlank() || code.length > 2048) {
+        if (pending.state != state || !pending.acceptsCallback(path, issuers)) return@connectionAction
+        val origin = InstanceUrl.parse(pending.origin, false) ?: return@connectionAction
+        setupStep(SetupStep.Access) { beginAccess(origin, connection, registration = pending.registration) }
+        if (denied || !pending.current(System.currentTimeMillis()) || code.isNullOrBlank() || code.length > 2048) {
             mutableState.update { it.copy(waitingForBrowser = false) }
             throw AccessSignInRequired()
         }
@@ -243,11 +289,11 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
         if (current != null) {
             if (current.origin != pending.origin) return@connectionAction
             server.acceptGrant(current, grant)
+            repeatSetup = null
             mutableState.update { it.copy(gatewaySignInRequired = false, waitingForBrowser = false) }
             loadHome()
             backgroundAlerts.checkSoon(force = true)
         } else {
-            val origin = InstanceUrl.parse(pending.origin, false) ?: return@connectionAction
             store.savePending(null)
             mutableState.update { it.copy(waitingForBrowser = false) }
             preparePairing(origin, grant)
@@ -258,25 +304,41 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
         if (connection != null) return@connectionAction
         val pending = store.read().pending ?: return@connectionAction
         if (pending.state != state) return@connectionAction
+        val origin = InstanceUrl.parse(pending.origin, BuildConfig.DEBUG) ?: return@connectionAction
+        val access = pending.access
         if (!pending.current(System.currentTimeMillis())) {
             store.savePending(null)
-            mutableState.update { it.copy(waitingForBrowser = false, connectionError = "Start a new pairing request.") }
+            setupStep(SetupStep.Approval) { startApproval(origin, access) }
+            mutableState.update { it.copy(waitingForBrowser = false, pairingCode = null, connectionError = "The device code expired. Request a new one.") }
             return@connectionAction
         }
-        val origin = InstanceUrl.parse(pending.origin, BuildConfig.DEBUG) ?: return@connectionAction
-        val grant = pending.access?.let {
-            if (it.expiring(System.currentTimeMillis())) gateway.refresh(it) else it
+        val grant = if (access != null && access.expiring(System.currentTimeMillis())) {
+            setupStep(SetupStep.Access) { beginAccess(origin, registration = access.registration) }
+            try {
+                gateway.refresh(access)
+            } catch (_: AccessSignInRequired) {
+                beginAccess(origin, registration = access.registration)
+                return@connectionAction
+            }
+        } else access
+        setupStep(SetupStep.Approval) { startApproval(origin, grant) }
+        val token = try {
+            ParcelioApi(transport, origin, gateToken = grant?.token).exchange(code, pending.verifier)
+        } catch (error: ParcelioApiError) {
+            if (!gateway.isManagedChallenge(error) && !gateway.isBrowserOnlyChallenge(error)) throw error
+            preparePairing(origin)
+            return@connectionAction
         }
-        val token = ParcelioApi(transport, origin, gateToken = grant?.token).exchange(code, pending.verifier)
         val connected = Connection(origin.toString(), token, grant)
         store.saveConnection(connected)
         connection = connected
+        repeatSetup = null
         mutableState.update { it.copy(connected = true, waitingForBrowser = false, pairingCode = null) }
         loadHome()
     }
 
     fun browserUnavailable() {
-        mutableState.update { it.copy(connectionError = "Install a browser to approve this connection.") }
+        mutableState.update { it.copy(waitingForBrowser = false, connectionError = "Install a browser, then retry this step.") }
     }
 
     fun distributors() = push.distributors()
@@ -511,7 +573,7 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
         ) {
             mutableState.update {
                 it.copy(
-                    gatewaySignInRequired = true, account = null, lists = emptyMap(), detail = null,
+                    gatewaySignInRequired = true, setupStep = SetupStep.Access, account = null, lists = emptyMap(), detail = null,
                     checkingServer = false, loadingShipments = false, loadingDetail = false,
                 )
             }
@@ -522,6 +584,7 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
 
     private suspend fun clearConnection(error: String? = null) {
         connection = null
+        repeatSetup = null
         val current = mutableState.value
         mutableState.value = AppState(starting = false, origin = current.origin, connectionError = error)
         store.saveConnection(null)
@@ -539,6 +602,7 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
             } catch (e: Exception) {
                 mutableState.update {
                     it.copy(
+                        waitingForBrowser = false,
                         connectionError = message(e),
                         accessCallback = (e as? AccessRegistrationUnavailable)?.callback ?: it.accessCallback,
                         cloudflareSetupHelp = e is AccessRegistrationUnavailable || e is AccessSetupException,
@@ -561,6 +625,7 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
         }
         if (error is AccessSignInRequired) return "Complete Cloudflare Access sign-in and try again."
         if (error !is ParcelioApiError) return "Parcelio couldn’t complete this action. Try again."
+        error.transportMessage()?.let { return it }
         return when (error.code) {
             "invalid_pairing" -> "This pairing request expired or was used. Start a new request."
             "invalid_parcel" -> when {

@@ -26,8 +26,11 @@ import io.github.amarbego.parcelio.AppState
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun ConnectionFeedback(state: AppState) {
-    state.connectionError?.let { ErrorText(it) }
+internal fun ConnectionFeedback(state: AppState, showStep: Boolean = false) {
+    state.connectionError?.let {
+        if (showStep) Text(state.setupStep.title, style = MaterialTheme.typography.titleMedium)
+        ErrorText(it)
+    }
     if (!state.cloudflareSetupHelp) return
 
     var open by rememberSaveable { mutableStateOf(false) }

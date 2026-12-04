@@ -110,7 +110,10 @@ internal class ParcelioApi(
         val result = transport.send(request)
         if (!result.successful) {
             val error = runCatching { json.decodeFromString<ApiError>(result.body) }.getOrNull()
-            throw ParcelioApiError(result.status, error?.error, error?.fields.orEmpty(), result.headers, url)
+            val code = if (result.status == 503 &&
+                result.body.trim() == "Parcelio could not verify its HTTPS proxy. The server owner can check Parcelio's logs."
+            ) "https_proxy_unverified" else error?.error
+            throw ParcelioApiError(result.status, code, error?.fields.orEmpty(), result.headers, url)
         }
         return result.body
     }
@@ -199,4 +202,20 @@ internal class ParcelioApiError(
     val fields: Map<String, List<String>>,
     val headers: okhttp3.Headers = okhttp3.Headers.headersOf(),
     val requestUrl: HttpUrl? = null,
-) : Exception()
+) : Exception() {
+    fun transportMessage(): String? {
+        if (code == "https_proxy_unverified") return "Parcelio could not verify its HTTPS proxy. Check the tunnel or reverse proxy, then retry."
+        if (status in setOf(301, 302, 303, 307, 308)) {
+            val location = headers.values("Location").singleOrNull()
+            if (requestUrl?.isHttps == true && location != null &&
+                requestUrl.resolve(location)?.newBuilder()?.fragment(null)?.build() == requestUrl
+            ) return "The server redirects to the same HTTPS address. Check the tunnel connection, then retry."
+        }
+        return when (status) {
+            429 -> "Too many requests. Wait a moment before retrying."
+            in 500..599 -> "The server returned an error (HTTP $status). Retry once it is available."
+            301 -> "The server redirected this request. Check the Parcelio server address."
+            else -> null
+        }
+    }
+}

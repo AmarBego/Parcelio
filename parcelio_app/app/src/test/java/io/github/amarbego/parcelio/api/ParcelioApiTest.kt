@@ -109,4 +109,15 @@ class ParcelioApiTest {
             }
         }
     }
+    @Test
+    fun identicalHttpsRedirectAndProxyFailureHaveSpecificDiagnostics() {
+        val url = okhttp3.HttpUrl.Builder().scheme("https").host("parcelio.example").addPathSegment("api").build()
+        fun redirect(location: String) = ParcelioApiError(301, null, emptyMap(),
+            okhttp3.Headers.headersOf("Location", location), url).transportMessage().orEmpty()
+        assertTrue(redirect("/api").contains("same HTTPS address"))
+        assertFalse(redirect("/login").contains("same HTTPS address"))
+        assertTrue(ParcelioApiError(503, "https_proxy_unverified", emptyMap()).transportMessage()!!.contains("proxy"))
+        assertTrue(ParcelioApiError(503, null, emptyMap()).transportMessage()!!.contains("503"))
+    }
+
 }
