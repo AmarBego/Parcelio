@@ -29,11 +29,11 @@ A new account starts with all seven shipment alert types off. Registering the br
 
 After someone adds or follows their first parcel, offer **Notify me about deliveries and problems** and **Maybe later**. For a new account, that tap should request permission and select delivered, exception and recipient-action alerts. Respect any choices a returning member has made. Offer **Send a test to this device** through the same delivery path a real alert uses. If alerts only work with a tab open, say so on the button. Let the server generate its push keys once, preserve them through restarts and restores, and honor keys the operator already supplied.
 
-### Joining takes two copies and two password entries
+### Open one invitation link to join
 
-The admin copies the address and one-time code separately. The recipient pastes the code, supplies a display name and enters a password twice. An invitation addressed to an email already fills that field. [Invitation dialog](../lib/parcelio_web/live/user_live/household.html.heex) · [Join form](../lib/parcelio_web/controllers/household_access_html/account_form.html.heex)
+The first share action sent the address and one-time code in a single message. Recipients on phones still had to leave the join form to copy the code. **Share invitation** now sends one private link that opens the account form. Browsers without sharing can copy the same link. The admin can expand **Use a backup code** if the recipient needs the plain address and code. [Invitation dialog](../lib/parcelio_web/live/user_live/household.html.heex) · [Gateway and backup-code guidance](self-hosting.md#create-the-administrator-account)
 
-Give the admin one **Share invitation** action, with **Copy invitation** on desktop. Put the public address and the separate one-time code on their own lines in the private message. For an addressed invitation, show the email and ask for the password once, with **Show password** and the 15-character minimum visible. Let the name wait. Take the new member to the shared parcels they can see, or offer **Track your first parcel** in the empty overview.
+An addressed invitation fills in the email. The recipient enters their password once and can reveal it while typing. New members land on the parcel overview. [Join form](../lib/parcelio_web/controllers/household_access_html/account_form.html.heex)
 
 ### Returning members can face two sign-ins
 

@@ -56,7 +56,13 @@ defmodule ParcelioWeb.HouseholdAccessTest do
     exchanged = post(conn, ~p"/household/link/invitation", %{"sealed_key" => seal("bad token")})
 
     assert redirected_to(exchanged) == ~p"/household/accept/invitation"
-    assert (exchanged |> recycle() |> get(~p"/household/accept/invitation")).status == 410
+    invalid = exchanged |> recycle() |> get(~p"/household/accept/invitation")
+    assert invalid.status == 410
+
+    assert invalid.resp_body
+           |> LazyHTML.from_document()
+           |> LazyHTML.query_by_id("enter-backup-code")
+           |> LazyHTML.attribute("href") == [~p"/household/link/invitation"]
   end
 
   test "members cannot open administration or craft invitation events", %{conn: conn} do

@@ -34,7 +34,13 @@ After the app is healthy, run this from the directory containing `compose.yaml`.
 docker compose exec app /app/bin/parcelio eval 'Parcelio.Release.setup()'
 ```
 
-Open the printed address and enter the separately printed one-time code within 30 minutes. Keep the code private. Invitations and password resets also provide an address and a separate code. Once your household can reach the site, invite them from **Settings → Members and invitations → Invite member**.
+Open the printed address and enter the separately printed one-time code within 30 minutes. Keep the code private. Password resets also use a separate address and code.
+
+Invite someone from **Settings → Members and invitations → Invite member**. Share the private invitation link. Opening it takes the recipient to account creation, and completing registration uses it. The link and its backup code expire together after 24 hours. **Use a backup code** in the invitation dialog lets you copy a plain join address and a code to deliver separately.
+
+If a gateway sign-in drops part of the link, paste the original invitation from your messages into the join form, or enter the backup code. If the admin has already closed the invitation dialog, **Replace invitation** provides a fresh link and backup code and invalidates the old pair.
+
+The link splits the invitation between the query and the fragment. Either piece alone is insufficient. A gateway sign-in page can receive both the return URL and an inherited fragment. To keep invitation material off that page, send the plain join address and supply the code separately. [HTTP fragment handling on redirects](https://www.rfc-editor.org/rfc/rfc9110.html#section-17.11)
 
 ## Portainer
 

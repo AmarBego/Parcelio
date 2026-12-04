@@ -58,7 +58,7 @@ defmodule ParcelioWeb.UserLive.HouseholdTest do
     |> form("#household-invite-form", invite: %{email: "guest@example.com"})
     |> render_submit()
 
-    first = link_token(view)
+    first = invitation_code(view)
     scope = Scope.for_user(administrator)
     assert [%{id: invitation_id}] = Household.invitations(scope)
     view |> element("#household-dialog-cancel") |> render_click()
@@ -67,7 +67,7 @@ defmodule ParcelioWeb.UserLive.HouseholdTest do
     view |> element("#invitation-replace-#{invitation_id}") |> render_click()
     assert {:ok, _} = Household.exchange(:invitation, first)
     view |> element("#confirm-household-action") |> render_click()
-    second = link_token(view)
+    second = invitation_code(view)
     assert {:error, :invalid_link} = Household.exchange(:invitation, first)
     assert [%{id: replacement_id}] = Household.invitations(scope)
     view |> element("#household-dialog-cancel") |> render_click()
@@ -109,30 +109,44 @@ defmodule ParcelioWeb.UserLive.HouseholdTest do
     view |> element("#confirm-household-action") |> render_click()
     assert has_element?(view, "#household-new-link")
     assert has_element?(view, "#member-revoke_recovery-#{member.id}")
-    assert {:ok, _} = Household.exchange(:recovery, link_token(view))
+
+    assert value(view, "household-link-value") ==
+             ParcelioWeb.HouseholdAccessController.link_url(:recovery)
+
+    refute has_element?(view, "#invitation-backup")
+    assert {:ok, _} = Household.exchange(:recovery, value(view, "household-code-value"))
 
     view |> element("#household-dialog-cancel") |> render_click()
     assert_patch(view, ~p"/settings/household")
   end
 
-  defp link_token(view) do
-    [link] =
-      view
-      |> render()
-      |> LazyHTML.from_fragment()
-      |> LazyHTML.query_by_id("household-link-value")
-      |> LazyHTML.attribute("value")
-
-    assert URI.parse(link).fragment == nil
-
-    [code] =
-      view
-      |> render()
-      |> LazyHTML.from_fragment()
-      |> LazyHTML.query_by_id("household-code-value")
-      |> LazyHTML.attribute("value")
-
+  defp invitation_code(view) do
+    assert has_element?(view, "#share-household-invitation")
+    assert has_element?(view, "#invitation-backup:not([open]) #copy-invitation-backup")
+    link = value(view, "household-link-value")
+    code = value(view, "household-code-value")
+    address = value(view, "invitation-backup-address")
+    assert address == ParcelioWeb.HouseholdAccessController.link_url(:invitation)
+    uri = URI.parse(link)
+    assert %{uri | query: nil, fragment: nil} == URI.parse(address)
+    assert %{"code_part" => first} = URI.decode_query(uri.query)
+    <<left::binary-size(16), right::binary-size(16)>> = Base.url_decode64!(code, padding: false)
+    assert Base.decode16!(first, case: :lower) == left
+    assert Base.decode16!(uri.fragment, case: :lower) == right
     refute String.contains?(link, code)
+    assert {:error, :invalid_link} = Household.exchange(:invitation, first)
+    assert {:error, :invalid_link} = Household.exchange(:invitation, uri.fragment)
     code
+  end
+
+  defp value(view, id) do
+    [value] =
+      view
+      |> render()
+      |> LazyHTML.from_fragment()
+      |> LazyHTML.query_by_id(id)
+      |> LazyHTML.attribute("value")
+
+    value
   end
 end

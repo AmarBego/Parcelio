@@ -1,17 +1,25 @@
 <Layouts.app flash={@flash} current_scope={@current_scope}>
   <.access_panel heading={@page_title}>
     <p id="household-link-message" role="status">
-      Enter the one-time code supplied with this address.
+      <%= if @kind == "invitation" do %>
+        Paste the original invitation link or enter the backup code from the person who invited you.
+      <% else %>
+        Enter the one-time code supplied with this address.
+      <% end %>
     </p>
     <.form for={to_form(%{})} id="household-code-entry" class="form-stack">
       <.input
         id="household-code-input"
         name=""
         type="text"
-        label="One-time code"
+        label={
+          if(@kind == "invitation", do: "Invitation link or backup code", else: "One-time code")
+        }
         value=""
-        maxlength="43"
+        maxlength={if(@kind == "invitation", do: 2048, else: 43)}
         autocomplete="off"
+        autocapitalize="none"
+        autocorrect="off"
         spellcheck="false"
         required
       />
@@ -22,6 +30,7 @@
       id="household-link-exchange"
       action={~p"/household/link/#{@kind}"}
       data-public-key={@public_key}
+      data-kind={@kind}
       hidden
     >
       <.input type="hidden" name="sealed_key" value="" />

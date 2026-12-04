@@ -1,3 +1,5 @@
+const householdCode = /^[A-Za-z0-9_-]{43}$/
+
 export async function exchangeHouseholdLink() {
   const form = document.getElementById("household-link-exchange")
   if (!form) return
@@ -5,22 +7,56 @@ export async function exchangeHouseholdLink() {
   const message = document.getElementById("household-link-message")
   const entry = document.getElementById("household-code-entry")
   const input = document.getElementById("household-code-input")
+  const invitation = form.dataset.kind === "invitation"
   entry.onsubmit = event => {
     event.preventDefault()
-    return exchange(form, message, input.value.trim())
+    const value = input.value.trim()
+    return exchange(form, message, invitation ? pastedInvitation(value) : value)
   }
 
-  const legacy = location.hash.slice(1)
-  if (legacy) {
-    history.replaceState(null, "", location.pathname)
-    await exchange(form, message, legacy)
+  const token = codeInLink(new URL(location.href), invitation)
+  if (token === null) return
+  history.replaceState(null, "", location.pathname)
+  if (invitation && !householdCode.test(token)) {
+    message.textContent = "Part of the invitation is missing. Paste the original link or enter your backup code."
+    return
   }
+
+  entry.hidden = true
+  message.textContent = "Opening your secure link…"
+  const submitted = await exchange(form, message, token)
+  if (!submitted) entry.hidden = false
+}
+
+function pastedInvitation(value) {
+  if (householdCode.test(value)) return value
+  try {
+    const url = new URL(value)
+    if (url.origin === location.origin && url.pathname === location.pathname) return codeInLink(url, true)
+  } catch {
+    // Incomplete codes and links are handled by the form's validation message.
+  }
+  return ""
+}
+
+function codeInLink(url, invitation) {
+  const fragment = url.hash.slice(1)
+  const addressPart = invitation ? url.searchParams.get("code_part") : null
+  // Older links carry the whole code in their fragment.
+  if (addressPart === null) return fragment || null
+  const half = /^[0-9a-f]{32}$/
+  if (!half.test(addressPart) || !half.test(fragment)) return ""
+
+  const bytes = (addressPart + fragment).match(/../g).map(pair => parseInt(pair, 16))
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")
 }
 
 async function exchange(form, message, token) {
-  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) {
-    message.textContent = "Enter the complete one-time code."
-    return
+  if (!householdCode.test(token)) {
+    message.textContent = form.dataset.kind === "invitation"
+      ? "Paste the complete invitation link or enter the backup code."
+      : "Enter the complete one-time code."
+    return false
   }
 
   try {
@@ -35,8 +71,10 @@ async function exchange(form, message, token) {
     )
     form.elements.namedItem("sealed_key").value = btoa(String.fromCharCode(...new Uint8Array(sealed)))
     form.submit()
+    return true
   } catch {
-    message.textContent = "The secure link could not be opened. Reopen it using your Parcelio HTTPS address."
+    message.textContent = "Open this page in your browser using the Parcelio HTTPS address, then try again."
+    return false
   }
 }
 
@@ -51,20 +89,25 @@ document.addEventListener("click", async event => {
     return
   }
   if (event.target.closest("#share-household-invitation")) {
-    const address = document.getElementById("household-link-value").value
-    const code = document.getElementById("household-code-value").value
-    const text = ["Join my Parcelio household", address, "One-time code", code].join("\n")
+    const link = document.getElementById("household-link-value")
     const feedback = document.getElementById("household-copy-feedback")
-    try {
-      if (navigator.share) await navigator.share({ text })
-      else await navigator.clipboard.writeText(text)
-      feedback.classList.remove("sr-only")
-      feedback.textContent = navigator.share ? "Invitation shared." : "Invitation copied."
-    } catch (error) {
-      if (error.name !== "AbortError") {
-        feedback.classList.remove("sr-only")
-        feedback.textContent = "Copy the address and one-time code shown above."
+    feedback.textContent = ""
+    if (navigator.share) {
+      try {
+        await navigator.share({ url: link.value })
+        feedback.textContent = "Invitation link shared."
+        return
+      } catch (error) {
+        if (error.name === "AbortError") return
       }
+    }
+    try {
+      await navigator.clipboard.writeText(link.value)
+      feedback.textContent = "Invitation link copied."
+    } catch {
+      link.focus()
+      link.select()
+      feedback.textContent = "Use your device’s Copy command to copy the selected invitation link."
     }
     return
   }

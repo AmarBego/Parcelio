@@ -209,13 +209,20 @@ defmodule ParcelioWeb.UserLive.Household do
   end
 
   defp show_link(socket, kind, token, recipient, trigger) do
+    address = HouseholdAccessController.link_url(kind)
+
     socket
     |> show_dialog(%{
       kind: :link,
       purpose: kind,
       title: if(kind == :invitation, do: "Invitation ready", else: "Password reset link ready"),
       detail: link_detail(kind, recipient),
-      url: HouseholdAccessController.link_url(kind),
+      address: address,
+      url:
+        if(kind == :invitation,
+          do: HouseholdAccessController.invitation_url(token),
+          else: address
+        ),
       code: token,
       trigger: trigger
     })
@@ -404,10 +411,10 @@ defmodule ParcelioWeb.UserLive.Household do
 
   defp link_detail(:invitation, email) when email in [nil, ""],
     do:
-      "Send the address and one-time code privately to the person you’re inviting. It expires in 24 hours."
+      "Send this link privately to the person you’re inviting. It can be used once within 24 hours."
 
   defp link_detail(:invitation, email),
-    do: "Send the address and one-time code privately to #{email}. It expires in 24 hours."
+    do: "Send this link privately to #{email}. It can be used once within 24 hours."
 
   attr :id, :string, required: true
   attr :label, :string, required: true

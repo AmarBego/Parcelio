@@ -15,6 +15,20 @@ defmodule ParcelioWeb.HouseholdAccessController do
     |> URI.to_string()
   end
 
+  def invitation_url(code) do
+    # An HTTP request and a fragment inherited by a sign-in redirect each carry
+    # only half of the 256-bit invitation. Both are needed to open it.
+    <<address::binary-size(16), fragment::binary-size(16)>> =
+      Base.url_decode64!(code, padding: false)
+
+    configured_origin()
+    |> URI.merge(
+      ~p"/household/link/invitation?#{%{code_part: Base.encode16(address, case: :lower)}}"
+    )
+    |> Map.put(:fragment, Base.encode16(fragment, case: :lower))
+    |> URI.to_string()
+  end
+
   defp configured_origin do
     url = Application.fetch_env!(:parcelio, ParcelioWeb.Endpoint) |> Keyword.fetch!(:url)
     %URI{scheme: url[:scheme] || "http", host: url[:host], port: url[:port]}
@@ -143,7 +157,10 @@ defmodule ParcelioWeb.HouseholdAccessController do
     conn
     |> delete_session(:household_grant)
     |> put_status(:gone)
-    |> render(:invalid, page_title: "Link unavailable")
+    |> render(:invalid,
+      page_title: "Link unavailable",
+      invitation?: conn.path_params["kind"] == "invitation"
+    )
   end
 
   defp rate_limit(conn) do

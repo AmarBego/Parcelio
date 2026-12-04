@@ -246,11 +246,17 @@
                   name="household-link"
                   type="url"
                   value={@dialog.url}
-                  label="Parcelio address"
+                  label={
+                    if(@dialog.purpose == :invitation,
+                      do: "Invitation link",
+                      else: "Parcelio address"
+                    )
+                  }
                   readonly
                   class="input household-link-field"
                 />
                 <.input
+                  :if={@dialog.purpose != :invitation}
                   id="household-code-value"
                   name="household-code"
                   type="text"
@@ -269,7 +275,7 @@
                     data-household-focus
                   >
                     <.icon name="hero-link" class="size-4" />
-                    <span data-invitation-label>Copy invitation</span>
+                    <span data-invitation-label>Copy invitation link</span>
                   </button>
                   <button
                     :if={@dialog.purpose != :invitation}
@@ -292,6 +298,51 @@
                     <span data-copy-label>Copy link</span>
                   </button>
                 </div>
+                <.action_disclosure
+                  :if={@dialog.purpose == :invitation}
+                  id="invitation-backup"
+                  title="Use a backup code"
+                  icon="hero-key"
+                >
+                  <p class="household-meta">
+                    If the link doesn’t open, send this address and backup code privately.
+                  </p>
+                  <.input
+                    id="invitation-backup-address"
+                    name="backup-address"
+                    type="url"
+                    value={@dialog.address}
+                    label="Backup address"
+                    readonly
+                    class="input household-link-field"
+                  />
+                  <.input
+                    id="household-code-value"
+                    name="backup-code"
+                    type="text"
+                    value={@dialog.code}
+                    label="Backup code"
+                    readonly
+                    class="input household-link-field"
+                  />
+                  <div class="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      class="button button-secondary"
+                      data-copy-from="invitation-backup-address"
+                    >
+                      <span data-copy-label>Copy address</span>
+                    </button>
+                    <button
+                      id="copy-invitation-backup"
+                      type="button"
+                      class="button button-secondary"
+                      data-copy-from="household-code-value"
+                    >
+                      <span data-copy-label>Copy backup code</span>
+                    </button>
+                  </div>
+                </.action_disclosure>
                 <span
                   id="household-copy-feedback"
                   class={
