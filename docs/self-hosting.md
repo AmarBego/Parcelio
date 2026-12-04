@@ -16,6 +16,8 @@ Keep Parcelio’s port on loopback or an isolated container network. An ordinary
 
 An explicit list replaces the defaults. It accepts exact IPv4 and IPv6 addresses and Docker service names on directly attached private networks. Outside the official container, the default is IPv4 and IPv6 loopback. Configure your proxy to overwrite `X-Forwarded-Proto` with the visitor’s scheme, supply the verified client address in `X-Forwarded-For`, and allow WebSocket upgrades. Restrict access to the origin to your proxy. [Cloudflare request headers](https://developers.cloudflare.com/fundamentals/reference/http-headers/#x-forwarded-proto)
 
+If Parcelio reports that it could not verify its HTTPS proxy, check the Parcelio container logs. They show the connecting peer and whether to check the trusted connector name or the forwarded scheme. In Portainer, run `printenv PARCELIO_TRUSTED_PROXIES` in the **Parcelio** container console to check for a stack override. A blank console with no output is expected when using the image defaults. After signing in to your gateway, open `/api/compatibility` on your HTTPS hostname to confirm the browser reaches Parcelio.
+
 ### Using Cloudflare Access
 
 Set the self-hosted Access application to cover the entire Parcelio hostname, including `/api`, `/live` and the OAuth callback. In a two-person GitHub policy, include the two exact identities and require GitHub as the login method. Separate Include rules are alternatives. Review other policies and more-specific path applications for exceptions. [Cloudflare Access policies](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/)

@@ -1,10 +1,15 @@
 defmodule ParcelioWeb.Endpoint do
   use Phoenix.Endpoint, otp_app: :parcelio
 
+  alias ParcelioWeb.TrustedProxy
+
+  @require_https Application.compile_env(:parcelio, [__MODULE__, :force_ssl]) != nil
+
   def call(conn, opts) do
-    conn
-    |> ParcelioWeb.TrustedProxy.call(ParcelioWeb.TrustedProxy.Peers.addresses())
-    |> super(opts)
+    case TrustedProxy.call(conn, TrustedProxy.Peers.addresses(), @require_https) do
+      %{halted: true} = conn -> conn
+      conn -> super(conn, opts)
+    end
   end
 
   # The session will be stored in the cookie and signed,

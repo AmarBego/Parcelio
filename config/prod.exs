@@ -15,10 +15,7 @@ config :parcelio, ParcelioWeb.Endpoint, cache_static_manifest: "priv/static/cach
 config :parcelio, ParcelioWeb.Endpoint,
   force_ssl: [
     rewrite_on: [:x_forwarded_proto],
-    exclude: [
-      paths: ["/livez", "/readyz"],
-      hosts: []
-    ]
+    exclude: [conn: {ParcelioWeb.TrustedProxy, :health_probe?, []}]
   ]
 
 # Do not print debug messages in production
