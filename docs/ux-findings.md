@@ -7,12 +7,19 @@ The review below records the v0.8.0 experience on 4 December 2026. Parcelio v0.9
 | Invite someone or link an Access login | **Settings → Household** for the invitation, **Settings → Account** for the member’s sign-in |
 | Connect a phone or test an alert | **Settings → Devices**. The first eligible parcel also offers delivery alerts. |
 | Check a delivery text or track several boxes | Share the text to Android and review matches or select the boxes to save. |
-| Remember an order without a tracking number | **Add parcel → Waiting for a tracking number?** on web, **Order follow-ups** on Android |
+| Remember an order without a tracking number | **Add parcel → Awaiting dispatch** on web, **Order follow-ups** on Android |
 | Get help receiving a surprise | Open a private parcel and choose **Ask someone to receive it**. The recipient sees the sender, their request and the dates or carrier window the sender shared. |
 | Keep a collection code handy | Choose **Save for offline pickup** on Android. Open **Saved pickup codes** from the overview. |
 | Link the local carrier | Choose **Same parcel, another carrier** on web or **Same parcel as…** on Android. |
 | Track a return through reimbursement | Open the purchase and choose **Track a return**. Share a receipt photo to Android or attach one on the return. |
 | Report a missing delivery or share an update | Open the delivered parcel to report it missing. **Share delivery update** previews a dated message on web and Android. |
+
+## Ideas after v0.9.1
+
+- **Attach a shipping message to an order you’re waiting for.** When someone shares a dispatch text on Android or pastes it into Add parcel on the web, offer to open any number they already track. For a new number, let them choose one of their waiting orders or create a parcel. Choosing the order keeps its name, attaches the number and closes its dispatch reminder in one step.
+- **Collect several parcels at one stop.** If two parcels the member can see are ready at the same confirmed pickup address, show them together with the earliest deadline first. Offer directions once. At the counter, each parcel has its own **Show code** action. Keep separate entries when the carrier only supplies a shop name.
+- **Open the other boxes in a split order.** Make **2 of 3 delivered** open a short list of the boxes the member can see, with the outstanding box first. Each row opens that box’s timeline. This answers “which one is missing?” from either delivered box.
+- **Catch a return that never gets its first scan.** Use the recorded drop-off date to offer one follow-up if the carrier still hasn’t acknowledged the parcel after a few business days. Bring the tracking number and any saved receipt into reach, and cancel the follow-up when an acceptance scan arrives.
 
 ## Getting from an invitation to a useful first alert
 
