@@ -2,6 +2,11 @@ defmodule Parcelio.Accounts.User do
   use Ecto.Schema
   import Ecto.Changeset
 
+  @external_resource Path.expand("../../../priv/passwords/common.sha256", __DIR__)
+  @blocked_passwords for <<digest::binary-size(32) <- File.read!(@external_resource)>>,
+                       into: MapSet.new(),
+                       do: digest
+
   schema "users" do
     field :grant_generation, :integer, default: 0
     field :email, :string
@@ -119,12 +124,18 @@ defmodule Parcelio.Accounts.User do
   defp validate_password(changeset, opts) do
     changeset
     |> validate_required([:password])
-    |> validate_length(:password, min: 12, max: 72)
+    |> validate_length(:password, min: 15, max: 72)
     |> validate_length(:password, max: 72, count: :bytes)
     |> validate_change(:password, fn :password, password ->
       if String.contains?(password, <<0>>),
         do: [password: "contains an invalid character"],
         else: []
+    end)
+    |> validate_change(:password, fn :password, password ->
+      if byte_size(password) <= 72 and
+           MapSet.member?(@blocked_passwords, :crypto.hash(:sha256, String.downcase(password))),
+         do: [password: "appears in a common-password list. Choose another password"],
+         else: []
     end)
     |> maybe_hash_password(opts)
   end

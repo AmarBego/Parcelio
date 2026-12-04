@@ -80,6 +80,13 @@ defmodule Parcelio.AccountsTest do
     end
   end
 
+  test "new passwords require 15 characters and pass the local common-password check" do
+    for password <- ["Fourteen chars", "PasswordPassword"] do
+      assert {:error, changeset} = register(%{email: unique_user_email(), password: password})
+      assert errors_on(changeset).password
+    end
+  end
+
   defp register(attrs) do
     attrs = Map.merge(attrs, %{display_name: "Test User", password_confirmation: attrs.password})
     %Accounts.User{} |> Accounts.User.registration_changeset(attrs) |> Repo.insert()

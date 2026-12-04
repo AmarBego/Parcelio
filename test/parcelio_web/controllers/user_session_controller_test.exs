@@ -35,8 +35,8 @@ defmodule ParcelioWeb.UserSessionControllerTest do
       post(conn, ~p"/users/update-password", %{
         user: %{
           current_password: "invalid",
-          password: "A new password",
-          password_confirmation: "A new password"
+          password: "A replacement test password",
+          password_confirmation: "A replacement test password"
         }
       })
 
@@ -47,8 +47,8 @@ defmodule ParcelioWeb.UserSessionControllerTest do
       post(conn, ~p"/users/update-password", %{
         user: %{
           current_password: valid_user_password(),
-          password: "A new password",
-          password_confirmation: "A new password"
+          password: "A replacement test password",
+          password_confirmation: "A replacement test password"
         }
       })
 
