@@ -34,6 +34,8 @@ defmodule ParcelioWeb.ParcelLive.Index do
      socket
      |> assign(
        section: section,
+       entry_mode: "tracking",
+       waiting_form: to_form(%{}, as: :work, id: "waiting-order"),
        visibility_scope: socket.assigns[:visibility_scope] || "all",
        page_title:
          if(socket.assigns.live_action == :new, do: "Add parcel", else: heading(section)),
@@ -45,6 +47,11 @@ defmodule ParcelioWeb.ParcelLive.Index do
   end
 
   @impl true
+  def handle_event("entry-mode", %{"mode" => mode}, %{assigns: %{live_action: :new}} = socket)
+      when mode in ["tracking", "waiting"] do
+    {:noreply, assign(socket, :entry_mode, mode)}
+  end
+
   def handle_event("scope", %{"scope" => selection}, socket)
       when selection in ["all", "mine", "household"] do
     {:noreply, socket |> assign(visibility_scope: selection) |> set_filters(%{})}
@@ -95,7 +102,9 @@ defmodule ParcelioWeb.ParcelLive.Index do
          |> push_navigate(to: ~p"/parcels/#{parcel.id}?from=active")}
 
       {:error, %Ecto.Changeset{} = changeset} ->
-        {:noreply, assign(socket, :form, to_form(changeset, action: :validate))}
+        # A failed handoff or split order can return a changeset for another box.
+        form = to_form(attrs, as: :parcel, errors: changeset.errors, action: :insert)
+        {:noreply, assign(socket, :form, form)}
 
       {:error, :not_found} ->
         {:noreply, redirect(socket, to: ~p"/users/log-in")}
@@ -165,7 +174,7 @@ defmodule ParcelioWeb.ParcelLive.Index do
       socket
       |> stream(:follow_ups, tasks, reset: true)
       |> assign(
-        has_follow_ups?: tasks != [],
+        follow_up_count: length(tasks),
         summary: summary(section, all_rows),
         has_shipments?: all != [],
         empty_reason: empty_reason,

@@ -31,6 +31,26 @@ defmodule ParcelioWeb.CoreComponents do
 
   alias Phoenix.LiveView.JS
 
+  attr :id, :string, required: true
+  attr :title, :string, required: true
+  attr :icon, :string, default: nil
+  attr :class, :string, default: nil
+  slot :inner_block, required: true
+
+  def action_disclosure(assigns) do
+    ~H"""
+    <details id={@id} class={["action-disclosure", @class]} phx-mounted={JS.ignore_attributes("open")}>
+      <summary class="disclosure-trigger">
+        <span class="action-label">
+          <.icon :if={@icon} name={@icon} class="size-[18px] shrink-0" /> {@title}
+        </span>
+        <.icon name="hero-chevron-down" class="size-4" />
+      </summary>
+      <div class="action-body">{render_slot(@inner_block)}</div>
+    </details>
+    """
+  end
+
   @doc """
   Renders flash notices.
 

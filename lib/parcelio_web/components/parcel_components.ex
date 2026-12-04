@@ -310,9 +310,10 @@ defmodule ParcelioWeb.ParcelComponents do
             </span>
           </span>
           <p class="shipment-subtitle">
-            <span :if={@parcel.order_progress}>{@parcel.order_progress} · </span><span>{carrier(
-              @parcel
-            )}</span>
+            <span>{carrier(@parcel)}</span>
+            <span :if={@parcel.order_progress} class="order-progress">
+              <.icon name="hero-square-3-stack-3d" class="size-3.5" /> {@parcel.order_progress}
+            </span>
             <span :if={title(@parcel) != @parcel.tracking_number} class="shipment-code">
               <span aria-hidden="true">·</span> {@parcel.tracking_number}
             </span>
@@ -406,23 +407,6 @@ defmodule ParcelioWeb.ParcelComponents do
         maxlength="100"
         required
       />
-      <details :if={!@editing}>
-        <summary>More boxes in this order</summary>
-        <.input
-          type="textarea"
-          name="parcel[extra_numbers]"
-          value={@form.params["extra_numbers"] || ""}
-          label="Additional tracking numbers, one per line"
-        />
-      </details>
-      <details :if={!@editing}>
-        <summary>Same parcel, another carrier</summary>
-        <.input
-          name="parcel[same_as]"
-          value={@form.params["same_as"]}
-          label="Original tracking number"
-        />
-      </details>
       <div class="parcel-visibility">
         <p>Who can see this parcel?</p>
         <ParcelioWeb.SettingsComponents.settings_choices
@@ -517,6 +501,35 @@ defmodule ParcelioWeb.ParcelComponents do
           </details>
         </div>
       </details>
+      <div :if={!@editing} class="parcel-relations">
+        <.action_disclosure
+          id={"#{@id}-boxes"}
+          title="More boxes in this order"
+          icon="hero-square-3-stack-3d"
+        >
+          <.input
+            id={"#{@id}-extra-numbers"}
+            type="textarea"
+            name="parcel[extra_numbers]"
+            value={@form.params["extra_numbers"] || ""}
+            label="Additional tracking numbers, one per line"
+            rows="2"
+          />
+        </.action_disclosure>
+        <.action_disclosure
+          id={"#{@id}-handoff"}
+          title="Same parcel, another carrier"
+          icon="hero-arrows-right-left"
+        >
+          <.input
+            id={"#{@id}-original-number"}
+            name="parcel[same_as]"
+            value={@form.params["same_as"]}
+            label="Original tracking number"
+            autocomplete="off"
+          />
+        </.action_disclosure>
+      </div>
       <footer class="form-actions">
         <.link patch={@back_path} class="button button-quiet">Cancel</.link>
         <button type="submit" class="button button-primary" phx-disable-with="Saving…">

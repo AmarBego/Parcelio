@@ -2,61 +2,125 @@ defmodule ParcelioWeb.FollowUpComponents do
   use ParcelioWeb, :html
 
   attr :entry, :map, required: true
+  attr :link_to_parcel, :boolean, default: true
 
   def entry(assigns) do
     ~H"""
-    <div class="form-stack" id={"follow-up-#{@entry.id}"}>
-      <strong>{@entry.title}</strong>
-      <span>{label(@entry)} {if @entry.due_on, do: "· #{@entry.due_on}"}</span>
-      <span :if={@entry.receive_window}>Delivery window · {@entry.receive_window}</span>
-      <.link :if={@entry.parcel_id} navigate={~p"/parcels/#{@entry.parcel_id}"}>Open parcel</.link>
-      <.work_form
-        :if={@entry.kind == "dispatch" && @entry.owner}
-        action="attach"
-        record={@entry.id}
-        button="Attach tracking number"
-      >
-        <.input name="work[number]" value="" label="Tracking number" required maxlength="100" />
-      </.work_form>
-      <%= if @entry.kind == "receive" && @entry.recipient && @entry.state != "received" do %>
-        <.work_form
-          :if={@entry.state == "open"}
-          action="respond"
-          record={@entry.id}
-          button="I’ll be home"
-        >
-          <.input name="work[state]" type="hidden" value="home" />
-        </.work_form>
-        <.work_form action="respond" record={@entry.id} button="I’ve got it">
-          <.input name="work[state]" type="hidden" value="received" />
-        </.work_form>
+    <div id={"follow-up-#{@entry.id}"} class="follow-up-entry">
+      <%= cond do %>
+        <% @entry.kind == "pickup" || @entry.state == "refunded" -> %>
+          <%= if @link_to_parcel && @entry.parcel_id do %>
+            <.link navigate={~p"/parcels/#{@entry.parcel_id}"} class="follow-up-row">
+              <.entry_summary entry={@entry} />
+              <.icon name="hero-chevron-right" class="size-4 follow-up-chevron" />
+            </.link>
+          <% else %>
+            <div class="follow-up-row"><.entry_summary entry={@entry} /></div>
+          <% end %>
+        <% true -> %>
+          <details id={"follow-up-options-#{@entry.id}"} phx-mounted={JS.ignore_attributes("open")}>
+            <summary class="follow-up-row disclosure-trigger">
+              <.entry_summary entry={@entry} />
+              <.icon name="hero-chevron-down" class="size-4 follow-up-chevron" />
+            </summary>
+            <div class="follow-up-controls">
+              <.work_form
+                :let={work}
+                :if={@entry.kind == "dispatch" && @entry.owner}
+                action="attach"
+                record={@entry.id}
+                button="Attach tracking number"
+              >
+                <div id={"dispatch-number-#{@entry.id}"} phx-update="ignore">
+                  <.input
+                    field={work[:number]}
+                    label="Tracking number"
+                    autocomplete="off"
+                    maxlength="100"
+                    required
+                  />
+                </div>
+              </.work_form>
+              <.work_form
+                :let={work}
+                :if={@entry.kind == "refund" && @entry.owner && @entry.state == "pending"}
+                action="refund"
+                record={@entry.id}
+                button="Save reminder"
+              >
+                <div id={"refund-date-#{@entry.id}-#{@entry.due_on}"} phx-update="ignore">
+                  <.input
+                    field={work[:date]}
+                    type="date"
+                    value={@entry.due_on}
+                    label="Check my refund on"
+                    required
+                  />
+                </div>
+              </.work_form>
+              <div class="workflow-actions">
+                <%= if @entry.kind == "receive" && @entry.recipient && @entry.state != "received" do %>
+                  <.work_form
+                    :if={@entry.state == "open"}
+                    action="respond"
+                    record={@entry.id}
+                    state="home"
+                    button="I’ll be home"
+                  />
+                  <.work_form
+                    action="respond"
+                    record={@entry.id}
+                    state="received"
+                    button="I’ve got it"
+                    variant="button-secondary"
+                  />
+                <% end %>
+                <.link
+                  :if={@link_to_parcel && @entry.parcel_id}
+                  navigate={~p"/parcels/#{@entry.parcel_id}"}
+                  class="text-action"
+                >
+                  Open parcel <.icon name="hero-arrow-right" class="size-4" />
+                </.link>
+                <.work_form
+                  :if={@entry.owner}
+                  action="close"
+                  record={@entry.id}
+                  button={if(@entry.kind == "refund", do: "Refund received", else: "Dismiss")}
+                  variant={if(@entry.kind == "refund", do: "button-secondary", else: "button-quiet")}
+                />
+              </div>
+            </div>
+          </details>
       <% end %>
-      <.work_form
-        :if={@entry.kind == "refund" && @entry.owner && @entry.state == "pending"}
-        action="refund"
-        record={@entry.id}
-        button="Save refund reminder"
-      >
-        <.input
-          name="work[date]"
-          type="date"
-          value={@entry.due_on}
-          label="Check my refund on"
-          required
-        />
-      </.work_form>
-      <.work_form
-        :if={
-          @entry.owner && @entry.kind in ["receive", "dispatch", "refund"] &&
-            @entry.state != "refunded"
-        }
-        action="close"
-        record={@entry.id}
-        button={if(@entry.kind == "refund", do: "Refund received", else: "Dismiss")}
-      />
     </div>
     """
   end
+
+  attr :entry, :map, required: true
+
+  defp entry_summary(assigns) do
+    ~H"""
+    <span class={["follow-up-symbol", @entry.due && @entry.kind != "receive" && "is-due"]}>
+      <.icon name={entry_icon(@entry.kind)} class="size-[18px]" />
+    </span>
+    <span class="follow-up-copy">
+      <strong>{@entry.title}</strong>
+      <span>{label(@entry)}<span :if={@entry.receive_window}> · {@entry.receive_window}</span></span>
+    </span>
+    <time :if={@entry.due_on} datetime={@entry.due_on} class="follow-up-date">
+      <.icon name="hero-calendar-days" class="size-4" /> {Calendar.strftime(
+        @entry.due_on,
+        "%-d %b %Y"
+      )}
+    </time>
+    """
+  end
+
+  defp entry_icon("dispatch"), do: "hero-clock"
+  defp entry_icon("receive"), do: "hero-home"
+  defp entry_icon("pickup"), do: "hero-map-pin"
+  defp entry_icon("refund"), do: "hero-arrow-uturn-left"
 
   defp label(%{kind: "receive", state: state, person: person}) do
     case state do
@@ -68,7 +132,8 @@ defmodule ParcelioWeb.FollowUpComponents do
 
   defp label(%{kind: "dispatch", due: true}), do: "Follow up with the shop"
   defp label(%{kind: "dispatch"}), do: "Waiting for dispatch"
-  defp label(%{kind: "pickup", person: person}), do: "Collect by · #{person}"
+  defp label(%{kind: "pickup", recipient: true}), do: "Collection deadline"
+  defp label(%{kind: "pickup", person: person}), do: "Pickup reminder for #{person}"
   defp label(%{state: "refunded"}), do: "Refund received"
   defp label(%{state: "pending"}), do: "Delivered to retailer · check refund"
   defp label(_), do: "Return in transit"
@@ -76,20 +141,26 @@ defmodule ParcelioWeb.FollowUpComponents do
   attr :action, :string, required: true
   attr :record, :integer, required: true
   attr :button, :string, required: true
+  attr :variant, :string, default: "button-primary"
+  attr :state, :string, default: nil
   slot :inner_block
 
   defp work_form(assigns) do
+    id =
+      Enum.join(
+        Enum.reject(["work", assigns.action, assigns.record, assigns.state], &is_nil/1),
+        "-"
+      )
+
+    assigns = assign(assigns, id: id, form: to_form(%{}, as: :work, id: id))
+
     ~H"""
-    <.form
-      for={to_form(%{}, as: :work)}
-      id={"work-#{@action}-#{@record}-#{String.replace(@button, " ", "-")}"}
-      phx-submit="workflow"
-      class="form-stack"
-    >
-      <.input type="hidden" name="work[action]" value={@action} />
-      <.input type="hidden" name="work[id]" value={@record} />
-      {render_slot(@inner_block)}
-      <button class="button button-secondary" type="submit">{@button}</button>
+    <.form for={@form} id={@id} phx-submit="workflow" class="workflow-form">
+      <.input type="hidden" field={@form[:action]} value={@action} />
+      <.input type="hidden" field={@form[:id]} value={@record} />
+      <.input :if={@state} type="hidden" field={@form[:state]} value={@state} />
+      {render_slot(@inner_block, @form)}
+      <button class={["button", @variant]} type="submit" phx-disable-with="Saving…">{@button}</button>
     </.form>
     """
   end

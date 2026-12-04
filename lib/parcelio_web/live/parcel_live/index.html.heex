@@ -27,14 +27,28 @@
       </.link>
     </header>
 
-    <section :if={@has_follow_ups?} id="household-follow-ups" class="settings-card">
-      <h2>Follow-ups</h2>
-      <div id="follow-up-list" phx-update="stream">
-        <div :for={{id, entry} <- @streams.follow_ups} id={id}>
+    <details
+      :if={@follow_up_count > 0}
+      id="household-follow-ups"
+      class="inbox-follow-ups"
+      open
+      phx-mounted={JS.ignore_attributes("open")}
+    >
+      <summary class="disclosure-trigger follow-up-heading">
+        <span>Follow-ups <span class="group-count">{@follow_up_count}</span></span>
+        <.icon name="hero-chevron-down" class="size-4" />
+      </summary>
+      <ul
+        id="follow-up-list"
+        phx-update="stream"
+        role="list"
+        aria-label="Order and household follow-ups"
+      >
+        <li :for={{id, entry} <- @streams.follow_ups} id={id}>
           <ParcelioWeb.FollowUpComponents.entry entry={entry} />
-        </div>
-      </div>
-    </section>
+        </li>
+      </ul>
+    </details>
     <div id="shipment-scope" class="shipment-scope" role="group" aria-label="Shipment visibility">
       <button
         :for={{scope, label} <- [{"all", "All"}, {"mine", "Mine"}, {"household", "Household"}]}
@@ -168,32 +182,53 @@
       initial_focus="#parcel_tracking_number"
       return_focus="#add-parcel"
     >
-      <details class="settings-card">
-        <summary>Waiting for a tracking number?</summary>
+      <div class="shipment-scope entry-mode" role="group" aria-label="How to add this order">
+        <button
+          :for={
+            {mode, label} <- [{"tracking", "Tracking number"}, {"waiting", "Awaiting dispatch"}]
+          }
+          id={"entry-mode-#{mode}"}
+          type="button"
+          phx-click="entry-mode"
+          phx-value-mode={mode}
+          aria-pressed={to_string(@entry_mode == mode)}
+          aria-controls={"entry-#{mode}"}
+        >{label}</button>
+      </div>
+      <div id="entry-waiting" hidden={@entry_mode != "waiting"}>
         <.form
-          for={to_form(%{}, as: :work)}
+          for={@waiting_form}
           id="waiting-order"
           phx-submit="workflow"
           class="form-stack"
         >
-          <.input type="hidden" name="work[action]" value="wait" />
-          <.input name="work[name]" value="" label="What did you order?" maxlength="120" required />
+          <.input type="hidden" field={@waiting_form[:action]} value="wait" />
+          <.input
+            field={@waiting_form[:name]}
+            label="What did you order?"
+            maxlength="120"
+            required
+          />
           <.input
             type="date"
-            name="work[date]"
-            value=""
+            field={@waiting_form[:date]}
             label="Shop promised to ship by"
             required
           />
-          <button class="button" type="submit">Save order reminder</button>
+          <footer class="form-actions">
+            <.link patch={~p"/"} class="button button-quiet">Cancel</.link>
+            <button class="button button-primary" type="submit" phx-disable-with="Saving…">Save order reminder</button>
+          </footer>
         </.form>
-      </details>
-      <.parcel_form
-        form={@form}
-        id="new-parcel-form"
-        back_path={~p"/"}
-        carrier_options={@carrier_options}
-      />
+      </div>
+      <div id="entry-tracking" hidden={@entry_mode != "tracking"}>
+        <.parcel_form
+          form={@form}
+          id="new-parcel-form"
+          back_path={~p"/"}
+          carrier_options={@carrier_options}
+        />
+      </div>
     </.parcel_dialog>
   </:dialog>
 </Layouts.app>

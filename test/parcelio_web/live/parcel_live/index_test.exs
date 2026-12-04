@@ -13,7 +13,12 @@ defmodule ParcelioWeb.ParcelLive.IndexTest do
     scope: scope
   } do
     {:ok, view, _} = live(conn, ~p"/parcels/new")
-    assert has_element?(view, "#waiting-order")
+    assert has_element?(view, "#entry-tracking:not([hidden]) #parcel_tracking_number")
+    assert has_element?(view, "#entry-waiting[hidden]")
+    view |> element("#entry-mode-waiting") |> render_click()
+    assert has_element?(view, "#entry-waiting:not([hidden]) #waiting-order")
+    assert has_element?(view, "#entry-mode-waiting[aria-pressed=true]")
+    assert has_element?(view, "#entry-tracking[hidden]")
 
     view
     |> form("#waiting-order", work: %{name: "Headphones", date: "2026-12-04"})
@@ -21,7 +26,7 @@ defmodule ParcelioWeb.ParcelLive.IndexTest do
 
     [%{id: id}] = Parcelio.Tracking.FollowUps.list(scope)
     {:ok, overview, _} = live(conn, ~p"/")
-    assert has_element?(overview, "#follow-up-#{id}")
+    assert has_element?(overview, "#follow-up-list #follow-up-#{id} time[datetime='2026-12-04']")
 
     overview
     |> form("#follow-up-#{id} form[id^='work-attach-']", work: %{number: "POST00123"})
@@ -134,6 +139,22 @@ defmodule ParcelioWeb.ParcelLive.IndexTest do
     |> render_submit()
 
     assert has_element?(view, "#parcel_tracking_number-errors", "is already in your shipments")
+  end
+
+  test "an unknown carrier handoff keeps both tracking numbers available for correction", %{
+    conn: conn
+  } do
+    {:ok, view, _} = live(conn, ~p"/parcels/new")
+
+    view
+    |> form("#new-parcel-form",
+      parcel: %{tracking_number: "LOCAL-TRACKING", same_as: "ORIGINAL-TRACKING"}
+    )
+    |> render_submit()
+
+    assert has_element?(view, "#parcel_tracking_number-errors")
+    assert has_element?(view, "#parcel_tracking_number[value='LOCAL-TRACKING']")
+    assert has_element?(view, "#new-parcel-form-original-number[value='ORIGINAL-TRACKING']")
   end
 
   defp parcel(scope, number, attrs) do
