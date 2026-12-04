@@ -174,7 +174,7 @@ private fun LazyListScope.parcelRows(rows: List<Shipment>, heading: String?, onO
                         if (parcel.visibility == "household") Glyph(R.drawable.ic_user_group, 15.dp,
                             MaterialTheme.colorScheme.onSurfaceVariant, "Shared with household")
                     }
-                    Text(listOfNotNull(parcel.carrierName, parcel.trackingNumber.takeIf { it != parcel.title })
+                    Text(listOfNotNull(parcel.orderProgress, parcel.carrierName, parcel.trackingNumber.takeIf { it != parcel.title })
                         .joinToString(" · ").ifBlank { "Carrier pending" },
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2, overflow = TextOverflow.Ellipsis)

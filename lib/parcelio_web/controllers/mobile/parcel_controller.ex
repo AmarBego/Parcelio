@@ -4,7 +4,7 @@ defmodule ParcelioWeb.Mobile.ParcelController do
   alias Parcelio.{DeliveryIntelligence, Tracking}
   alias ParcelioWeb.ParcelComponents
 
-  @summary_fields ~w(id tracking_number name merchant carrier_name status status_text stage visibility
+  @summary_fields ~w(id tracking_number name merchant order_progress carrier_name status status_text stage visibility
                      archived_at delivered_at missing_since last_synced_at)a
   @event_fields ~w(id occurred_at carrier_time description location stage recipient_action)a
 
@@ -59,7 +59,7 @@ defmodule ParcelioWeb.Mobile.ParcelController do
 
   def create(conn, %{"parcel" => attrs}) when is_map(attrs) do
     scope = conn.assigns.current_scope
-    attrs = Map.take(attrs, ~w(tracking_number name visibility))
+    attrs = Map.take(attrs, ~w(tracking_number name visibility extra_numbers))
 
     case Tracking.create(scope, attrs) do
       {:ok, parcel} ->

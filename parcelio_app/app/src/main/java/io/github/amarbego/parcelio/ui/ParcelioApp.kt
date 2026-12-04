@@ -136,7 +136,7 @@ private fun ConnectedApp(state: AppState, model: MainViewModel) {
                     val shared = destination.savedStateHandle.get<ArrayList<String>>("shared_numbers")
                     ShipmentForm(current.busy, !current.checkingServer, current.addError, model::clearAddError, shared,
                         if (current.compatibility?.supports("parcel_lookup") == true) model::lookupShared else null,
-                        { id -> nav.navigate("shipment/$id") }) { draft ->
+                        { id -> nav.navigate("shipment/$id") }, current.compatibility?.supports("split_orders") == true) { draft ->
                         model.addShipment(draft) { id ->
                             if (nav.currentBackStackEntry == destination) {
                                 nav.navigate("shipment/$id") { popUpTo("add") { inclusive = true } }

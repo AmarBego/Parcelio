@@ -307,7 +307,7 @@ defmodule ParcelioWeb.ParcelComponents do
             </span>
           </span>
           <p class="shipment-subtitle">
-            <span>{carrier(@parcel)}</span>
+            <span :if={@parcel.order_progress}>{@parcel.order_progress} · </span><span>{carrier(@parcel)}</span>
             <span :if={title(@parcel) != @parcel.tracking_number} class="shipment-code">
               <span aria-hidden="true">·</span> {@parcel.tracking_number}
             </span>
@@ -401,6 +401,10 @@ defmodule ParcelioWeb.ParcelComponents do
         maxlength="100"
         required
       />
+      <details :if={!@editing}>
+        <summary>More boxes in this order</summary>
+        <.input type="textarea" name="parcel[extra_numbers]" value={@form.params["extra_numbers"] || ""} label="Additional tracking numbers, one per line" />
+      </details>
       <div class="parcel-visibility">
         <p>Who can see this parcel?</p>
         <ParcelioWeb.SettingsComponents.settings_choices

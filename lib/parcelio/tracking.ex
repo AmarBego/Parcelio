@@ -39,6 +39,21 @@ defmodule Parcelio.Tracking do
     |> filter_query(filters)
     |> order_by([p], desc: p.inserted_at, desc: p.id)
     |> Repo.all()
+    |> decorate_orders(scope)
+  end
+
+  defp decorate_orders(parcels, scope) do
+    groups = parcels |> Enum.map(& &1.order_group) |> Enum.reject(&is_nil/1) |> Enum.uniq()
+    totals = if groups == [], do: %{}, else: (scope |> visible("all")
+      |> where([p], p.order_group in ^groups) |> group_by([p], p.order_group)
+      |> select([p], {p.order_group, {count(p.id), count(fragment("CASE WHEN ? = 'delivered' AND ? IS NULL THEN 1 END", p.status, p.missing_since))}})
+      |> Repo.all() |> Map.new())
+    Enum.map(parcels, fn p ->
+      case totals[p.order_group] do
+        {total, delivered} -> %{p | order_progress: "#{delivered} of #{total} delivered"}
+        nil -> p
+      end
+    end)
   end
 
   def counts(scope, selection \\ "all") do
@@ -92,7 +107,10 @@ defmodule Parcelio.Tracking do
 
   def get(scope, id) do
     owner_names = from u in User, select: struct(u, [:id, :display_name, :email])
-    get_by_id(preload(visible(scope, "all"), user: ^owner_names), id)
+    case get_by_id(preload(visible(scope, "all"), user: ^owner_names), id) do
+      nil -> nil
+      parcel -> [parcel] |> decorate_orders(scope) |> hd()
+    end
   end
 
   def match_numbers(scope, numbers) when is_list(numbers) and length(numbers) <= 6 do
@@ -190,6 +208,33 @@ defmodule Parcelio.Tracking do
   end
 
   def change_parcel(parcel \\ %Parcel{}, attrs \\ %{}), do: Parcel.changeset(parcel, attrs)
+
+  def create(scope, %{"extra_numbers" => extra} = attrs) when extra not in ["", [], nil] do
+    numbers = if is_binary(extra), do: String.split(extra, ~r/[\r\n,]+/, trim: true), else: extra
+    if is_list(numbers) and length(numbers) in 1..19 and Enum.all?(numbers, &(is_binary(&1) and byte_size(&1) <= 100)) do
+      group = Ecto.UUID.generate()
+      attrs = Map.delete(attrs, "extra_numbers")
+      Repo.transact(fn ->
+        if Accounts.active_user(scope) do
+          Enum.reduce_while([attrs["tracking_number"] | numbers], {:ok, []}, fn number, {:ok, rows} ->
+            result = %Parcel{user_id: scope.user.id, order_group: group, next_refresh_at: now()}
+              |> change_parcel(Map.put(attrs, "tracking_number", number)) |> Repo.insert()
+            case result do
+              {:ok, row} -> {:cont, {:ok, [row | rows]}}
+              error -> {:halt, error}
+            end
+          end)
+        else
+          {:error, :not_found}
+        end
+      end, mode: :immediate) |> case do
+        {:ok, rows} -> Enum.each(rows, &broadcast/1); {:ok, List.last(rows)}
+        error -> error
+      end
+    else
+      {:error, %Parcel{} |> change([]) |> add_error(:tracking_number, "use up to 20 tracking numbers per order")}
+    end
+  end
 
   def create(%Scope{user: user} = scope, attrs) do
     Repo.transact(

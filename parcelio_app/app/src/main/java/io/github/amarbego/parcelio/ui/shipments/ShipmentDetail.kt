@@ -154,6 +154,7 @@ private fun ShipmentDetailScreen(
                 PageHeading(parcel.title)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val byline = listOfNotNull(
+                        parcel.orderProgress,
                         parcel.carrierName ?: "Carrier pending",
                         parcel.trackingNumber.takeUnless { it == parcel.title },
                         "Shared with household".takeIf { parcel.visibility == "household" },

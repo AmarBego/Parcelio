@@ -36,7 +36,7 @@
           </span>
         </h1>
         <div class="parcel-byline">
-          <span>{carrier(@parcel)}</span>
+          <span :if={@parcel.order_progress}>{@parcel.order_progress} · </span><span>{carrier(@parcel)}</span>
           <span :if={@parcel.visibility == :household} class="parcel-shared-label">
             <.icon name="hero-user-group" class="size-4" />
             {if @owner?,

@@ -6,6 +6,11 @@ defmodule Parcelio.Tracking.Parcel do
     belongs_to :user, Parcelio.Accounts.User
     belongs_to :pickup_by, Parcelio.Accounts.User
     field :visibility, Ecto.Enum, values: [:private, :household], default: :private
+    field :order_group, :string
+    field :order_progress, :string, virtual: true
+    field :leg_of_id, :id
+    field :return_of_id, :id
+    field :handed_over_on, :date
     field :tracking_number, :string
     field :tracking_key, :string
     field :name, :string

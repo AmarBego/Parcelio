@@ -27,9 +27,11 @@ internal fun ShipmentForm(
     sharedNumbers: List<String>?,
     lookup: (suspend (List<String>) -> List<io.github.amarbego.parcelio.api.Shipment>)?,
     openMatch: (Long) -> Unit,
+    splitOrders: Boolean,
     submit: (NewShipment) -> Unit,
 ) {
     var number by rememberSaveable { mutableStateOf(sharedNumbers?.firstOrNull().orEmpty()) }
+    var additional by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var name by rememberSaveable { mutableStateOf("") }
     var shared by rememberSaveable { mutableStateOf(false) }
     val focus = LocalFocusManager.current
@@ -38,7 +40,7 @@ internal fun ShipmentForm(
     val add = {
         if (canAdd) {
             focus.clearFocus()
-            submit(NewShipment(number.trim(), name.trim().ifBlank { null }, if (shared) "household" else "private"))
+            submit(NewShipment(number.trim(), name.trim().ifBlank { null }, if (shared) "household" else "private", additional.filter { it != number.trim() }))
         }
     }
 
@@ -102,6 +104,17 @@ internal fun ShipmentForm(
                                     expanded = false
                                 })
                             }
+                        }
+                    }
+                }
+                if (splitOrders && sharedNumbers.orEmpty().size > 1) {
+                    Text("Other boxes in this order")
+                    sharedNumbers.orEmpty().filter { it != number }.forEach { item ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(item in additional, onCheckedChange = { checked ->
+                                additional = ArrayList(if (checked) additional + item else additional - item)
+                            })
+                            Text(item)
                         }
                     }
                 }

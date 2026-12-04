@@ -2,7 +2,7 @@ defmodule ParcelioWeb.Mobile.CompatibilityController do
   use ParcelioWeb, :controller
 
   @api_versions [1]
-  @features %{android_push: 1, android_alert_polling: 1, shared_pickup: 1, parcel_lookup: 1}
+  @features %{android_push: 1, android_alert_polling: 1, shared_pickup: 1, parcel_lookup: 1, split_orders: 1}
 
   # These are Android versionCode values, not Parcelio server release numbers.
   # Leave unset unless a change specifically requires or benefits from a newer APK.

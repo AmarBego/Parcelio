@@ -172,6 +172,7 @@ internal data class Shipment(
     val owned: Boolean,
     @SerialName("archived_at") val archivedAt: String? = null,
     @SerialName("last_synced_at") val lastSyncedAt: String? = null,
+    @SerialName("order_progress") val orderProgress: String? = null,
     val merchant: String? = null,
     @SerialName("missing_since") val missingSince: String? = null,
     @SerialName("delivery_label") val deliveryLabel: String? = null,
@@ -220,6 +221,7 @@ internal data class NewShipment(
     @SerialName("tracking_number") val trackingNumber: String,
     val name: String? = null,
     val visibility: String = "private",
+    @SerialName("extra_numbers") val extraNumbers: List<String> = emptyList(),
 )
 
 @Serializable private data class ShipmentList(val parcels: List<Shipment>)
