@@ -23,29 +23,35 @@ defmodule Parcelio.Accounts.OIDC do
 
   def change_settings(config, attrs \\ %{}), do: Settings.changeset(config, attrs)
 
-  def save_settings(scope, attrs, secret) do
-    if Accounts.administrator?(scope) do
-      Repo.transact(
-        fn ->
-          previous = settings()
-          changeset = change_settings(previous, attrs)
+  def save_settings(scope, attrs, secret, session) do
+    Repo.transact(
+      fn ->
+        case Accounts.get_user_by_session_token(session) do
+          {%User{id: id, role: :administrator}, _} when id == scope.user.id ->
+            persist_settings(attrs, secret)
 
-          with {:ok, candidate} <- apply_action(changeset, :validate),
-               {:ok, ciphertext} <- credential(candidate, previous, secret) do
-            changeset
-            |> put_change(:secret_ciphertext, ciphertext)
-            |> put_change(:revision, nonce())
-            |> Repo.insert_or_update()
-          else
-            {:error, %Ecto.Changeset{} = invalid} -> {:error, invalid}
-            {:error, :secret_unavailable} -> {:error, :secret_unavailable}
-            _ -> {:error, :secret_required}
-          end
-        end,
-        mode: :immediate
-      )
+          _ ->
+            {:error, :forbidden}
+        end
+      end,
+      mode: :immediate
+    )
+  end
+
+  defp persist_settings(attrs, secret) do
+    previous = settings()
+    changeset = change_settings(previous, attrs)
+
+    with {:ok, candidate} <- apply_action(changeset, :validate),
+         {:ok, ciphertext} <- credential(candidate, previous, secret) do
+      changeset
+      |> put_change(:secret_ciphertext, ciphertext)
+      |> put_change(:revision, nonce())
+      |> Repo.insert_or_update()
     else
-      {:error, :forbidden}
+      {:error, %Ecto.Changeset{} = invalid} -> {:error, invalid}
+      {:error, :secret_unavailable} -> {:error, :secret_unavailable}
+      _ -> {:error, :secret_required}
     end
   end
 
@@ -159,12 +165,19 @@ defmodule Parcelio.Accounts.OIDC do
 
   def link(_, _, _, _), do: {:error, :invalid_sign_in}
 
-  def unlink(scope) do
-    with %User{} <- Accounts.active_user(scope), %Identity{} = identity <- identity(scope) do
-      Repo.delete(identity)
-    else
-      _ -> {:error, :not_linked}
-    end
+  def unlink(scope, session) do
+    Repo.transact(
+      fn ->
+        with {%User{id: id}, _} when id == scope.user.id <-
+               Accounts.get_user_by_session_token(session),
+             %Identity{} = identity <- identity(scope) do
+          Repo.delete(identity)
+        else
+          _ -> {:error, :not_linked}
+        end
+      end,
+      mode: :immediate
+    )
   end
 
   defp current?(config),

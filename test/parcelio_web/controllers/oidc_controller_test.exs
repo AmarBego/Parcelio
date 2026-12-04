@@ -57,7 +57,7 @@ defmodule ParcelioWeb.OIDCControllerTest do
     assert :binary.match(html_response(get(recycle(conn), @settings), 200), @secret) == :nomatch
 
     assert {:error, :secret_required} =
-             OIDC.save_settings(context.scope, Map.put(@attrs, "client_id", "change"), "")
+             save_settings(context.scope, Map.put(@attrs, "client_id", "change"), "")
   end
 
   test "preserves a successful pushed authorization response status and body" do
@@ -250,7 +250,7 @@ defmodule ParcelioWeb.OIDCControllerTest do
       )
 
     assert redirected_to(denied) == ~p"/users/log-in"
-    assert {:ok, _} = OIDC.save_settings(context.scope, @attrs, "")
+    assert {:ok, _} = save_settings(context.scope, @attrs, "")
 
     denied =
       get(recycle(login), ~p"/auth/oidc/callback", code: "provider-code", state: params["state"])
@@ -299,7 +299,7 @@ defmodule ParcelioWeb.OIDCControllerTest do
       refute get_session(denied, :user_token)
     end
 
-    assert {:ok, _} = OIDC.save_settings(context.scope, Map.put(@attrs, "enabled", "false"), "")
+    assert {:ok, _} = save_settings(context.scope, Map.put(@attrs, "enabled", "false"), "")
     {:ok, view, _} = live(build_conn(), ~p"/users/log-in")
     refute has_element?(view, "#oidc-login-form")
 
@@ -374,8 +374,24 @@ defmodule ParcelioWeb.OIDCControllerTest do
     assert Parcelio.Accounts.generate_user_session_token(context.member)
   end
 
+  test "configuration writes require the initiating administrator session", context do
+    session = Parcelio.Accounts.generate_user_session_token(context.admin)
+    Parcelio.Accounts.delete_user_session_token(session)
+    assert {:error, :forbidden} = OIDC.save_settings(context.scope, @attrs, @secret, session)
+    refute OIDC.enabled_settings()
+  end
+
+  defp save_settings(scope, attrs, secret) do
+    OIDC.save_settings(
+      scope,
+      attrs,
+      secret,
+      Parcelio.Accounts.generate_user_session_token(scope.user)
+    )
+  end
+
   defp enable(scope) do
-    {:ok, config} = OIDC.save_settings(scope, @attrs, @secret)
+    {:ok, config} = save_settings(scope, @attrs, @secret)
     config
   end
 

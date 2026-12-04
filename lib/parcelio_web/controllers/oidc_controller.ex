@@ -31,7 +31,16 @@ defmodule ParcelioWeb.OIDCController do
             |> settings_form(OIDC.change_settings(OIDC.settings(), attrs))
 
           "save" ->
-            save(conn, OIDC.save_settings(scope, attrs, attrs["client_secret"] || ""), attrs)
+            save(
+              conn,
+              OIDC.save_settings(
+                scope,
+                attrs,
+                attrs["client_secret"] || "",
+                get_session(conn, :user_token)
+              ),
+              attrs
+            )
 
           _ ->
             send_resp(conn, :bad_request, "Choose a settings action.")
@@ -97,7 +106,7 @@ defmodule ParcelioWeb.OIDCController do
     scope = conn.assigns.current_scope
 
     with :ok <- confirm_password(conn, password),
-         {:ok, _} <- OIDC.unlink(scope) do
+         {:ok, _} <- OIDC.unlink(scope, get_session(conn, :user_token)) do
       conn
       |> delete_session(:oidc_browser)
       |> put_flash(:info, "External sign-in disconnected.")
