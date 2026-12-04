@@ -111,15 +111,25 @@ defmodule ParcelioWeb.UserAuth do
   # function will clear the session to avoid fixation attacks. See the
   # renew_session function to customize this behaviour.
   defp create_or_extend_session(conn, user, params, mode \\ :login) do
-    previous = if match?(%{user: %{id: id}} when id == user.id, conn.assigns[:current_scope]), do: get_session(conn, :user_token)
+    previous =
+      if match?(%{user: %{id: id}} when id == user.id, conn.assigns[:current_scope]),
+        do: get_session(conn, :user_token)
+
     if token = Accounts.generate_user_session_token(user, previous, mode) do
       if previous, do: disconnect_sessions([%{token: previous}])
-      remember_me = get_session(conn, :user_remember_me)
+
+      remember_me =
+        params["remember_me"] == "true" or
+          (mode == :renew and get_session(conn, :user_remember_me) == true)
+
+      if is_nil(previous) and get_session(conn, :user_token) do
+        disconnect_sessions(Accounts.delete_user_session_token(get_session(conn, :user_token)))
+      end
 
       conn
       |> renew_session(user)
       |> put_token_in_session(token)
-      |> maybe_write_remember_me_cookie(token, params, remember_me)
+      |> maybe_write_remember_me_cookie(token, remember_me)
     else
       assign(conn, :current_scope, nil)
     end
@@ -155,15 +165,13 @@ defmodule ParcelioWeb.UserAuth do
     |> clear_session()
   end
 
-  defp maybe_write_remember_me_cookie(conn, token, %{"remember_me" => "true"}, _),
-    do: write_remember_me_cookie(conn, token)
+  defp maybe_write_remember_me_cookie(conn, _token, false) do
+    conn
+    |> delete_session(:user_remember_me)
+    |> delete_resp_cookie(@remember_me_cookie, @remember_me_options)
+  end
 
-  defp maybe_write_remember_me_cookie(conn, token, _params, true),
-    do: write_remember_me_cookie(conn, token)
-
-  defp maybe_write_remember_me_cookie(conn, _token, _params, _), do: conn
-
-  defp write_remember_me_cookie(conn, token) do
+  defp maybe_write_remember_me_cookie(conn, token, true) do
     conn
     |> put_session(:user_remember_me, true)
     |> put_resp_cookie(@remember_me_cookie, token, @remember_me_options)

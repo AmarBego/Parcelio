@@ -85,7 +85,6 @@ defmodule ParcelioWeb.UserLive.Login do
               field={@form[:remember_me]}
               type="checkbox"
               label="Keep me signed in"
-              value="true"
             />
             <button class="button button-primary login-submit" type="submit">{if @confirm?,
               do: "Confirm password",

@@ -94,26 +94,17 @@ defmodule ParcelioWeb.UserAuthTest do
       assert redirected_to(conn) == ~p"/"
     end
 
-    test "writes a cookie if remember_me was set in previous session", %{conn: conn, user: user} do
-      conn = conn |> fetch_cookies() |> UserAuth.log_in_user(user, %{"remember_me" => "true"})
-      assert get_session(conn, :user_token) == conn.cookies[@remember_me_cookie]
-      assert get_session(conn, :user_remember_me) == true
+    test "a fresh login on a remembered browser requires an explicit choice", %{
+      conn: conn,
+      user: user
+    } do
+      for params <- [%{}, %{"remember_me" => "false"}] do
+        new_conn =
+          conn |> put_session(:user_remember_me, true) |> UserAuth.log_in_user(user, params)
 
-      conn =
-        conn
-        |> recycle()
-        |> Map.replace!(:secret_key_base, ParcelioWeb.Endpoint.config(:secret_key_base))
-        |> fetch_cookies()
-        |> init_test_session(%{user_remember_me: true})
-
-      # the conn is already logged in and has the remember_me cookie set,
-      # now we log in again and even without explicitly setting remember_me,
-      # the cookie should be set again
-      conn = conn |> UserAuth.log_in_user(user, %{})
-      assert %{value: signed_token, max_age: max_age} = conn.resp_cookies[@remember_me_cookie]
-      assert signed_token != get_session(conn, :user_token)
-      assert max_age == @remember_me_cookie_max_age
-      assert get_session(conn, :user_remember_me) == true
+        refute get_session(new_conn, :user_remember_me)
+        assert %{max_age: 0} = new_conn.resp_cookies[@remember_me_cookie]
+      end
     end
   end
 
