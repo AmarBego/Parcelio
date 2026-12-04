@@ -12,6 +12,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 
+private const val MAX_BODY = 2L * 1024 * 1024
+
 internal class HttpTransport(
     private val client: OkHttpClient = OkHttpClient.Builder()
         .followRedirects(false)
@@ -30,7 +32,12 @@ internal class HttpTransport(
             override fun onResponse(call: Call, response: Response) {
                 response.use {
                     try {
-                        continuation.resume(HttpResult(it.code, it.headers, it.body.string()))
+                        // OkHttp's source contains decoded bytes, including for compressed responses.
+                        val body = it.body
+                        if (body.contentLength() > MAX_BODY || body.source().request(MAX_BODY + 1)) {
+                            throw IOException("Response exceeds the size limit")
+                        }
+                        continuation.resume(HttpResult(it.code, it.headers, body.string()))
                     } catch (e: IOException) {
                         continuation.resumeWithException(e)
                     }
