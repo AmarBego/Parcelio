@@ -31,10 +31,12 @@ Track deliveries, share parcels with your household, and get notified when thing
   <img src="docs/shipment-detail.png" alt="Parcel detail showing a likely delay and tracking history" width="40%" align="right">
 </a>
 
-- Parcel tracking across thousands of carriers, with delivery estimates and detailed tracking history.
-- Automatic updates that become more frequent as delivery approaches, within carrier limits.
-- Household accounts by invitation. Parcels are private by default and can be shared with other members.
-- Browser notifications for deliveries, delays, tracking updates and changes to delivery estimates, with per-parcel preferences.
+- Track parcels across thousands of carriers, with delivery estimates and scan history. Tracking updates become more frequent as delivery approaches, within carrier limits.
+- See what’s ready for pickup, what needs action, and what’s expected today. When a delivery estimate is missed or uncertain, the parcel detail shows the warning above the carrier’s estimate and latest scan.
+- Invite household members and choose which parcels to share. Parcels are private by default.
+- Get directions to the collection point and reveal the pickup code when available. On a shared parcel, choose **I’ll pick it up** so everyone knows who’s going.
+- Share a tracking link or selected text from another Android app to open an editable parcel draft. If Parcelio finds several tracking numbers, choose the one you want to save.
+- Get browser and Android notifications for deliveries, delays, tracking updates, and revised estimates, with preferences for each parcel.
 - Local delivery assessments and optional AI assistance using your own API key, with individual consent and spending limits. Neither is required for tracking.
 - Optional OpenID Connect sign-in alongside local accounts.
 - Automatic verified backups and protected database migrations.
@@ -45,7 +47,9 @@ Carrier support depends on the upstream tracking engine. Tracking detail varies 
 
 ## Mobile
 
-You can install Parcelio from your browser as a PWA or use the native [Android app](parcelio_app/README.md). Both connect to your own instance. For browser alerts, [keep Parcelio open or enable Web Push](docs/web-push.md).
+You can install Parcelio from your browser as a PWA or use the native Android app. Both connect to your own instance. For browser alerts, keep Parcelio open or enable Web Push. [Browser notifications](docs/web-push.md)
+
+Android remembers your server address. If the server connection, optional Cloudflare Access sign-in, or device approval fails, the app identifies the step and lets you retry it. [Android app and setup](parcelio_app/README.md#connect)
 
 ## Self-host
 
