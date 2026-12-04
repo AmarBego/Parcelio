@@ -1,8 +1,13 @@
 package io.github.amarbego.parcelio.api
 
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.util.zip.GZIPOutputStream
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import okhttp3.Request
+import okio.Buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -79,6 +84,24 @@ class ServerCompatibilityTest {
             val api = ParcelioApi(HttpTransport(), server.url("/"))
             val error = runCatching { api.compatibility() }.exceptionOrNull() as ParcelioApiError
             assertEquals("invalid_response", error.code)
+        }
+    }
+
+    @Test
+    fun httpBodyLimitAppliesToTheDecodedResponseAndIncludesTheLastAllowedByte() = runTest {
+        MockWebServer().use { server ->
+            server.start()
+            val request = Request.Builder().url(server.url("/fixture")).build()
+            val limit = 2 * 1024 * 1024
+            val transport = HttpTransport()
+            server.reply("x".repeat(limit))
+            assertEquals(limit, transport.send(request).body.length)
+
+            val encoded = ByteArrayOutputStream()
+            GZIPOutputStream(encoded).use { it.write(ByteArray(limit + 1)) }
+            server.enqueue(MockResponse.Builder().addHeader("Content-Encoding", "gzip")
+                .body(Buffer().write(encoded.toByteArray())).build())
+            assertTrue(runCatching { transport.send(request) }.exceptionOrNull() is IOException)
         }
     }
 
