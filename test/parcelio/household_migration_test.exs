@@ -115,6 +115,51 @@ defmodule Parcelio.HouseholdMigrationTest do
     assert Repo.aggregate(User, :count) == 2
   end
 
+  test "concurrent device redemptions and browser renewal preserve revocation boundaries",
+       context do
+    Ecto.Migrator.run(Repo, context.migrations, :up, all: true, log: false)
+    {:ok, setup} = Household.issue_setup()
+    {:ok, digest} = Household.exchange(:setup, setup)
+    password = "A concurrent household password"
+
+    {:ok, user} =
+      Household.register(:setup, digest, %{
+        display_name: "Owner",
+        email: "owner@example.test",
+        password: password,
+        password_confirmation: password
+      })
+
+    parent = Accounts.generate_user_session_token(user)
+    verifier = Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false)
+    challenge = Base.url_encode64(:crypto.hash(:sha256, verifier), padding: false)
+    {:ok, code} = Accounts.MobileDevices.approve(Accounts.Scope.for_user(user), challenge, parent)
+    supervisor = start_supervised!({Task.Supervisor, []}, id: make_ref())
+
+    run = fn actions ->
+      Task.Supervisor.async_stream_nolink(
+        supervisor,
+        actions,
+        fn act ->
+          Repo.put_dynamic_repo(context.repo)
+          act.()
+        end, max_concurrency: 2)
+      |> Enum.map(fn {:ok, result} -> result end)
+    end
+
+    exchange = fn -> Accounts.MobileDevices.exchange(code, verifier) end
+    assert [{:error, :invalid_pairing}, {:ok, _}] = run.([exchange, exchange]) |> Enum.sort()
+
+    [rotated, _] =
+      run.([
+        fn -> Accounts.generate_user_session_token(user, parent, :renew) end,
+        fn -> Accounts.delete_user_session_token(parent) end
+      ])
+
+    refute Accounts.get_user_by_session_token(parent)
+    if rotated, do: refute(Accounts.get_user_by_session_token(rotated))
+  end
+
   defp race(repo, kind, digest, emails) do
     supervisor = start_supervised!({Task.Supervisor, []}, id: make_ref())
 

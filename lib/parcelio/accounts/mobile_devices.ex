@@ -19,13 +19,14 @@ defmodule Parcelio.Accounts.MobileDevices do
 
   def valid_nonce?(_), do: false
 
-  def approve(%Scope{user: %User{} = user}, challenge) do
+  def approve(%Scope{user: %User{} = user}, challenge, browser_token) do
     if valid_nonce?(challenge) and
          Parcelio.Accounts.SignInPolicy.allowed?(user.email, user.auth_method, user.auth_acr) do
       Repo.transact(
         fn ->
-          case Repo.get(User, user.id) do
-            %User{status: :active, hashed_password: hash} when hash == user.hashed_password ->
+          case Parcelio.Accounts.get_user_by_session_token(browser_token) do
+            {%User{id: id, hashed_password: hash} = session_user, _}
+            when id == user.id and hash == user.hashed_password ->
               expired = DateTime.add(DateTime.utc_now(:second), -@pairing_minutes, :minute)
 
               from(t in UserToken,
@@ -37,8 +38,8 @@ defmodule Parcelio.Accounts.MobileDevices do
 
               Repo.insert!(%{
                 token(user.id, @pairing, digest([code, challenge]))
-                | auth_method: user.auth_method,
-                  auth_acr: user.auth_acr
+                | auth_method: session_user.auth_method,
+                  auth_acr: session_user.auth_acr
               })
 
               {:ok, code}
@@ -65,6 +66,7 @@ defmodule Parcelio.Accounts.MobileDevices do
             t.context == @pairing and t.token == ^pairing_digest and
               t.inserted_at > ago(@pairing_minutes, "minute") and u.status == :active
 
+      query = allowed_credentials(query)
       if Repo.exists?(query), do: redeem(query), else: {:error, :invalid_pairing}
     else
       {:error, :invalid_pairing}
@@ -140,10 +142,23 @@ defmodule Parcelio.Accounts.MobileDevices do
     do: Repo.exists?(from t in active_session_ids(scope), where: t.id == ^id)
 
   def active_session_ids(%Scope{user: user}) do
-    from t in valid_sessions(),
-      join: u in assoc(t, :user),
-      where: t.user_id == ^user.id and u.status == :active,
-      select: t.id
+    allowed_credentials(
+      from t in valid_sessions(),
+        join: u in assoc(t, :user),
+        where: t.user_id == ^user.id and u.status == :active,
+        select: t.id
+    )
+  end
+
+  defp allowed_credentials(query) do
+    protected = Application.get_env(:parcelio, :oidc_required_emails, [])
+    acr = Application.get_env(:parcelio, :oidc_required_acr, [])
+    any_acr = acr == []
+
+    from [credential, user] in query,
+      where:
+        user.email not in ^protected or
+          (credential.auth_method == "oidc" and (^any_acr or credential.auth_acr in ^acr))
   end
 
   defp valid_sessions do

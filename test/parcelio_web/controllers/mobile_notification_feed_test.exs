@@ -147,7 +147,14 @@ defmodule ParcelioWeb.MobileNotificationFeedTest do
   defp pair(scope) do
     verifier = Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false)
     challenge = Base.url_encode64(:crypto.hash(:sha256, verifier), padding: false)
-    {:ok, code} = MobileDevices.approve(scope, challenge)
+
+    {:ok, code} =
+      MobileDevices.approve(
+        scope,
+        challenge,
+        Parcelio.Accounts.generate_user_session_token(scope.user)
+      )
+
     {:ok, token} = MobileDevices.exchange(code, verifier)
     token
   end

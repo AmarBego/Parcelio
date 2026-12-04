@@ -22,7 +22,12 @@ defmodule ParcelioWeb.MobileDeviceController do
 
     with {:ok, values} <- pairing(params),
          {:ok, confirmed_scope} <- confirm(scope, params["password"]),
-         {:ok, code} <- MobileDevices.approve(confirmed_scope, values["challenge"]) do
+         {:ok, code} <-
+           MobileDevices.approve(
+             confirmed_scope,
+             values["challenge"],
+             get_session(conn, :user_token)
+           ) do
       app_url =
         "io.github.amarbego.parcelio:/pair?" <>
           URI.encode_query(code: code, state: values["state"])

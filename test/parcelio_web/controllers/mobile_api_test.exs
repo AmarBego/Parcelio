@@ -240,7 +240,14 @@ defmodule ParcelioWeb.MobileAPITest do
 
   defp paired_token(scope) do
     {verifier, challenge} = proof()
-    {:ok, code} = MobileDevices.approve(scope, challenge)
+
+    {:ok, code} =
+      MobileDevices.approve(
+        scope,
+        challenge,
+        Parcelio.Accounts.generate_user_session_token(scope.user)
+      )
+
     {:ok, token} = MobileDevices.exchange(code, verifier)
     token
   end
