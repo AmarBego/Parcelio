@@ -7,7 +7,7 @@ export async function exchangeHouseholdLink() {
   const input = document.getElementById("household-code-input")
   entry.onsubmit = event => {
     event.preventDefault()
-    exchange(form, message, input.value.trim())
+    return exchange(form, message, input.value.trim())
   }
 
   const legacy = location.hash.slice(1)
@@ -47,11 +47,12 @@ document.addEventListener("click", async event => {
   if (!source) return
 
   const label = button.querySelector("[data-copy-label]") || button
+  const item = source.id === "household-code-value" ? "code" : "link"
   const feedback = button.closest("#household-new-link")?.querySelector("[role=status]")
   try {
     await navigator.clipboard.writeText(source.value || source.textContent.trim())
     label.textContent = "Copied"
-    if (feedback) feedback.textContent = "Link copied to the clipboard."
+    if (feedback) feedback.textContent = "Copied the " + item + " to the clipboard."
   } catch {
     if (source instanceof HTMLInputElement) {
       source.focus()
@@ -60,7 +61,7 @@ document.addEventListener("click", async event => {
       getSelection()?.selectAllChildren(source)
     }
     label.textContent = "Text selected"
-    if (feedback) feedback.textContent = "Use your device’s Copy command to copy the link."
+    if (feedback) feedback.textContent = "Use your device’s Copy command to copy the " + item + "."
   }
 })
 
