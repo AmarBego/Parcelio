@@ -96,6 +96,7 @@ defmodule ParcelioWeb.FollowUpComponents do
   attr :parcel, :map, required: true
   attr :pickup, :map, default: nil
   attr :members, :list, required: true
+  attr :has_receipt, :boolean, default: false
   attr :returns, :list, required: true
   attr :entries, :list, required: true
 
@@ -133,6 +134,7 @@ defmodule ParcelioWeb.FollowUpComponents do
         </.work_form>
       </details>
       <%= if @parcel.return_of_id do %>
+        <.link :if={@has_receipt} href={~p"/parcels/#{@parcel.id}/receipt"} download>Download drop-off receipt</.link>
         <.link navigate={~p"/parcels/#{@parcel.return_of_id}"}>Original purchase</.link>
         <.work_form action="handover" record={@parcel.id} button="Save drop-off date">
           <.input

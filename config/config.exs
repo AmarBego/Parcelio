@@ -13,6 +13,7 @@ config :parcelio, Parcelio.Repo, journal_mode: :wal, busy_timeout: 5_000, log: f
 
 config :phoenix, :filter_parameters, [
   "password",
+  "image",
   "api_key",
   "sealed_key",
   "key_ciphertext",

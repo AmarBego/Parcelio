@@ -8,6 +8,7 @@ defmodule ParcelioWeb.Mobile.CompatibilityController do
     shared_pickup: 1,
     parcel_lookup: 1,
     split_orders: 1,
+    return_receipts: 1,
     household_follow_ups: 1
   }
 

@@ -751,6 +751,7 @@
     entries={@follow_ups}
     members={@household_choices}
     returns={@parcel_returns}
+    has_receipt={@has_receipt?}
   />
   <details :if={@live_action == :show} class="settings-card" id="share-delivery-update">
     <summary>Share delivery update</summary>

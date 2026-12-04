@@ -28,6 +28,9 @@ defmodule ParcelioWeb.RequestParsers do
   def call(conn, parsers) do
     case {conn.method, decoded_path(conn)} do
       # The mobile_device pipeline reads these bodies after authenticating the device.
+      {"PUT", ["api", "v1", "parcels", _id, "receipt"]} ->
+        conn
+
       {"POST", ["api", "v1", "parcels"]} ->
         conn
 

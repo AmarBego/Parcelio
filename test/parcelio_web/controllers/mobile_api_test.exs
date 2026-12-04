@@ -19,6 +19,7 @@ defmodule ParcelioWeb.MobileAPITest do
                "android_push" => 1,
                "android_alert_polling" => 1,
                "parcel_lookup" => 1,
+               "return_receipts" => 1,
                "household_follow_ups" => 1,
                "split_orders" => 1,
                "shared_pickup" => 1

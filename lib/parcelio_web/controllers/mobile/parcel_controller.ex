@@ -53,6 +53,7 @@ defmodule ParcelioWeb.Mobile.ParcelController do
             Parcelio.Tracking.FollowUps.entries_for(scope, parcel.id),
             &Parcelio.Tracking.FollowUps.present(&1, scope)
           ),
+        has_receipt: Parcelio.Tracking.ReturnReceipts.stored?(scope, parcel),
         return_of_id: if(scope.user.id == parcel.user_id, do: parcel.return_of_id),
         handed_over_on: if(scope.user.id == parcel.user_id, do: parcel.handed_over_on),
         returns:

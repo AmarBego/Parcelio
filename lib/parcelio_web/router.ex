@@ -55,7 +55,8 @@ defmodule ParcelioWeb.Router do
     plug :require_device
 
     plug Plug.Parsers,
-      parsers: [:urlencoded, :multipart, :json],
+      length: 1_400_000,
+      parsers: [:urlencoded, :json],
       pass: ["*/*"],
       json_decoder: Phoenix.json_library()
   end
@@ -79,6 +80,9 @@ defmodule ParcelioWeb.Router do
 
     get "/session", SessionController, :show
     delete "/session", SessionController, :delete
+    get "/returns", ReturnReceiptController, :index, log: false
+    get "/parcels/:id/receipt", ReturnReceiptController, :show, log: false
+    put "/parcels/:id/receipt", ReturnReceiptController, :update, log: false
     get "/follow-ups", FollowUpController, :index, log: false
     post "/follow-ups/:operation", FollowUpController, :update, log: false
     get "/reminders", NotificationController, :reminders, log: false
@@ -137,6 +141,7 @@ defmodule ParcelioWeb.Router do
       log: false,
       private: %{auth_admission: :confirmation}
 
+    get "/parcels/:id/receipt", ReturnReceiptController, :show, log: false
     get "/settings/devices/android/qr", MobileDeviceController, :qr
     get "/settings/devices/android", MobileDeviceController, :index
     post "/settings/devices/android/:id/revoke", MobileDeviceController, :revoke

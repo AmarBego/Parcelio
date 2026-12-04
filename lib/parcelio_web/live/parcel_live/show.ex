@@ -268,6 +268,7 @@ defmodule ParcelioWeb.ParcelLive.Show do
           ),
         pickup: Tracking.pickup_details(scope, parcel),
         owner?: owner?,
+        has_receipt?: Parcelio.Tracking.ReturnReceipts.stored?(scope, parcel),
         following?: !!follow,
         offer_alerts?: (owner? or !!follow) and scope.user.notification_preferences == %{},
         preference_form: to_form(preferences, as: :preferences),
