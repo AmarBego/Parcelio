@@ -9,11 +9,25 @@ defmodule ParcelioWeb.Router do
     get "/readyz", HealthController, :ready, log: false
   end
 
+  defp bind_login_browser(%{method: "GET", path_info: ["users", "log-in"]} = conn, _) do
+    if get_session(conn, :oidc_browser),
+      do: conn,
+      else:
+        put_session(
+          conn,
+          :oidc_browser,
+          Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false)
+        )
+  end
+
+  defp bind_login_browser(conn, _), do: conn
+
   defp admit_authentication(conn, opts), do: ParcelioWeb.AuthAdmission.call(conn, opts)
 
   pipeline :browser do
     plug :accepts, ["html"]
     plug :fetch_session
+    plug :bind_login_browser
     plug :fetch_live_flash
     plug :put_root_layout, html: {ParcelioWeb.Layouts, :root}
     plug :protect_from_forgery

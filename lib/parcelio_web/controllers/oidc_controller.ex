@@ -76,7 +76,7 @@ defmodule ParcelioWeb.OIDCController do
     with :ok <- confirm_password(conn, password),
          {:ok, _} <- OIDC.unlink(scope) do
       conn
-      |> delete_session(:oidc_attempt)
+      |> delete_session(:oidc_browser)
       |> put_flash(:info, "External sign-in disconnected.")
       |> redirect(to: ~p"/settings/account")
     else
@@ -92,8 +92,7 @@ defmodule ParcelioWeb.OIDCController do
   def unlink(conn, _), do: send_resp(conn, :bad_request, "Confirm your local password.")
 
   def callback(conn, params) do
-    attempt = get_session(conn, :oidc_attempt)
-    conn = delete_session(conn, :oidc_attempt)
+    attempt = OIDC.Attempts.take(get_session(conn, :oidc_browser), params["state"])
     scope = conn.assigns.current_scope
 
     with %{mode: mode} <- attempt,
@@ -117,13 +116,19 @@ defmodule ParcelioWeb.OIDCController do
   defp appropriate_session?(_, _), do: false
 
   defp begin_attempt(conn, mode) do
+    browser =
+      get_session(conn, :oidc_browser) ||
+        Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false)
+
     with %OIDC.Settings{} = config <- OIDC.enabled_settings(),
-         {:ok, url, attempt} <- OIDC.begin_login(config, callback_url(), mode) do
+         {:ok, url, attempt} <- OIDC.begin_login(config, callback_url(), mode),
+         :ok <-
+           OIDC.Attempts.put(
+             browser,
+             Map.put(attempt, :link_session, get_session(conn, :user_token))
+           ) do
       conn
-      |> put_session(
-        :oidc_attempt,
-        Map.put(attempt, :link_session, get_session(conn, :user_token))
-      )
+      |> put_session(:oidc_browser, browser)
       |> redirect(external: url)
     else
       _ ->

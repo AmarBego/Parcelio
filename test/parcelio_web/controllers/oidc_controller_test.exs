@@ -112,7 +112,7 @@ defmodule ParcelioWeb.OIDCControllerTest do
     conn = log_in_user(build_conn(), context.member)
     bad_password = post(conn, ~p"/auth/oidc/link", %{"identity" => %{"password" => "wrong"}})
     assert redirected_to(bad_password) == ~p"/settings/account"
-    assert is_nil(get_session(bad_password, :oidc_attempt))
+    assert is_nil(get_session(bad_password, :oidc_browser))
 
     link =
       post(recycle(bad_password), ~p"/auth/oidc/link", %{
@@ -240,7 +240,7 @@ defmodule ParcelioWeb.OIDCControllerTest do
       get(recycle(login), ~p"/auth/oidc/callback", code: "provider-code", state: "different")
 
     assert redirected_to(denied) == ~p"/users/log-in"
-    refute get_session(denied, :oidc_attempt)
+    assert get_session(denied, :oidc_browser) == get_session(login, :oidc_browser)
 
     denied =
       get(recycle(login), ~p"/auth/oidc/callback",
@@ -318,6 +318,17 @@ defmodule ParcelioWeb.OIDCControllerTest do
     Parcelio.Accounts.delete_user_session_token(token)
     assert {:error, :invalid_sign_in} = OIDC.link(context.scope, config, "subject", token)
     refute OIDC.identity(context.scope)
+  end
+
+  test "concurrent tabs retain separate single-use callbacks bound to their originating browser" do
+    a = %{state: Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false)}
+    b = %{state: Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false)}
+    assert :ok = OIDC.Attempts.put("first", a)
+    assert :ok = OIDC.Attempts.put("first", b)
+    refute OIDC.Attempts.take("second", a.state)
+    assert b == OIDC.Attempts.take("first", b.state)
+    assert a == OIDC.Attempts.take("first", a.state)
+    refute OIDC.Attempts.take("first", a.state)
   end
 
   defp enable(scope) do

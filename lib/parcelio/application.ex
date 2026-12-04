@@ -35,6 +35,7 @@ defmodule Parcelio.Application do
       {Task.Supervisor, name: Parcelio.TaskSupervisor},
       ParcelioWeb.HouseholdRateLimit,
       ParcelioWeb.AuthAdmission,
+      Parcelio.Accounts.OIDC.Attempts,
       ParcelioWeb.Endpoint
     ]
 
