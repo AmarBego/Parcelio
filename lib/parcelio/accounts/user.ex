@@ -167,12 +167,19 @@ defmodule Parcelio.Accounts.User do
   If there is no user or the user doesn't have a password, we call
   `Bcrypt.no_user_verify/0` to avoid timing attacks.
   """
-  def valid_password?(%Parcelio.Accounts.User{hashed_password: hashed_password}, password)
-      when is_binary(hashed_password) and byte_size(password) in 1..72 do
-    !String.contains?(password, <<0>>) and Bcrypt.verify_pass(password, hashed_password)
+  def valid_password?(user, password) do
+    supported_password?(password) and check_hash(user, password)
   end
 
-  def valid_password?(_, _) do
+  def supported_password?(password) when is_binary(password) and byte_size(password) in 1..72,
+    do: :binary.match(password, <<0>>) == :nomatch
+
+  def supported_password?(_), do: false
+
+  defp check_hash(%__MODULE__{hashed_password: hash}, password) when is_binary(hash),
+    do: Bcrypt.verify_pass(password, hash)
+
+  defp check_hash(_, _) do
     Bcrypt.no_user_verify()
     false
   end

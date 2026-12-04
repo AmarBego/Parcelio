@@ -54,6 +54,9 @@ defmodule Parcelio.AccountsTest do
       refute changeset.valid?
       refute Ecto.Changeset.get_change(changeset, :hashed_password)
       refute Accounts.User.valid_password?(user, password)
+      refute Accounts.User.valid_password?(nil, password)
+      refute Accounts.get_user_by_email_and_password(user.email, password)
+      refute Accounts.get_user_by_email_and_password("unknown@example.test", password)
     end
   end
 
