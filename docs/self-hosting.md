@@ -35,6 +35,8 @@ Open the app container’s `/bin/sh` console and run `/app/bin/parcelio eval 'Pa
 
 The session-hardening migration signs existing browsers out once because older cookies have no recorded relationship to one another. Each browser can then renew its session for up to 30 days from sign-in. Signing out revokes that browser’s session, including earlier cookies from the same login.
 
+Existing invitations and recovery links also expire on this upgrade. Create a fresh link if someone is still waiting. Links issued by an administrator expire when that administrator loses the role, changes or recovers their password, or is disabled. Host-console recovery remains available.
+
 ## After installation
 
 - Enable browser alerts if you want them. [Web Push setup](web-push.md)

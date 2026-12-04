@@ -100,7 +100,7 @@ defmodule Parcelio.Accounts.Household do
       with :ok <- authorize(scope, :recent),
            {:ok, email} <- invitation_email(email, changeset),
            :ok <- available_invitation_email(email) do
-        issue(:invitation, email: email)
+        issue(:invitation, issuer_fields(scope) ++ [email: email])
       end
     end)
     |> notify_household()
@@ -126,7 +126,9 @@ defmodule Parcelio.Accounts.Household do
            {:ok, id} <- Ecto.Type.cast(:id, id),
            %HouseholdLink{} = link <- Repo.get(unexpired(:invitation), id),
            {:ok, _} <- Repo.delete(link) do
-        if action == :replace, do: issue(:invitation, email: link.email), else: {:ok, :revoked}
+        if action == :replace,
+          do: issue(:invitation, issuer_fields(scope) ++ [email: link.email]),
+          else: {:ok, :revoked}
       else
         {:error, _} = error -> error
         _ -> {:error, :not_found}
@@ -139,7 +141,7 @@ defmodule Parcelio.Accounts.Household do
     transaction(fn ->
       with :ok <- authorize(scope, :recent),
            %User{status: :active} = user <- find_member(id) do
-        replace_recovery(user)
+        replace_recovery(user, issuer_fields(scope))
       else
         {:error, _} = error -> error
         _ -> {:error, :not_found}
@@ -165,15 +167,15 @@ defmodule Parcelio.Accounts.Household do
   def recover_administrator(email) do
     transaction(fn ->
       case Accounts.get_user_by_email(email) do
-        %User{role: :administrator, status: :active} = user -> replace_recovery(user)
+        %User{role: :administrator, status: :active} = user -> replace_recovery(user, [])
         _ -> {:error, :not_found}
       end
     end)
   end
 
-  defp replace_recovery(user) do
+  defp replace_recovery(user, issuer) do
     delete_links(:recovery, user.id)
-    issue(:recovery, user_id: user.id)
+    issue(:recovery, issuer ++ [user_id: user.id])
   end
 
   def exchange(kind, token) when is_binary(token) and byte_size(token) == 43 do
@@ -287,6 +289,7 @@ defmodule Parcelio.Accounts.Household do
             Accounts.revoke_credentials(user.id)
 
           action when action in [:promote, :demote] ->
+            if action == :demote, do: Accounts.revoke_issued_grants(user.id)
             Accounts.revoke_browser_sessions(user.id)
 
           _ ->
@@ -329,7 +332,11 @@ defmodule Parcelio.Accounts.Household do
 
   defp authorize(scope, freshness) do
     cond do
-      not Accounts.administrator?(scope) ->
+      not match?(
+        %User{role: :administrator, grant_generation: gen}
+        when gen == scope.user.grant_generation,
+        Accounts.active_user(scope)
+      ) ->
         {:error, :forbidden}
 
       freshness == :recent and not Accounts.recent_authentication?(scope) ->
@@ -367,6 +374,9 @@ defmodule Parcelio.Accounts.Household do
     with {:ok, _} <- Repo.insert(record), do: {:ok, Base.url_encode64(bytes, padding: false)}
   end
 
+  defp issuer_fields(scope),
+    do: [issuer_id: scope.user.id, issuer_generation: scope.user.grant_generation]
+
   defp delete_links(kind), do: Repo.delete_all(from l in HouseholdLink, where: l.kind == ^kind)
 
   defp delete_links(kind, id),
@@ -375,6 +385,12 @@ defmodule Parcelio.Accounts.Household do
   defp lookup(kind, digest), do: Repo.get_by(unexpired(kind), digest: digest)
 
   defp unexpired(kind) do
-    from l in HouseholdLink, where: l.kind == ^kind and l.expires_at > ^DateTime.utc_now(:second)
+    from l in HouseholdLink,
+      left_join: issuer in assoc(l, :issuer),
+      where: l.kind == ^kind and l.expires_at > ^DateTime.utc_now(:second),
+      where:
+        (is_nil(l.issuer_id) and l.kind in [:recovery, :setup]) or
+          (issuer.status == :active and issuer.role == :administrator and
+             issuer.grant_generation == l.issuer_generation)
   end
 end

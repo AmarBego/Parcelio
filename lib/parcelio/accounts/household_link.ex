@@ -6,6 +6,8 @@ defmodule Parcelio.Accounts.HouseholdLink do
     field :digest, :binary, redact: true
     field :email, :string
     field :expires_at, :utc_datetime
+    belongs_to :issuer, Parcelio.Accounts.User
+    field :issuer_generation, :integer
     belongs_to :user, Parcelio.Accounts.User
 
     timestamps(type: :utc_datetime, updated_at: false)

@@ -254,6 +254,19 @@ defmodule Parcelio.HouseholdTest do
     assert DeliveryIntelligence.settings(admin).usage.daily == 1
   end
 
+  test "withdrawing an issuer also invalidates grants already opened by another browser" do
+    issuer = recent_administrator()
+    owner = recent_administrator()
+    member = member_scope()
+    {:ok, invitation} = Household.invite(issuer, "")
+    {:ok, digest} = Household.exchange(:invitation, invitation)
+    {:ok, recovery} = Household.issue_recovery(issuer, member.user.id)
+    {:ok, recovery_digest} = Household.exchange(:recovery, recovery)
+    assert {:ok, _} = Household.change_member(owner, issuer.user.id, :demote)
+    refute Household.form_link(:invitation, digest)
+    refute Household.form_link(:recovery, recovery_digest)
+  end
+
   defp recent_administrator do
     Scope.for_user(%{user_fixture() | authenticated_at: DateTime.utc_now(:second)})
   end

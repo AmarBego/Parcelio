@@ -65,7 +65,7 @@ defmodule Parcelio.HouseholdMigrationTest do
     assert user.role == :administrator
     assert user.hashed_password == hash
     assert Accounts.get_user_by_email(user.email) == user
-    assert {%User{id: 1}, _} = Accounts.get_user_by_session_token(token)
+    refute Accounts.get_user_by_session_token(token)
     assert %Parcel{user_id: 1, visibility: :private} = Repo.one!(Parcel)
     assert {:error, :initialized} = Household.issue_setup()
   end
@@ -99,7 +99,13 @@ defmodule Parcelio.HouseholdMigrationTest do
 
     assert admin.role == :administrator
     assert Repo.aggregate(User, :count) == 1
-    assert {:ok, invitation} = Household.invite(Accounts.Scope.for_user(admin), "")
+
+    assert {:ok, invitation} =
+             Household.invite(
+               Accounts.Scope.for_user(%{admin | authenticated_at: DateTime.utc_now(:second)}),
+               ""
+             )
+
     assert {:ok, digest} = Household.exchange(:invitation, invitation)
 
     assert [{:error, :invalid_link}, {:ok, member}] =

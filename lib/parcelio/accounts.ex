@@ -34,7 +34,13 @@ defmodule Parcelio.Accounts do
 
   def recent_authentication?(_), do: false
 
+  def revoke_issued_grants(user_id) do
+    Repo.update_all(from(u in User, where: u.id == ^user_id), inc: [grant_generation: 1])
+    Repo.delete_all(from l in HouseholdLink, where: l.issuer_id == ^user_id)
+  end
+
   def revoke_credentials(user_id) do
+    revoke_issued_grants(user_id)
     sessions = session_query(user_id)
     tokens = Repo.all(sessions)
     Repo.delete_all(sessions)

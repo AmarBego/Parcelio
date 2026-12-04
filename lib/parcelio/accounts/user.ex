@@ -3,6 +3,7 @@ defmodule Parcelio.Accounts.User do
   import Ecto.Changeset
 
   schema "users" do
+    field :grant_generation, :integer, default: 0
     field :email, :string
     field :display_name, :string
     field :accent_color, :string
@@ -119,7 +120,9 @@ defmodule Parcelio.Accounts.User do
     |> validate_length(:password, min: 12, max: 72)
     |> validate_length(:password, max: 72, count: :bytes)
     |> validate_change(:password, fn :password, password ->
-      if String.contains?(password, <<0>>), do: [password: "contains an invalid character"], else: []
+      if String.contains?(password, <<0>>),
+        do: [password: "contains an invalid character"],
+        else: []
     end)
     |> maybe_hash_password(opts)
   end
