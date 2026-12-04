@@ -156,7 +156,7 @@ Use the existing household recovery flow if another administrator can sign in. I
 docker compose exec app /app/bin/parcelio eval 'Parcelio.Release.recover_admin("admin@example.com")'
 ```
 
-Treat the link like a password. For a damaged database, restore first.
+Open the printed address and enter the separate recovery code after gateway sign-in. Treat the code like a password. For a damaged database, restore first.
 
 ## Recovery objectives
 

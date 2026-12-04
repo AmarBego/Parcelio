@@ -87,7 +87,7 @@ Once Parcelio is running, generate your administrator setup link:
 docker compose exec app /app/bin/parcelio eval 'Parcelio.Release.setup()'
 ```
 
-Open the link within 30 minutes to create your account. You can then invite household members from Settings.
+Open the address, sign in to your gateway if configured, then enter the separately printed code within 30 minutes. You can then invite household members from Settings.
 
 The [self-hosting guide](docs/self-hosting.md) covers Cloudflare Access, Tailscale, reverse proxies, Portainer and browser notifications. See the [OpenID Connect guide](docs/single-sign-on.md) if you use an identity provider.
 

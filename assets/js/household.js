@@ -2,12 +2,24 @@ export async function exchangeHouseholdLink() {
   const form = document.getElementById("household-link-exchange")
   if (!form) return
 
-  const token = location.hash.slice(1)
-  history.replaceState(null, "", location.pathname)
   const message = document.getElementById("household-link-message")
+  const entry = document.getElementById("household-code-entry")
+  const input = document.getElementById("household-code-input")
+  entry.onsubmit = event => {
+    event.preventDefault()
+    exchange(form, message, input.value.trim())
+  }
 
+  const legacy = location.hash.slice(1)
+  if (legacy) {
+    history.replaceState(null, "", location.pathname)
+    await exchange(form, message, legacy)
+  }
+}
+
+async function exchange(form, message, token) {
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) {
-    message.textContent = "Open the complete link you were given to continue."
+    message.textContent = "Enter the complete one-time code."
     return
   }
 

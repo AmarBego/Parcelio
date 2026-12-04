@@ -9,10 +9,9 @@ defmodule ParcelioWeb.HouseholdAccessController do
   @setup_command ~s|/app/bin/parcelio eval "Parcelio.Release.setup()"|
   @exchange_label "parcelio/household-link/v1"
 
-  def link_url(kind, token) when kind in [:setup, :invitation, :recovery] do
+  def link_url(kind) when kind in [:setup, :invitation, :recovery] do
     configured_origin()
     |> URI.merge("/household/link/#{kind}")
-    |> Map.put(:fragment, token)
     |> URI.to_string()
   end
 

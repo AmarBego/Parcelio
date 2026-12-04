@@ -7,14 +7,14 @@ defmodule Parcelio.Release do
 
   def setup do
     case with_repo(&Household.issue_setup/0) do
-      {:ok, token} -> IO.puts(HouseholdAccessController.link_url(:setup, token))
+      {:ok, token} -> print_access(:setup, token)
       {:error, :initialized} -> raise "Parcelio has already been initialized."
     end
   end
 
   def recover_admin(email) do
     case with_repo(fn -> Household.recover_administrator(email) end) do
-      {:ok, token} -> IO.puts(HouseholdAccessController.link_url(:recovery, token))
+      {:ok, token} -> print_access(:recovery, token)
       {:error, :not_found} -> raise "No active administrator matches that email."
     end
   end
@@ -27,6 +27,11 @@ defmodule Parcelio.Release do
       {:error, :selection_unavailable} ->
         raise "Select an existing account on an installation awaiting administrator selection."
     end
+  end
+
+  defp print_access(kind, token) do
+    IO.puts(HouseholdAccessController.link_url(kind))
+    IO.puts("One-time code: #{token}")
   end
 
   defp with_repo(fun) do

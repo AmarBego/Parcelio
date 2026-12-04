@@ -246,12 +246,29 @@
                   name="household-link"
                   type="url"
                   value={@dialog.url}
-                  label="Shareable link"
+                  label="Parcelio address"
+                  readonly
+                  class="input household-link-field"
+                />
+                <.input
+                  id="household-code-value"
+                  name="household-code"
+                  type="text"
+                  value={@dialog.code}
+                  label="One-time code"
                   readonly
                   class="input household-link-field"
                 />
                 <div class="household-dialog-actions">
                   <.dialog_cancel label="Done" />
+                  <button
+                    id="copy-household-code"
+                    type="button"
+                    class="button button-secondary"
+                    data-copy-from="household-code-value"
+                  >
+                    <span data-copy-label>Copy code</span>
+                  </button>
                   <button
                     id="copy-household-link"
                     type="button"

@@ -123,6 +123,16 @@ defmodule ParcelioWeb.UserLive.HouseholdTest do
       |> LazyHTML.query_by_id("household-link-value")
       |> LazyHTML.attribute("value")
 
-    URI.parse(link).fragment
+    assert URI.parse(link).fragment == nil
+
+    [code] =
+      view
+      |> render()
+      |> LazyHTML.from_fragment()
+      |> LazyHTML.query_by_id("household-code-value")
+      |> LazyHTML.attribute("value")
+
+    refute String.contains?(link, code)
+    code
   end
 end

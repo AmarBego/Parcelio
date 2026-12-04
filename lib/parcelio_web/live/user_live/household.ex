@@ -214,7 +214,8 @@ defmodule ParcelioWeb.UserLive.Household do
       kind: :link,
       title: if(kind == :invitation, do: "Invitation ready", else: "Password reset link ready"),
       detail: link_detail(kind, recipient),
-      url: HouseholdAccessController.link_url(kind, token),
+      url: HouseholdAccessController.link_url(kind),
+      code: token,
       trigger: trigger
     })
     |> load()
@@ -397,13 +398,15 @@ defmodule ParcelioWeb.UserLive.Household do
     do: "The link for #{email} will stop working immediately."
 
   defp link_detail(:recovery, name),
-    do: "Share this with #{name} privately. It expires in 30 minutes and is shown only here."
+    do:
+      "Send the address and one-time code privately to #{name}. It expires in 30 minutes and is shown only here."
 
   defp link_detail(:invitation, email) when email in [nil, ""],
-    do: "Share this privately with the person you’re inviting. It expires in 24 hours."
+    do:
+      "Send the address and one-time code privately to the person you’re inviting. It expires in 24 hours."
 
   defp link_detail(:invitation, email),
-    do: "Share this privately with #{email}. It expires in 24 hours."
+    do: "Send the address and one-time code privately to #{email}. It expires in 24 hours."
 
   attr :id, :string, required: true
   attr :label, :string, required: true

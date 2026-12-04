@@ -1,6 +1,22 @@
-<Layouts.app flash={@flash}>
+<Layouts.app flash={@flash} current_scope={@current_scope}>
   <.access_panel heading={@page_title}>
-    <p id="household-link-message" role="status">Opening your secure link…</p>
+    <p id="household-link-message" role="status">
+      Enter the one-time code supplied with this address.
+    </p>
+    <.form for={to_form(%{})} id="household-code-entry" class="form-stack">
+      <.input
+        id="household-code-input"
+        name=""
+        type="text"
+        label="One-time code"
+        value=""
+        maxlength="43"
+        autocomplete="off"
+        spellcheck="false"
+        required
+      />
+      <button type="submit" class="button button-primary">Continue</button>
+    </.form>
     <.form
       for={to_form(%{})}
       id="household-link-exchange"
