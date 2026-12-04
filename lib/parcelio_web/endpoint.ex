@@ -3,7 +3,7 @@ defmodule ParcelioWeb.Endpoint do
 
   def call(conn, opts) do
     conn
-    |> ParcelioWeb.TrustedProxy.call(Application.fetch_env!(:parcelio, :trusted_proxy_peers))
+    |> ParcelioWeb.TrustedProxy.call(ParcelioWeb.TrustedProxy.Peers.addresses())
     |> super(opts)
   end
 

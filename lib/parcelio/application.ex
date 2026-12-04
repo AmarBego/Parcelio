@@ -8,8 +8,6 @@ defmodule Parcelio.Application do
 
   @impl true
   def start(_type, _args) do
-    ParcelioWeb.TrustedProxy.configure()
-
     case prepare_release() do
       :ok ->
         start_supervisor()
@@ -37,6 +35,8 @@ defmodule Parcelio.Application do
       ParcelioWeb.AuthAdmission,
       Parcelio.Accounts.OIDC.Attempts,
       Parcelio.Accounts.OIDC.ProviderCache,
+      {ParcelioWeb.TrustedProxy.Peers,
+       entries: Application.fetch_env!(:parcelio, :trusted_proxy_addresses)},
       ParcelioWeb.Endpoint
     ]
 

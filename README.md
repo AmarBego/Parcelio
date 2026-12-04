@@ -49,7 +49,7 @@ You can install Parcelio from your browser as a PWA or use the native [Android a
 
 ## Self-host
 
-**Expose Parcelio through HTTPS.** An ordinary TLS reverse proxy can serve the application’s login directly. A private network or an identity gateway such as Cloudflare Access adds another access check. Keep the origin private and configure the trusted proxy address before starting the container. [Proxy and authentication setup](docs/self-hosting.md#connect-your-proxy-or-tunnel)
+**Expose Parcelio through HTTPS.** An ordinary TLS reverse proxy can serve Parcelio’s login directly. If you use Cloudflare Tunnel, put the `cloudflared` connector on Parcelio’s private Docker network. Parcelio follows its container address automatically. [Proxy and authentication setup](docs/self-hosting.md#connect-your-proxy-or-tunnel)
 
 Parcelio runs in a single container with SQLite and the bundled tracking engine. Images are available for Linux AMD64 and ARM64, including Raspberry Pis running a 64-bit OS and compatible NAS devices.
 
@@ -63,7 +63,6 @@ services:
     ports:
       - "127.0.0.1:4000:4000"
     environment:
-      PARCELIO_TRUSTED_PROXIES: 127.0.0.1,::1 # Include the IP of your proxy as seen by Parcelio.
       PHX_HOST: parcelio.example.com
       SECRET_KEY_BASE: PLEASE_CHANGE_ME
     volumes:
@@ -79,7 +78,7 @@ volumes:
 docker compose up -d
 ```
 
-Configure your HTTPS proxy. For a proxy running on the Docker host, use `http://127.0.0.1:4000`.
+Point your tunnel at `http://app:4000`, or substitute Parcelio’s service name on the shared network. For a proxy running directly on the Docker host, use the [host proxy instructions](docs/self-hosting.md#connect-your-proxy-or-tunnel).
 
 Once Parcelio is running, generate your administrator setup link:
 

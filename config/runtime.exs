@@ -18,9 +18,14 @@ config :parcelio,
        |> String.split(",", trim: true)
        |> Enum.map(&String.trim/1)
 
+default_proxies =
+  if System.get_env("PARCELIO_CONTAINER") == "1",
+    do: "127.0.0.1,::1,cloudflared",
+    else: "127.0.0.1,::1"
+
 config :parcelio,
        :trusted_proxy_addresses,
-       System.get_env("PARCELIO_TRUSTED_PROXIES", "127.0.0.1,::1")
+       System.get_env("PARCELIO_TRUSTED_PROXIES", default_proxies)
 
 scraper_url = System.get_env("SCRAPER_URL", "")
 

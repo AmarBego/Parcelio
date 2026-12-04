@@ -2,23 +2,6 @@ defmodule ParcelioWeb.TrustedProxy do
   @moduledoc false
   import Plug.Conn
 
-  def configure do
-    addresses = Application.get_env(:parcelio, :trusted_proxy_addresses, "127.0.0.1,::1")
-
-    peers =
-      for text <- String.split(addresses, ",", trim: true) do
-        case address(String.trim(text)) do
-          {:ok, ip} ->
-            ip
-
-          _ ->
-            raise ArgumentError, "PARCELIO_TRUSTED_PROXIES requires comma-separated IP addresses"
-        end
-      end
-
-    Application.put_env(:parcelio, :trusted_proxy_peers, peers)
-  end
-
   def call(conn, peers) do
     if normalize(conn.remote_ip) in peers do
       chain = get_req_header(conn, "x-forwarded-for")
@@ -46,7 +29,7 @@ defmodule ParcelioWeb.TrustedProxy do
     end
   end
 
-  defp address(text) do
+  def address(text) do
     case :inet.parse_strict_address(String.to_charlist(text)) do
       {:ok, ip} -> {:ok, normalize(ip)}
       error -> error
