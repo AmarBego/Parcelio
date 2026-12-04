@@ -348,12 +348,13 @@ defmodule Parcelio.DeliveryIntelligenceTest do
   end
 
   test "one durable lease consumes the morning slot and downtime only catches up the latest slot",
-       %{scope: scope, now: now} do
+       %{scope: scope} do
+    now = ~U[2026-12-01 12:00:00Z]
     parcel = shipment(scope, now)
     old = DateTime.add(now, -5, :day)
     assert {:ok, _} = DeliveryIntelligence.save_settings(scope, %{"mode" => "local"}, old)
     assert {:ok, {job, _, _}} = Work.claim(now)
-    assert job.trigger in ~w(morning evening)
+    assert job.trigger == "morning"
     assert {:ok, nil} = Work.claim(now)
     assert :worked = Work.run_next(DateTime.add(now, 121, :second))
     saved = Repo.get!(Job, parcel.id)
