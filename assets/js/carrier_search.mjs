@@ -1,4 +1,3 @@
-const limit = 8
 const cacheMs = 5 * 60 * 1000
 const tierSize = 1000
 const typoTier = 4
@@ -44,7 +43,7 @@ export function loadCarriers(url) {
   const fresh = freshCache(url)
   if (fresh) return fresh.request
   const entry = { url, until: Date.now() + cacheMs }
-  entry.request = fetch(url, { mode: "same-origin", redirect: "error" }).then(response => {
+  entry.request = fetch(url, { mode: "same-origin", redirect: "error", cache: "no-cache" }).then(response => {
     if (!response.ok) throw new Error("Carrier directory unavailable")
     return response.json()
   }).then(indexCarriers).then(index => {
@@ -94,22 +93,19 @@ function match(key, query, rankLimit) {
 }
 
 export function findCarriers(index, value) {
+  if (!value.trim()) return index
   const query = terms(value.slice(0, 80))
   if (!query.text) return []
-  const best = []
+  const hits = []
   for (const carrier of index) {
-    const cutoff = best.length === limit ? best[limit - 1].rank : Infinity
     let rank = Infinity
     for (const key of carrier.keys) {
-      const quality = match(key, query, Math.min(rank, cutoff))
+      const quality = match(key, query, rank)
       const distance = Math.min(99, Math.abs(key.compact.length - query.compact.length))
       rank = Math.min(rank, quality * tierSize + (key.alias ? 100 : 0) + distance)
       if (rank === 0) break
     }
-    if (rank >= cutoff) continue
-    const at = best.findIndex(hit => hit.rank > rank)
-    best.splice(at === -1 ? best.length : at, 0, { carrier, rank })
-    if (best.length > limit) best.pop()
+    if (Number.isFinite(rank)) hits.push({ carrier, rank })
   }
-  return best.map(hit => hit.carrier)
+  return hits.sort((a, b) => a.rank - b.rank).map(hit => hit.carrier)
 }

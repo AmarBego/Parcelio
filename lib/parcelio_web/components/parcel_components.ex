@@ -406,6 +406,26 @@ defmodule ParcelioWeb.ParcelComponents do
         maxlength="100"
         required
       />
+      <div :if={@suggestions != []} class="candidate-list">
+        <p>Suggested carriers</p>
+        <div>
+          <button
+            :for={id <- @suggestions}
+            id={"pick-carrier-#{id}"}
+            class="button button-secondary"
+            type="button"
+            phx-click={
+              JS.dispatch("parcelio:pick-carrier",
+                to: "##{@form[:carrier_override].id}-picker",
+                detail: %{id: id, name: Engine.carrier_name(id)}
+              )
+            }
+          >
+            {Engine.carrier_name(id)}
+          </button>
+        </div>
+      </div>
+      <.carrier_picker field={@form[:carrier_override]} />
       <div class="parcel-visibility">
         <p>Who can see this parcel?</p>
         <ParcelioWeb.SettingsComponents.settings_choices
@@ -426,7 +446,6 @@ defmodule ParcelioWeb.ParcelComponents do
         open={
           @editing ||
             field_errors?(@form, [
-              :carrier_override,
               :name,
               :merchant,
               :tags,
@@ -438,30 +457,9 @@ defmodule ParcelioWeb.ParcelComponents do
         phx-mounted={JS.ignore_attributes("open")}
       >
         <summary class="disclosure-trigger">
-          {if(@editing, do: "Parcel details", else: "Parcel details and carrier")}
-          <.icon name="hero-chevron-down" class="size-4" />
+          Parcel details <.icon name="hero-chevron-down" class="size-4" />
         </summary>
         <div class="form-stack parcel-field-body">
-          <div :if={@suggestions != []} class="candidate-list">
-            <p>Suggested carriers</p>
-            <div>
-              <button
-                :for={id <- @suggestions}
-                id={"pick-carrier-#{id}"}
-                class="button button-secondary"
-                type="button"
-                phx-click={
-                  JS.dispatch("parcelio:pick-carrier",
-                    to: "##{@form[:carrier_override].id}-picker",
-                    detail: %{id: id, name: Engine.carrier_name(id)}
-                  )
-                }
-              >
-                {Engine.carrier_name(id)}
-              </button>
-            </div>
-          </div>
-          <.carrier_picker field={@form[:carrier_override]} />
           <div class="pair-grid">
             <.input field={@form[:name]} label="Parcel name" placeholder="Optional" maxlength="120" />
             <.input field={@form[:merchant]} label="Merchant" placeholder="Optional" maxlength="120" />
@@ -561,8 +559,8 @@ defmodule ParcelioWeb.ParcelComponents do
             id={@field.id}
             name=""
             value={@label}
-            label="Carrier"
-            placeholder="Detect automatically"
+            label="Carrier (optional)"
+            placeholder="Search all carriers"
             role="combobox"
             aria-autocomplete="list"
             aria-expanded="false"
@@ -587,6 +585,20 @@ defmodule ParcelioWeb.ParcelComponents do
           <ul id={"#{@field.id}-options"} role="listbox" aria-label="Carriers"></ul>
           <p class="carrier-hint" hidden></p>
           <button id={"#{@field.id}-retry"} type="button" class="text-action carrier-retry" hidden>Try again</button>
+          <div id={"#{@field.id}-pages"} class="carrier-pages" hidden>
+            <span data-range></span>
+            <button
+              type="button"
+              class="icon-button"
+              aria-label="Previous carriers"
+              data-previous
+            >
+              <.icon name="hero-chevron-left" class="size-4" />
+            </button>
+            <button type="button" class="icon-button" aria-label="Next carriers" data-next>
+              <.icon name="hero-chevron-right" class="size-4" />
+            </button>
+          </div>
         </div>
         <span class="sr-only" role="status"></span>
       </div>

@@ -1,6 +1,7 @@
 import { cachedCarriers, findCarriers, loadCarriers } from "./carrier_search.mjs"
 
 const automatic = { id: "", name: "Detect automatically" }
+const pageSize = 8
 
 export const CarrierPicker = {
   mounted() {
@@ -12,6 +13,10 @@ export const CarrierPicker = {
     this.status = this.el.querySelector("[role=status]")
     this.clear = this.el.querySelector(".carrier-clear")
     this.retry = this.el.querySelector(".carrier-retry")
+    this.pages = this.el.querySelector(".carrier-pages")
+    this.range = this.pages.querySelector("[data-range]")
+    this.previous = this.pages.querySelector("[data-previous]")
+    this.next = this.pages.querySelector("[data-next]")
     this.sequence = 0
     this.updated()
     this.suggested = event => this.choose(event.detail)
@@ -19,7 +24,7 @@ export const CarrierPicker = {
 
     this.input.onfocus = () => {
       if (this.input.value === this.label) this.input.select()
-      this.search()
+      if (this.popup.hidden) this.search()
     }
     this.input.oninput = event => {
       // Only the hidden carrier ID participates in LiveView form changes.
@@ -54,6 +59,8 @@ export const CarrierPicker = {
       this.input.focus()
       this.search()
     }
+    this.previous.onclick = () => this.turnPage(-1)
+    this.next.onclick = () => this.turnPage(1)
     if (document.activeElement === this.input) this.search()
   },
 
@@ -83,33 +90,56 @@ export const CarrierPicker = {
     const query = this.input.value.trim()
     this.popup.hidden = false
     this.input.setAttribute("aria-expanded", "true")
-    if (!query || query === this.label) {
-      const choices = this.id && query ? [{ id: this.id, name: this.label }, automatic] : [automatic]
-      this.renderMatches(choices, "Type a carrier name to search.")
-      return
-    }
-
     const url = this.el.dataset.directory
     const cached = cachedCarriers(url)
     if (cached) {
       this.showResults(cached, query)
       return
     }
-    this.renderMatches([], "Loading carriers…")
+    this.results = []
+    this.pages.hidden = true
+    const initial = query ? [] : [automatic]
+    this.renderMatches(initial, "Loading carriers…")
     this.timer = setTimeout(async () => {
       try {
         const directory = await loadCarriers(url)
         if (sequence !== this.sequence) return
         this.showResults(directory, query)
       } catch {
-        if (sequence === this.sequence) this.renderMatches([], "Couldn’t load carriers.", true)
+        if (sequence === this.sequence) this.renderMatches(initial, "Couldn’t load the carrier directory.", true)
       }
     }, 90)
   },
 
   showResults(directory, query) {
-    const matches = findCarriers(directory, query)
-    this.renderMatches(matches, matches.length ? "" : "No matching carriers.")
+    this.results = findCarriers(directory, query)
+    this.showAutomatic = !query
+    this.renderPage(0)
+  },
+
+  turnPage(step) {
+    const page = this.page + step
+    if (!this.results.length || page < 0 || page * pageSize >= this.results.length) return
+    this.input.focus()
+    this.renderPage(page)
+  },
+
+  renderPage(page) {
+    this.page = page
+    const start = page * pageSize
+    const total = this.results.length
+    const end = Math.min(start + pageSize, total)
+    const items = this.results.slice(start, end)
+    if (this.showAutomatic && page === 0) items.unshift(automatic)
+    this.renderMatches(items, items.length ? "" : "No matching carriers.")
+    this.pages.hidden = total <= pageSize
+    if (!this.pages.hidden) {
+      const range = `${start + 1}–${end} of ${total.toLocaleString()} carriers`
+      this.range.textContent = range
+      this.status.textContent = range
+      this.previous.disabled = page === 0
+      this.next.disabled = end === total
+    }
   },
 
   renderMatches(items, hint, failed = false) {
@@ -145,6 +175,9 @@ export const CarrierPicker = {
       event.stopPropagation()
       if (event.target !== this.input) this.input.focus()
       this.restore()
+    } else if (!this.popup.hidden && (event.key === "PageDown" || event.key === "PageUp")) {
+      event.preventDefault()
+      this.turnPage(event.key === "PageDown" ? 1 : -1)
     } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault()
       if (this.popup.hidden) this.search()

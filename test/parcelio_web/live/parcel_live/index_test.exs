@@ -141,16 +141,27 @@ defmodule ParcelioWeb.ParcelLive.IndexTest do
     assert has_element?(view, "#parcel_tracking_number-errors", "is already in your shipments")
   end
 
-  test "the add form starts on automatic detection and saves a chosen carrier ID", %{conn: conn, scope: scope} do
+  test "the first parcel can be added with a previously unused carrier from the directory", %{
+    conn: conn,
+    scope: scope
+  } do
+    assert Tracking.list(scope, :active) == []
     {:ok, view, _} = live(conn, ~p"/parcels/new")
     assert has_element?(view, "#parcel_carrier_override[role=combobox]")
+
+    assert has_element?(
+             view,
+             "#parcel_carrier_override-picker[data-directory='/carriers/directory']"
+           )
+
+    refute has_element?(view, "#new-parcel-form details #parcel_carrier_override")
     refute has_element?(view, "#new-parcel-form select[name='parcel[carrier_override]']")
     refute has_element?(view, "#parcel_carrier_override-options [role=option]")
 
     form(view, "#new-parcel-form", parcel: %{tracking_number: "CARRIERTEST01"})
-    |> render_submit(%{"parcel" => %{"carrier_override" => "swiss-post"}})
+    |> render_submit(%{"parcel" => %{"carrier_override" => "yamato"}})
 
-    assert [%{carrier_override: "swiss-post"}] = Tracking.list(scope, :active)
+    assert [%{carrier_override: "yamato"}] = Tracking.list(scope, :active)
   end
 
   test "an unknown carrier handoff keeps both tracking numbers available for correction", %{

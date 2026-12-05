@@ -1588,6 +1588,18 @@ html:has(.app-shell[inert]) {
 .carrier-popup small, .carrier-hint { color: var(--muted); font-size: .84rem; }
 .carrier-hint { padding: .55rem .85rem; }
 .carrier-retry { margin: 0 .85rem .55rem; }
+.carrier-pages:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: .25rem;
+  padding: .2rem .4rem .2rem .85rem;
+  border-top: 1px solid var(--field-line);
+  color: var(--muted);
+  font-size: .84rem;
+  font-variant-numeric: tabular-nums;
+}
+.carrier-pages > span { margin-inline-end: auto; }
+.carrier-pages button:disabled { opacity: .35; }
 
 .candidate-list {
   display: grid;

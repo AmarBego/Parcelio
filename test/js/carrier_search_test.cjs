@@ -24,7 +24,7 @@ test("ranks exact carrier IDs, local aliases, accented names and word prefixes",
   }
 })
 
-test("common typos match without inventing results for unrelated or empty input", async () => {
+test("common typos match and an empty search browses the full directory", async () => {
   const { indexCarriers, findCarriers } = await search
   const index = await indexCarriers(rows)
   for (const typo of ["swis post", "swsis post", "swisss post", "swiss posy"]) {
@@ -32,19 +32,20 @@ test("common typos match without inventing results for unrelated or empty input"
   }
   assert.equal(findCarriers(index, "fdx")[0]?.id, "fedex")
   assert.equal(findCarriers(index, "swpst")[0]?.id, "swiss-post")
-  for (const query of ["  ", "!!!", "nowhere near a carrier"]) {
+  assert.equal(findCarriers(index, "  "), index)
+  for (const query of ["!!!", "nowhere near a carrier"]) {
     assert.deepEqual(findCarriers(index, query), [])
   }
 })
 
-test("keeps at most eight results and promotes an exact match late in a large directory", async () => {
+test("retains every matching carrier across pages and promotes an exact match late in the directory", async () => {
   const { indexCarriers, findCarriers } = await search
   const many = Array.from({ length: 4000 }, (_, i) => ["express-" + i, "Express " + i, ["Express delivery"]])
   many.push(["express", "Express", []])
   const matches = findCarriers(await indexCarriers(many), "express")
-  assert.equal(matches.length, 8)
+  assert.equal(matches.length, many.length)
   assert.equal(matches[0].id, "express")
-  assert.equal(new Set(matches.map(item => item.id)).size, 8)
+  assert.deepEqual(new Set(matches.map(item => item.id)), new Set(many.map(([id]) => id)))
 })
 
 test("concurrent pickers share one download, retry a failure, and reuse the index", async t => {
@@ -63,4 +64,38 @@ test("concurrent pickers share one download, retry a failure, and reuse the inde
   assert.equal(cachedCarriers("/test-directory"), undefined)
   assert.notEqual(await loadCarriers("/test-directory"), retried)
   assert.equal(fetch.mock.callCount(), 3)
+})
+
+test("the picker browses unused carriers and pages through matches even when the query equals the selection", async t => {
+  const { CarrierPicker } = await import("../../assets/js/carrier_picker.js")
+  const { loadCarriers } = await search
+  const rows = [["express", "Express", []], ...Array.from({ length: 17 }, (_, i) =>
+    ["express-" + i, "Express " + i, []])]
+  const fetch = t.mock.method(globalThis, "fetch", async () => ({ ok: true, json: async () => rows }))
+  const url = "/picker-directory"
+  await loadCarriers(url)
+
+  const picker = {
+    ...CarrierPicker,
+    el: { dataset: { directory: url } },
+    input: { value: "", setAttribute() {}, focus() {} },
+    popup: {}, pages: {}, range: {}, status: {}, previous: {}, next: {},
+    sequence: 0, id: "express", label: "Express",
+    renderMatches(items) { this.items = items },
+  }
+  picker.search()
+  assert.deepEqual(picker.items.map(item => item.id), ["", ...rows.slice(0, 8).map(row => row[0])])
+
+  picker.input.value = picker.label
+  picker.search()
+  const ids = picker.items.map(item => item.id)
+  for (let page = 1; page < Math.ceil(rows.length / 8); page++) {
+    assert.equal(picker.next.disabled, false)
+    picker.turnPage(1)
+    assert.ok(picker.items.length <= 8)
+    ids.push(...picker.items.map(item => item.id))
+  }
+  assert.equal(picker.next.disabled, true)
+  assert.deepEqual(ids, rows.map(row => row[0]))
+  assert.equal(fetch.mock.callCount(), 1)
 })
