@@ -8,8 +8,8 @@
   <a href="https://github.com/AmarBego/Parcelio/releases/download/v0.9.0/parcelio-android-v0.9.0.apk">
     <img src="docs/badges/android.svg" alt="Android APK v0.9.0">
   </a>
-  <a href="https://github.com/AmarBego/Parcelio/releases/tag/v0.9.2">
-    <img src="docs/badges/server.svg" alt="Server v0.9.2">
+  <a href="https://github.com/AmarBego/Parcelio/releases/tag/v0.9.3">
+    <img src="docs/badges/server.svg" alt="Server v0.9.3">
   </a>
 </p>
 
@@ -70,7 +70,7 @@ Save this as `compose.yaml`. Set your HTTPS hostname and replace `PLEASE_CHANGE_
 ```yaml
 services:
   app:
-    image: ghcr.io/amarbego/parcelio:v0.9.2
+    image: ghcr.io/amarbego/parcelio:v0.9.3
     restart: unless-stopped
     ports:
       - "127.0.0.1:4000:4000"
