@@ -10,12 +10,13 @@ import { DeliveryCredential } from "./delivery_credential"
 import { SettingsPage } from "./settings_page"
 import { exchangeHouseholdLink, HouseholdControls } from "./household"
 import { ShipmentInbox, ParcelRecord, ParcelDialog } from "./parcels"
+import { CarrierPicker } from "./carrier_picker"
 
 const csrfToken = document.querySelector("meta[name='csrf-token']").content
 const liveSocket = new LiveSocket("/live", Socket, {
   longPollFallbackMs: 2500,
   params: { _csrf_token: csrfToken },
-  hooks: { DeliveryAlertOffer, PushDevice, BrowserAlerts, BrowserAlertSettings, AccentPicker, DeliveryCredential, SettingsPage, HouseholdControls, ShipmentInbox, ParcelRecord, ParcelDialog },
+  hooks: { DeliveryAlertOffer, PushDevice, BrowserAlerts, BrowserAlertSettings, AccentPicker, DeliveryCredential, SettingsPage, HouseholdControls, ShipmentInbox, ParcelRecord, ParcelDialog, CarrierPicker },
 })
 
 topbar.config({ shadowColor: "rgba(0, 0, 0, .3)" })

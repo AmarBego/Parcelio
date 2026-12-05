@@ -42,8 +42,6 @@ defmodule ParcelioWeb.ParcelLive.Show do
            origin: origin(params["from"]),
            page_title: title(parcel),
            form: to_form(Tracking.change_parcel(parcel)),
-           carrier_options:
-             if(socket.assigns.live_action == :edit, do: Engine.carrier_options(), else: []),
            preference_form: nil
          )
          |> load_parcel(parcel)}
@@ -144,11 +142,6 @@ defmodule ParcelioWeb.ParcelLive.Show do
   def handle_event("validate", %{"parcel" => attrs}, %{assigns: %{live_action: :edit}} = socket) do
     form = socket.assigns.parcel |> Tracking.change_parcel(attrs) |> to_form(action: :validate)
     {:noreply, assign(socket, :form, form)}
-  end
-
-  def handle_event("pick-carrier", %{"id" => id}, %{assigns: %{live_action: :edit}} = socket) do
-    params = Map.put(socket.assigns.form.params || %{}, "carrier_override", id)
-    handle_event("validate", %{"parcel" => params}, socket)
   end
 
   def handle_event("save", %{"parcel" => attrs}, %{assigns: %{live_action: :edit}} = socket) do

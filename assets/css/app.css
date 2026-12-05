@@ -1555,6 +1555,40 @@ html:has(.app-shell[inert]) {
   padding: 5px 0 8px;
 }
 
+.carrier-control { position: relative; }
+.carrier-control .input { padding-inline-end: 2.8rem; }
+.carrier-clear { position: absolute; inset-inline-end: 3px; bottom: 3px; }
+.carrier-popup {
+  margin-top: 4px;
+  border: 1px solid var(--field-line);
+  border-radius: 9px;
+  background: var(--nav-surface);
+  overflow: hidden;
+}
+.carrier-popup ul {
+  max-height: min(14rem, 35vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: .2rem;
+}
+.carrier-popup ul:empty { display: none; }
+.carrier-popup [role="option"] {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .35rem .65rem;
+  min-height: 2.5rem;
+  padding: .4rem .65rem;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.carrier-popup [role="option"]:hover { background: var(--hover); }
+.carrier-popup [aria-selected="true"] { background: var(--soft-accent); color: var(--accent-text); }
+.carrier-popup small, .carrier-hint { color: var(--muted); font-size: .84rem; }
+.carrier-hint { padding: .55rem .85rem; }
+.carrier-retry { margin: 0 .85rem .55rem; }
+
 .candidate-list {
   display: grid;
   gap: 6px;

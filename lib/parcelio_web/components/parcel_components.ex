@@ -358,7 +358,7 @@ defmodule ParcelioWeb.ParcelComponents do
 
   def parcel_dialog(assigns) do
     ~H"""
-    <div class="modal-overlay" phx-keydown={JS.patch(@back_path)} phx-key="escape">
+    <div class="modal-overlay" phx-window-keydown={JS.patch(@back_path)} phx-key="escape">
       <.link patch={@back_path} class="modal-backdrop" aria-hidden="true" tabindex="-1">
         <span class="sr-only">Close</span>
       </.link>
@@ -389,7 +389,6 @@ defmodule ParcelioWeb.ParcelComponents do
   attr :form, :any, required: true
   attr :id, :string, required: true
   attr :editing, :boolean, default: false
-  attr :carrier_options, :list, required: true
   attr :back_path, :string, required: true
   attr :suggestions, :list, default: []
 
@@ -451,20 +450,18 @@ defmodule ParcelioWeb.ParcelComponents do
                 id={"pick-carrier-#{id}"}
                 class="button button-secondary"
                 type="button"
-                phx-click="pick-carrier"
-                phx-value-id={id}
+                phx-click={
+                  JS.dispatch("parcelio:pick-carrier",
+                    to: "##{@form[:carrier_override].id}-picker",
+                    detail: %{id: id, name: Engine.carrier_name(id)}
+                  )
+                }
               >
                 {Engine.carrier_name(id)}
               </button>
             </div>
           </div>
-          <.input
-            field={@form[:carrier_override]}
-            type="select"
-            label="Carrier"
-            prompt="Detect automatically"
-            options={@carrier_options}
-          />
+          <.carrier_picker field={@form[:carrier_override]} />
           <div class="pair-grid">
             <.input field={@form[:name]} label="Parcel name" placeholder="Optional" maxlength="120" />
             <.input field={@form[:merchant]} label="Merchant" placeholder="Optional" maxlength="120" />
@@ -537,6 +534,64 @@ defmodule ParcelioWeb.ParcelComponents do
         </button>
       </footer>
     </.form>
+    """
+  end
+
+  attr :field, Phoenix.HTML.FormField, required: true
+
+  defp carrier_picker(%{field: field} = assigns) do
+    errors = if used_input?(field), do: Enum.map(field.errors, &translate_error/1), else: []
+    assigns = assign(assigns, label: Engine.carrier_name(field.value) || "", errors: errors)
+
+    ~H"""
+    <div>
+      <.input type="hidden" field={@field} id={"#{@field.id}-value"} />
+      <div
+        id={"#{@field.id}-picker"}
+        class="carrier-picker"
+        phx-hook="CarrierPicker"
+        phx-update="ignore"
+        data-value={@field.value || ""}
+        data-label={@label}
+        data-invalid={to_string(@errors != [])}
+        data-directory={~p"/carriers/directory"}
+      >
+        <div class="carrier-control">
+          <.input
+            id={@field.id}
+            name=""
+            value={@label}
+            label="Carrier"
+            placeholder="Detect automatically"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded="false"
+            aria-controls={"#{@field.id}-options"}
+            autocomplete="off"
+            autocapitalize="none"
+            spellcheck="false"
+            maxlength="80"
+          />
+          <button
+            id={"#{@field.id}-clear"}
+            type="button"
+            class="icon-button carrier-clear"
+            aria-label="Use automatic carrier detection"
+            title="Use automatic carrier detection"
+            hidden={@field.value in [nil, ""]}
+          >
+            <.icon name="hero-x-mark" class="size-4" />
+          </button>
+        </div>
+        <div class="carrier-popup" hidden>
+          <ul id={"#{@field.id}-options"} role="listbox" aria-label="Carriers"></ul>
+          <p class="carrier-hint" hidden></p>
+          <button id={"#{@field.id}-retry"} type="button" class="text-action carrier-retry" hidden>Try again</button>
+        </div>
+        <span class="sr-only" role="status"></span>
+      </div>
+      <.input_errors id={@field.id} errors={@errors} />
+    </div>
     """
   end
 

@@ -337,7 +337,10 @@ defmodule ParcelioWeb.CoreComponents do
 
   defp associate_input_errors(assigns), do: assigns
 
-  defp input_errors(assigns) do
+  attr :id, :string, default: nil
+  attr :errors, :list, required: true
+
+  def input_errors(assigns) do
     ~H"""
     <div :if={@errors != []} id={@id && "#{@id}-errors"} role="alert">
       <.error :for={msg <- @errors}>{msg}</.error>

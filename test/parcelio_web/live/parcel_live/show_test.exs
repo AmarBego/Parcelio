@@ -215,6 +215,18 @@ defmodule ParcelioWeb.ParcelLive.ShowTest do
     assert has_element?(view, "#parcel-title", "Bicycle lights")
   end
 
+  test "the edit picker preserves a legacy ID, accepts a suggested carrier and can return to detection",
+       %{conn: conn, scope: scope} do
+    parcel = parcel(scope, %{carrier_override: "retired-carrier", carrier_candidates: %{"choices" => ["swiss-post"]}})
+    {:ok, view, _} = live(conn, ~p"/parcels/#{parcel.id}/edit")
+    assert has_element?(view, "#parcel_carrier_override[value=retired-carrier]")
+    assert has_element?(view, "#pick-carrier-swiss-post", "Swiss Post")
+    view |> form("#edit-parcel-form") |> render_change(%{"parcel" => %{"carrier_override" => "swiss-post"}})
+    assert has_element?(view, "#parcel_carrier_override-picker[data-value=swiss-post][data-label='Swiss Post']")
+    view |> form("#edit-parcel-form") |> render_submit(%{"parcel" => %{"carrier_override" => ""}})
+    assert is_nil(Tracking.get(scope, parcel.id).carrier_override)
+  end
+
   test "archived parcels retain their record with a restore action and no refresh", %{
     conn: conn,
     scope: scope

@@ -3,7 +3,6 @@ defmodule ParcelioWeb.ParcelLive.Index do
 
   import ParcelioWeb.ParcelComponents
   alias Parcelio.{DeliveryIntelligence, Tracking}
-  alias Parcelio.Tracking.Engine
 
   @groups [
     {:pickup, "Ready for pickup"},
@@ -39,8 +38,6 @@ defmodule ParcelioWeb.ParcelLive.Index do
        visibility_scope: socket.assigns[:visibility_scope] || "all",
        page_title:
          if(socket.assigns.live_action == :new, do: "Add parcel", else: heading(section)),
-       carrier_options:
-         if(socket.assigns.live_action == :new, do: Engine.carrier_options(), else: []),
        form: to_form(Tracking.change_parcel())
      )
      |> set_filters(filters)}
