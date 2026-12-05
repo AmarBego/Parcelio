@@ -143,6 +143,10 @@ defmodule ParcelioWeb.Router do
       private: %{auth_admission: :confirmation}
 
     get "/parcels/:id/receipt", ReturnReceiptController, :show, log: false
+
+    get "/carriers/directory", CarrierDirectoryController, :show,
+      private: %{store_return_to: false}
+
     get "/settings/devices/android/qr", MobileDeviceController, :qr
     get "/settings/devices/android", MobileDeviceController, :index
     post "/settings/devices/android/:id/revoke", MobileDeviceController, :revoke

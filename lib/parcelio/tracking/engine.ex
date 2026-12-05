@@ -8,12 +8,27 @@ defmodule Parcelio.Tracking.Engine do
       "https://www.post.ch/swisspost-tracking?formattedParcelCodes={trackingNumber}"
   }
 
-  def catalog, do: :persistent_term.get({__MODULE__, :catalog}, %{"swiss-post" => @swiss})
+  defp cached_catalog, do: :persistent_term.get({__MODULE__, :catalog}, %{"swiss-post" => @swiss})
+
+  def catalog do
+    case cached_catalog() do
+      {carriers, _directory} -> carriers
+      carriers -> carriers
+    end
+  end
+
+  @doc "The weak ETag and JSON picker data for the last successful catalog load."
+  def carrier_directory do
+    case cached_catalog() do
+      {_carriers, directory} -> directory
+      carriers -> encode_directory(carriers)
+    end
+  end
 
   def load_catalog do
     case request(:get, "/v1/carriers", receive_timeout: 5_000) do
       {:ok, %{"swiss-post" => %{"displayName" => _}} = carriers, _} ->
-        :persistent_term.put({__MODULE__, :catalog}, carriers)
+        :persistent_term.put({__MODULE__, :catalog}, {carriers, encode_directory(carriers)})
         :ok
 
       {:error, _} = error ->
@@ -27,13 +42,26 @@ defmodule Parcelio.Tracking.Engine do
   def carrier_name(nil), do: nil
   def carrier_name(id), do: get_in(catalog(), [id, "displayName"]) || id
 
-  def carrier_options do
-    catalog()
+  def carrier_options, do: carrier_options(catalog())
+
+  defp carrier_options(carriers) do
+    carriers
     |> Enum.flat_map(fn
-      {id, %{"selectable" => true, "displayName" => name}} -> [{name, id}]
+      {id, %{"selectable" => true, "displayName" => name}} when is_binary(name) -> [{name, id}]
       _ -> []
     end)
-    |> Enum.sort_by(fn {name, id} -> {id != "swiss-post", String.downcase(name)} end)
+    |> Enum.sort_by(fn {name, id} -> {id != "swiss-post", String.downcase(name), id} end)
+  end
+
+  defp encode_directory(carriers) do
+    rows =
+      for {name, id} <- carrier_options(carriers) do
+        [id, name, Enum.filter(List.wrap(carriers[id]["aliases"]), &is_binary/1)]
+      end
+
+    json = Jason.encode!(rows)
+    digest = :crypto.hash(:sha256, json) |> Base.url_encode64(padding: false)
+    {~s(W/"#{digest}"), json}
   end
 
   def carrier_url(carrier, number) do

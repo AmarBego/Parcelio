@@ -375,6 +375,8 @@ defmodule ParcelioWeb.UserAuth do
     end
   end
 
+  defp maybe_store_return_to(%{private: %{store_return_to: false}} = conn), do: conn
+
   defp maybe_store_return_to(%{method: "GET"} = conn) do
     path = current_path(conn, %{})
 
