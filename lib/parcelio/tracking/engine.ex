@@ -17,25 +17,24 @@ defmodule Parcelio.Tracking.Engine do
     end
   end
 
-  @doc "The weak ETag and JSON picker data for the last successful catalog load."
+  @doc "The weak ETag and JSON picker data, or :unavailable until a catalog has loaded."
   def carrier_directory do
     case cached_catalog() do
       {_carriers, directory} -> directory
-      carriers -> encode_directory(carriers)
+      _ -> :unavailable
     end
   end
 
   def load_catalog do
-    case request(:get, "/v1/carriers", receive_timeout: 5_000) do
-      {:ok, %{"swiss-post" => %{"displayName" => _}} = carriers, _} ->
-        :persistent_term.put({__MODULE__, :catalog}, {carriers, encode_directory(carriers)})
-        :ok
+    with {:ok, carriers, _} <- request(:get, "/v1/carriers", receive_timeout: 5_000) do
+      store_catalog(carriers)
+    end
+  end
 
-      {:error, _} = error ->
-        error
-
-      _ ->
-        :error
+  def load_catalog_file(path) do
+    with {:ok, json} <- File.read(path),
+         {:ok, carriers} <- Jason.decode(json) do
+      store_catalog(carriers)
     end
   end
 
@@ -53,16 +52,23 @@ defmodule Parcelio.Tracking.Engine do
     |> Enum.sort_by(fn {name, id} -> {id != "swiss-post", String.downcase(name), id} end)
   end
 
-  defp encode_directory(carriers) do
+  defp store_catalog(carriers) when is_map(carriers) do
     rows =
       for {name, id} <- carrier_options(carriers) do
         [id, name, Enum.filter(List.wrap(carriers[id]["aliases"]), &is_binary/1)]
       end
 
-    json = Jason.encode!(rows)
-    digest = :crypto.hash(:sha256, json) |> Base.url_encode64(padding: false)
-    {~s(W/"#{digest}"), json}
+    if rows == [] do
+      :error
+    else
+      json = Jason.encode!(rows)
+      digest = :crypto.hash(:sha256, json) |> Base.url_encode64(padding: false)
+      :persistent_term.put({__MODULE__, :catalog}, {carriers, {~s(W/"#{digest}"), json}})
+      :ok
+    end
   end
+
+  defp store_catalog(_), do: :error
 
   def carrier_url(carrier, number) do
     entry = Map.get(catalog(), carrier, %{})

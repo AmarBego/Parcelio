@@ -6,7 +6,14 @@ defmodule Parcelio.Tracking.BundledScraper do
   def start_link(_opts), do: GenServer.start_link(__MODULE__, nil)
 
   @impl true
-  def init(nil), do: {:ok, nil, {:continue, :start}}
+  def init(nil) do
+    # The pinned image ships the same catalog that the HTTP service exposes.
+    if Parcelio.Tracking.Engine.load_catalog_file("/app/data/catalog.json") != :ok do
+      Logger.warning("Bundled carrier catalog unavailable at startup. Waiting for the scraper.")
+    end
+
+    {:ok, nil, {:continue, :start}}
+  end
 
   @impl true
   def handle_continue(:start, nil), do: {:noreply, open_scraper()}

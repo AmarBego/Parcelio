@@ -2,8 +2,19 @@ defmodule ParcelioWeb.CarrierDirectoryController do
   use ParcelioWeb, :controller
 
   def show(conn, _params) do
-    {etag, directory} = Parcelio.Tracking.Engine.carrier_directory()
+    case Parcelio.Tracking.Engine.carrier_directory() do
+      :unavailable ->
+        conn
+        |> put_resp_header("cache-control", "no-store")
+        |> put_status(:service_unavailable)
+        |> json(%{error: "Carrier directory is temporarily unavailable."})
 
+      {etag, directory} ->
+        serve_directory(conn, etag, directory)
+    end
+  end
+
+  defp serve_directory(conn, etag, directory) do
     conn =
       conn
       |> put_resp_content_type("application/json")

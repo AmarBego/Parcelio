@@ -88,6 +88,7 @@ defmodule Parcelio.TrackingEngineTest do
       Req.Test.json(conn, %{
         "swiss-post" => %{
           "displayName" => "Swiss Post",
+          "selectable" => true,
           "tracking" => %{
             "refresh" => %{
               "minMinutes" => 30,
