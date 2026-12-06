@@ -36,6 +36,25 @@ defmodule Parcelio.AccessIdentityTest do
     token
   end
 
+  defp access_assertion(key, kid, subject) do
+    issued = System.system_time(:second)
+
+    {_, token} =
+      key
+      |> JOSE.JWT.sign(%{"alg" => "RS256", "kid" => kid}, %{
+        "type" => "app",
+        "iss" => @issuer,
+        "sub" => subject,
+        "aud" => [@aud],
+        "email" => "member@example.com",
+        "iat" => issued,
+        "exp" => issued + 60
+      })
+      |> JOSE.JWS.compact()
+
+    token
+  end
+
   test "only signed human identities for this team, application and time window qualify", %{
     key: key,
     public: public
@@ -81,6 +100,100 @@ defmodule Parcelio.AccessIdentityTest do
     refute Accounts.generate_user_session_token(access_user, nil, {:access, identity})
     Accounts.delete_user_session_token(token)
     assert {:error, _} = Access.change_link(scope, token, valid_user_password(), nil)
+  end
+
+  test "an unknown Access key ID refreshes the cached Cloudflare key set once" do
+    previous_state = :sys.get_state(Access)
+    previous_req = Req.default_options()
+    configure(:parcelio, :access_identity, {"test-team.cloudflareaccess.com", @aud})
+    Req.default_options(plug: {Req.Test, __MODULE__})
+
+    on_exit(fn ->
+      :sys.replace_state(Access, fn _ -> previous_state end)
+      Req.default_options(previous_req)
+    end)
+
+    old = JOSE.JWK.generate_key({:rsa, 2048})
+    fresh = JOSE.JWK.generate_key({:rsa, 2048})
+    {_, old_public} = JOSE.JWK.to_public_map(old)
+    {_, fresh_public} = JOSE.JWK.to_public_map(fresh)
+    now = System.monotonic_time(:second)
+
+    :sys.replace_state(Access, fn _ ->
+      %{
+        issuer: @issuer,
+        expires_at: now + 300,
+        refresh_after: now,
+        result: {:ok, [Map.put(old_public, "kid", "old-key")]}
+      }
+    end)
+
+    Req.Test.expect(__MODULE__, 1, fn conn ->
+      assert conn.request_path == "/cdn-cgi/access/certs"
+      Req.Test.json(conn, %{keys: [Map.put(fresh_public, "kid", "fresh-key")]})
+    end)
+
+    Req.Test.allow(__MODULE__, self(), Process.whereis(Access))
+
+    assert {:ok, {@issuer, "rotated-user"}} =
+             Access.verify([access_assertion(fresh, "fresh-key", "rotated-user")])
+
+    Req.Test.verify!(__MODULE__)
+  end
+
+  test "a failed Access key refresh keeps the unexpired last-known-good set" do
+    previous_state = :sys.get_state(Access)
+    previous_req = Req.default_options()
+    configure(:parcelio, :access_identity, {"test-team.cloudflareaccess.com", @aud})
+    Req.default_options(plug: {Req.Test, __MODULE__})
+
+    on_exit(fn ->
+      :sys.replace_state(Access, fn _ -> previous_state end)
+      Req.default_options(previous_req)
+    end)
+
+    known = JOSE.JWK.generate_key({:rsa, 2048})
+    unknown = JOSE.JWK.generate_key({:rsa, 2048})
+    {_, known_public} = JOSE.JWK.to_public_map(known)
+    now = System.monotonic_time(:second)
+
+    :sys.replace_state(Access, fn _ ->
+      %{
+        issuer: @issuer,
+        expires_at: now + 300,
+        refresh_after: now,
+        result: {:ok, [Map.put(known_public, "kid", "known-key")]}
+      }
+    end)
+
+    Req.Test.expect(__MODULE__, 1, fn conn -> Plug.Conn.send_resp(conn, 503, "unavailable") end)
+    Req.Test.allow(__MODULE__, self(), Process.whereis(Access))
+
+    assert :error = Access.verify([access_assertion(unknown, "unknown-key", "unknown-user")])
+
+    assert {:ok, {@issuer, "known-user"}} =
+             Access.verify([access_assertion(known, "known-key", "known-user")])
+
+    assert %{result: {:ok, [_]}} = :sys.get_state(Access)
+    Req.Test.verify!(__MODULE__)
+  end
+
+  test "disconnecting Access revokes every credential for the account" do
+    scope = user_scope_fixture()
+    password_session = Accounts.generate_user_session_token(scope.user)
+    identity = {@issuer, "disconnect-subject"}
+    assert {:ok, _} = Access.change_link(scope, password_session, valid_user_password(), identity)
+
+    access_user = %{scope.user | authenticated_at: DateTime.from_unix!(0)}
+    access_session = Accounts.generate_user_session_token(access_user, nil, {:access, identity})
+
+    assert {:ok, {_user, [%{account_id: id}]}} =
+             Access.change_link(scope, password_session, valid_user_password(), nil)
+
+    assert id == scope.user.id
+    refute Accounts.get_user_by_session_token(password_session)
+    refute Accounts.get_user_by_session_token(access_session)
+    refute Access.linked_user(identity)
   end
 
   test "web push reuses the sealed application key and honors an operator-supplied key" do

@@ -42,8 +42,14 @@ defmodule ParcelioWeb.AccessLoginTest do
     previous = :sys.get_state(Access)
 
     :sys.replace_state(Access, fn _ ->
-      {issuer, System.monotonic_time(:second) + 300,
-       {:ok, [Map.put(public, "kid", "public-key")]}}
+      now = System.monotonic_time(:second)
+
+      %{
+        issuer: issuer,
+        expires_at: now + 300,
+        refresh_after: now + 300,
+        result: {:ok, [Map.put(public, "kid", "public-key")]}
+      }
     end)
 
     previous_settings = Application.fetch_env(:parcelio, :access_identity)

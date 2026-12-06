@@ -24,9 +24,9 @@ defmodule Parcelio.Accounts.Access do
     with {issuer, aud} <- configuration(),
          [encoded, _, _] <- String.split(token, ".", parts: 3),
          {:ok, header} <- Base.url_decode64(encoded, padding: false),
-         {:ok, %{"alg" => "RS256", "kid" => kid}} when is_binary(kid) <- Jason.decode(header),
-         {:ok, keys} <- GenServer.call(__MODULE__, {:keys, issuer}, 10_000),
-         %{} = key <- Enum.find(keys, &match?(%{"kid" => ^kid, "kty" => "RSA"}, &1)) do
+         {:ok, %{"alg" => "RS256", "kid" => kid}}
+         when is_binary(kid) and byte_size(kid) in 1..255 <- Jason.decode(header),
+         %{} = key <- signing_key(issuer, kid) do
       verify_signature(token, key, issuer, aud, System.system_time(:second))
     else
       _ -> :error
@@ -67,29 +67,87 @@ defmodule Parcelio.Accounts.Access do
   end
 
   @impl true
-  def handle_call({:keys, issuer}, _from, cache) do
+  def handle_call({:keys, issuer, force?}, _from, cache) do
     now = System.monotonic_time(:second)
 
     case cache do
-      {^issuer, until, result} when until > now ->
+      %{issuer: ^issuer, expires_at: until, refresh_after: refresh_after, result: result}
+      when until > now and (not force? or refresh_after > now) ->
         {:reply, result, cache}
 
       _ ->
-        result =
-          case Req.get(issuer <> "/cdn-cgi/access/certs",
-                 redirect: false,
-                 retry: false,
-                 connect_options: [timeout: 3000],
-                 receive_timeout: 3000
-               ) do
-            {:ok, %{status: 200, body: %{"keys" => keys}}} when is_list(keys) -> {:ok, keys}
-            _ -> :error
-          end
+        result = load_keys(issuer)
 
-        ttl = if result == :error, do: 30, else: 600
-        {:reply, result, {issuer, now + ttl, result}}
+        case {force?, result, cache} do
+          {true, :error,
+           %{
+             issuer: ^issuer,
+             expires_at: expires_at,
+             result: {:ok, [_ | _]} = last_known_good
+           } = current}
+          when expires_at > now ->
+            next = %{current | refresh_after: now + 30}
+            {:reply, last_known_good, next}
+
+          _ ->
+            ttl = if result == :error, do: 30, else: 600
+            refresh_after = if force? or result == :error, do: now + 30, else: now
+
+            next = %{
+              issuer: issuer,
+              expires_at: now + ttl,
+              refresh_after: refresh_after,
+              result: result
+            }
+
+            {:reply, result, next}
+        end
     end
   end
+
+  defp signing_key(issuer, kid) do
+    with {:ok, keys} <- GenServer.call(__MODULE__, {:keys, issuer, false}, 10_000) do
+      case Enum.find(keys, &(&1["kid"] == kid)) do
+        nil ->
+          with {:ok, refreshed} <- GenServer.call(__MODULE__, {:keys, issuer, true}, 10_000) do
+            Enum.find(refreshed, &(&1["kid"] == kid))
+          end
+
+        key ->
+          key
+      end
+    end
+  end
+
+  defp load_keys(issuer) do
+    case Req.get(issuer <> "/cdn-cgi/access/certs",
+           redirect: false,
+           retry: false,
+           connect_options: [timeout: 3000],
+           receive_timeout: 3000
+         ) do
+      {:ok, %{status: 200, body: %{"keys" => keys}}} when is_list(keys) ->
+        case Enum.filter(keys, &access_signing_key?/1) do
+          [_ | _] = valid -> {:ok, valid}
+          [] -> :error
+        end
+
+      _ ->
+        :error
+    end
+  end
+
+  defp access_signing_key?(%{"kid" => kid, "kty" => "RSA"} = key) do
+    is_binary(kid) and byte_size(kid) in 1..255 and
+      Map.get(key, "use", "sig") == "sig" and
+      Map.get(key, "alg", "RS256") == "RS256" and
+      case Map.get(key, "key_ops", ["verify"]) do
+        operations when is_list(operations) -> "verify" in operations
+        _ -> false
+      end
+  end
+
+  defp access_signing_key?(_), do: false
 
   def linked_user({issuer, sub}),
     do: Repo.get_by(User, access_issuer: issuer, access_subject: sub, status: :active)
@@ -103,10 +161,16 @@ defmodule Parcelio.Accounts.Access do
                true <- is_nil(identity) or is_nil(current.access_subject) do
             {issuer, subject} = identity || {nil, nil}
 
-            current
-            |> change(access_issuer: issuer, access_subject: subject)
-            |> unique_constraint([:access_issuer, :access_subject])
-            |> Repo.update()
+            result =
+              current
+              |> change(access_issuer: issuer, access_subject: subject)
+              |> unique_constraint([:access_issuer, :access_subject])
+              |> Repo.update()
+
+            case {identity, result} do
+              {nil, {:ok, user}} -> {:ok, {user, Accounts.revoke_credentials(user.id)}}
+              {_, result} -> result
+            end
           else
             _ -> {:error, :stale}
           end

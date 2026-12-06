@@ -60,6 +60,15 @@ defmodule ParcelioWeb.UserAuth do
   """
   def log_out_user(conn) do
     Parcelio.SecurityEvents.record(:browser_logout, :success, conn.assigns[:current_scope])
+    conn = reset_user_session(conn)
+
+    conn
+    |> put_session(:skip_access_login, true)
+    |> redirect(to: ~p"/users/log-in")
+  end
+
+  @doc "Revokes the current browser family and clears its authentication cookies without redirecting."
+  def reset_user_session(conn) do
     conn = fetch_cookies(conn, signed: [@remember_me_cookie])
 
     [get_session(conn, :user_token), conn.cookies[@remember_me_cookie]]
@@ -73,9 +82,7 @@ defmodule ParcelioWeb.UserAuth do
 
     conn
     |> renew_session(nil)
-    |> put_session(:skip_access_login, true)
     |> delete_resp_cookie(@remember_me_cookie, @remember_me_options)
-    |> redirect(to: ~p"/users/log-in")
   end
 
   @doc """

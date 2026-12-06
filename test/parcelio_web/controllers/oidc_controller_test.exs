@@ -173,7 +173,8 @@ defmodule ParcelioWeb.OIDCControllerTest do
         "identity" => %{"password" => valid_user_password()}
       })
 
-    assert redirected_to(unlinked) == ~p"/settings/account"
+    assert redirected_to(unlinked) == ~p"/users/log-in"
+    refute get_session(unlinked, :user_token)
     assert is_nil(OIDC.account_for(config, "member-235"))
   end
 
@@ -387,12 +388,44 @@ defmodule ParcelioWeb.OIDCControllerTest do
   test "concurrent tabs retain separate single-use callbacks bound to their originating browser" do
     a = %{state: Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false)}
     b = %{state: Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false)}
-    assert :ok = OIDC.Attempts.put("first", a)
-    assert :ok = OIDC.Attempts.put("first", b)
+    assert :ok = OIDC.Attempts.put("first", {192, 0, 2, 1}, a)
+    assert :ok = OIDC.Attempts.put("first", {192, 0, 2, 1}, b)
     refute OIDC.Attempts.take("second", a.state)
     assert b == OIDC.Attempts.take("first", b.state)
     assert a == OIDC.Attempts.take("first", a.state)
     refute OIDC.Attempts.take("first", a.state)
+  end
+
+  test "OIDC attempt admission limits each source and preserves room for new sources" do
+    child =
+      Supervisor.child_spec(
+        {OIDC.Attempts, name: nil, capacity: 3, source_limit: 2, source_reserve: 1},
+        id: make_ref()
+      )
+
+    server = start_supervised!(child)
+
+    attempts =
+      for _ <- 1..5,
+          do: %{state: Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false)}
+
+    [first, second, denied, third, newcomer] = attempts
+
+    assert :ok = OIDC.Attempts.put("a", {192, 0, 2, 1}, first, server)
+    assert :ok = OIDC.Attempts.put("b", {192, 0, 2, 1}, second, server)
+    assert :full = OIDC.Attempts.put("c", {192, 0, 2, 1}, denied, server)
+    assert :ok = OIDC.Attempts.put("d", {192, 0, 2, 2}, third, server)
+    assert :ok = OIDC.Attempts.put("e", {192, 0, 2, 3}, newcomer, server)
+
+    retained =
+      [
+        OIDC.Attempts.take("a", first.state, server),
+        OIDC.Attempts.take("b", second.state, server)
+      ]
+      |> Enum.reject(&is_nil/1)
+
+    assert length(retained) == 1
+    assert newcomer == OIDC.Attempts.take("e", newcomer.state, server)
   end
 
   test "OIDC egress checks every resolved address and the destination port" do
@@ -466,6 +499,7 @@ defmodule ParcelioWeb.OIDCControllerTest do
         assert authenticated.id == user.id
         assert authenticated.auth_acr == assurance
         scope = Scope.for_user(authenticated)
+        assert {:error, :required_identity} = OIDC.unlink(scope, token)
         challenge = Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false)
         assert {:ok, _} = Parcelio.Accounts.MobileDevices.approve(scope, challenge, token)
 
@@ -486,6 +520,78 @@ defmodule ParcelioWeb.OIDCControllerTest do
         refute get_session(callback, :user_token)
       end
     end
+  end
+
+  test "protected recovery replaces the external identity before restoring access", context do
+    config = enable(context.scope)
+    member_scope = Scope.for_user(context.member)
+    token = Parcelio.Accounts.generate_user_session_token(context.member)
+    assert {:ok, _} = OIDC.link(member_scope, config, "old-subject", token)
+
+    previous = Application.get_env(:parcelio, :oidc_required_emails, [])
+    Application.put_env(:parcelio, :oidc_required_emails, [context.member.email])
+    on_exit(fn -> Application.put_env(:parcelio, :oidc_required_emails, previous) end)
+
+    member_id = context.member.id
+    OIDC.Identity |> Repo.get_by!(user_id: member_id) |> Repo.delete!()
+    recovery = OIDC.issue_recovery(context.member)
+    key = stub_provider()
+
+    page =
+      build_conn()
+      |> init_test_session(%{oidc_recovery: recovery})
+      |> get(~p"/auth/oidc/recovery")
+
+    assert html_response(page, 200)
+           |> LazyHTML.from_document()
+           |> LazyHTML.query("#oidc-recovery-form")
+
+    start = post(recycle(page), ~p"/auth/oidc/recovery")
+    params = authorization_params(start)
+
+    stub_provider(
+      key: key,
+      nonce: params["nonce"],
+      challenge: params["code_challenge"],
+      subject: "replacement-subject"
+    )
+
+    callback =
+      get(recycle(start), ~p"/auth/oidc/callback",
+        code: "provider-code",
+        state: params["state"]
+      )
+
+    assert redirected_to(callback) == ~p"/"
+    assert OIDC.account_for(config, "replacement-subject").id == context.member.id
+    assert is_nil(OIDC.account_for(config, "old-subject"))
+    assert is_nil(OIDC.recovery_user(recovery))
+
+    assert {logged_in, _} =
+             Parcelio.Accounts.get_user_by_session_token(get_session(callback, :user_token))
+
+    assert logged_in.id == context.member.id
+    assert logged_in.auth_method == "oidc"
+  end
+
+  test "protected recovery cannot take an identity linked to another account", context do
+    config = enable(context.scope)
+    member_scope = Scope.for_user(context.member)
+    member_token = Parcelio.Accounts.generate_user_session_token(context.member)
+    admin_token = Parcelio.Accounts.generate_user_session_token(context.admin)
+
+    assert {:ok, _} = OIDC.link(member_scope, config, "member-original", member_token)
+    assert {:ok, _} = OIDC.link(context.scope, config, "administrator-identity", admin_token)
+
+    previous = Application.get_env(:parcelio, :oidc_required_emails, [])
+    Application.put_env(:parcelio, :oidc_required_emails, [context.member.email])
+    on_exit(fn -> Application.put_env(:parcelio, :oidc_required_emails, previous) end)
+
+    recovery = OIDC.issue_recovery(context.member)
+    assert {:error, _} = OIDC.recover(config, "administrator-identity", recovery, nil)
+    assert OIDC.account_for(config, "member-original").id == context.member.id
+    assert OIDC.account_for(config, "administrator-identity").id == context.admin.id
+    assert OIDC.recovery_user(recovery).id == context.member.id
   end
 
   test "configuration writes require the initiating administrator session", context do

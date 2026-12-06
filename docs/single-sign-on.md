@@ -12,9 +12,9 @@ Parcelio can sign in existing household members through one OpenID Connect provi
 
 To link an identity, accept your household invitation if you haven't already, sign in with your Parcelio password, then go to **Settings → your account → Link external sign-in**. Confirm your local password and authenticate with the provider. Next time, choose **Continue with** your provider on the sign-in page.
 
-An external identity is identified by the exact issuer and subject, not the email address. It cannot create an account, change roles or change parcel access. To switch providers, disconnect the old identity under Account and link the new one. Disabling single sign-on or disconnecting an identity prevents future sign-ins through that link. It does not sign out already connected browsers or Android devices.
+An external identity is identified by the exact issuer and subject, not the email address. It cannot create an account, change roles or change parcel access. To switch providers, disconnect the old identity under Account and link the new one. Disconnecting an identity signs the account out of every browser and Android device so a session created through a compromised provider cannot survive the change. Accounts covered by `PARCELIO_OIDC_REQUIRED_EMAILS` must complete the protected recovery flow or be removed from that policy before their required identity can be disconnected.
 
-Using an account recovery link clears that account’s external identity link as well as its browser sessions, Android sessions and push subscriptions. Enable alerts again on devices you still control. The account owner can link again after signing in with the new local password.
+Using an account recovery link clears that account’s external identity link as well as its browser sessions, Android sessions and push subscriptions. Enable alerts again on devices you still control. An ordinary account can link again after signing in with the new local password. An account covered by `PARCELIO_OIDC_REQUIRED_EMAILS` receives a ten-minute, one-use browser step that reconnects the required provider before Parcelio grants application access.
 
 The saved client secret is encrypted with material derived from `SECRET_KEY_BASE`. Keep the original deployment secret as part of [disaster recovery](recovery.md). If your origin changes, update the callback URL at the identity provider.
 
@@ -24,7 +24,7 @@ First link and test the external identity for each account. On the host, set `PA
 
 Configure MFA for the Parcelio client at the provider. To require explicit evidence of a particular authentication method, set `PARCELIO_OIDC_REQUIRED_ACR` to the exact comma-separated authentication-context values your provider signs for MFA. Protected sign-ins must present an accepted `acr`. Confirm again with the provider when an administrator action or pairing requires fresh authentication.
 
-For host-controlled recovery, temporarily remove only the affected email from the required list and recreate the container, use the administrator recovery procedure or a household recovery code, link and verify the intended identity, then restore the policy. Changing the provider or recovering the account may require this procedure.
+The normal administrator or console recovery procedure can replace a protected account’s identity without changing the host policy. To replace the provider configuration itself, first remove affected accounts from the required list and recreate the container, save and test the new provider, let each account link its new identity, and then restore the policy.
 
 ## Android and reverse proxies
 

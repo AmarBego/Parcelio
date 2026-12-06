@@ -4,7 +4,7 @@ defmodule Parcelio.Accounts.Household do
   import Ecto.Query
   import Ecto.Changeset
   alias Parcelio.{Accounts, Repo}
-  alias Parcelio.Accounts.{HouseholdLink, HouseholdState, User}
+  alias Parcelio.Accounts.{HouseholdLink, HouseholdState, OIDC, SignInPolicy, User}
   alias Parcelio.Accounts.OIDC.Identity
 
   def setup_available? do
@@ -255,7 +255,9 @@ defmodule Parcelio.Accounts.Household do
                )
                |> Repo.update() do
           Repo.delete_all(from identity in Identity, where: identity.user_id == ^id)
-          {:ok, {user, Accounts.revoke_credentials(id)}}
+          tokens = Accounts.revoke_credentials(id)
+          recovery = if SignInPolicy.protected?(user.email), do: OIDC.issue_recovery(user)
+          {:ok, {user, tokens, recovery}}
         else
           {:error, _} = error -> error
           _ -> {:error, :invalid_link}

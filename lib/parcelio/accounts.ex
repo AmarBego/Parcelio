@@ -74,7 +74,8 @@ defmodule Parcelio.Accounts do
           (t.context == "session" and t.inserted_at <= ago(14, "day")) or
             (t.context in ["retired_session", "session"] and t.family_started_at <= ago(30, "day")) or
             (t.context == "mobile_session" and t.inserted_at <= ago(90, "day")) or
-            (t.context == "mobile_pairing" and t.inserted_at <= ago(5, "minute")),
+            (t.context == "mobile_pairing" and t.inserted_at <= ago(5, "minute")) or
+            (t.context == "oidc_recovery" and t.inserted_at <= ago(10, "minute")),
         limit: 200,
         select: t.id
 

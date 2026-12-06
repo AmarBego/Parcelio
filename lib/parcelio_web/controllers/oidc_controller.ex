@@ -86,6 +86,27 @@ defmodule ParcelioWeb.OIDCController do
     end
   end
 
+  def recovery(conn, _params) do
+    case recovery_account(conn) do
+      {:ok, _user, config, _token} ->
+        render(conn, :recovery,
+          page_title: "Reconnect external sign-in",
+          provider_label: config.label,
+          form: to_form(%{}, as: :recovery)
+        )
+
+      :error ->
+        invalid_recovery(conn)
+    end
+  end
+
+  def start_recovery(conn, _params) do
+    case recovery_account(conn) do
+      {:ok, user, _config, token} -> begin_attempt(conn, {:recover, user.id}, token)
+      :error -> invalid_recovery(conn)
+    end
+  end
+
   def link(conn, %{"identity" => %{"password" => password}}) do
     scope = conn.assigns.current_scope
 
@@ -106,12 +127,21 @@ defmodule ParcelioWeb.OIDCController do
     scope = conn.assigns.current_scope
 
     with :ok <- confirm_password(conn, password),
-         {:ok, _} <- OIDC.unlink(scope, get_session(conn, :user_token)) do
+         {:ok, {_user, tokens}} <- OIDC.unlink(scope, get_session(conn, :user_token)) do
+      UserAuth.disconnect_sessions(tokens)
+
       conn
       |> delete_session(:oidc_browser)
-      |> put_flash(:info, "External sign-in disconnected.")
-      |> redirect(to: ~p"/settings/account")
+      |> UserAuth.log_out_user()
+      |> put_flash(:info, "External sign-in disconnected. Sign in again to continue.")
     else
+      {:error, :required_identity} ->
+        failure(
+          conn,
+          {:link, scope.user.id},
+          "This account requires external sign-in. Change the host policy before disconnecting it."
+        )
+
       _ ->
         failure(
           conn,
@@ -126,9 +156,10 @@ defmodule ParcelioWeb.OIDCController do
   def callback(conn, params) do
     attempt = OIDC.Attempts.take(get_session(conn, :oidc_browser), params["state"])
     scope = conn.assigns.current_scope
+    session = callback_session(conn, attempt)
 
     with %{mode: mode} <- attempt,
-         true <- appropriate_session?(scope, attempt, get_session(conn, :user_token)),
+         true <- appropriate_session?(scope, attempt, session),
          %OIDC.Settings{} = config <- OIDC.enabled_settings(),
          {:ok, subject, authenticated_at, acr} <-
            OIDC.finish_login(config, attempt, callback_url(), params) do
@@ -145,6 +176,10 @@ defmodule ParcelioWeb.OIDCController do
 
   defp appropriate_session?(nil, %{mode: :login}, _), do: true
 
+  defp appropriate_session?(nil, %{mode: {:recover, _}, link_session: token}, token)
+       when is_binary(token),
+       do: true
+
   defp appropriate_session?(%{user: %{id: id}}, %{mode: {mode, id}, link_session: token}, token)
        when mode in [:link, :reauth] and is_binary(token),
        do: true
@@ -152,6 +187,10 @@ defmodule ParcelioWeb.OIDCController do
   defp appropriate_session?(_, _, _), do: false
 
   defp begin_attempt(conn, mode) do
+    begin_attempt(conn, mode, get_session(conn, :user_token))
+  end
+
+  defp begin_attempt(conn, mode, session) do
     browser =
       get_session(conn, :oidc_browser) ||
         Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false)
@@ -161,7 +200,8 @@ defmodule ParcelioWeb.OIDCController do
          :ok <-
            OIDC.Attempts.put(
              browser,
-             Map.put(attempt, :link_session, get_session(conn, :user_token))
+             conn.remote_ip,
+             Map.put(attempt, :link_session, session)
            ) do
       conn
       |> put_session(:oidc_browser, browser)
@@ -204,6 +244,33 @@ defmodule ParcelioWeb.OIDCController do
     end
   end
 
+  defp complete(
+         conn,
+         config,
+         {:recover, id},
+         subject,
+         {authenticated_at, acr},
+         recovery
+       ) do
+    case OIDC.recover(config, subject, recovery, acr) do
+      {:ok, user} ->
+        conn
+        |> delete_session(:oidc_recovery)
+        |> UserAuth.log_in_user(
+          %{user | authenticated_at: authenticated_at, auth_acr: acr},
+          %{},
+          {:oidc, config, subject}
+        )
+
+      _ ->
+        failure(
+          conn,
+          {:recover, id},
+          "Couldn’t reconnect this identity. Start a new recovery if the link expired."
+        )
+    end
+  end
+
   defp complete(conn, config, {:link, _} = mode, subject, _authenticated_at, session) do
     case OIDC.link(conn.assigns.current_scope, config, subject, session) do
       {:ok, _} ->
@@ -241,12 +308,39 @@ defmodule ParcelioWeb.OIDCController do
     conn |> put_flash(:error, message) |> redirect(to: ~p"/settings/account")
   end
 
+  defp failure(conn, {:recover, _}, message) do
+    Parcelio.SecurityEvents.record(:oidc_link, :failure)
+    conn |> put_flash(:error, message) |> redirect(to: ~p"/auth/oidc/recovery")
+  end
+
   defp failure(conn, _, message) do
     Parcelio.SecurityEvents.record(:oidc_login, :failure)
     conn |> put_flash(:error, message) |> redirect(to: ~p"/users/log-in")
   end
 
   defp callback_url, do: Endpoint.url() <> ~p"/auth/oidc/callback"
+
+  defp callback_session(conn, %{mode: {:recover, _}}), do: get_session(conn, :oidc_recovery)
+  defp callback_session(conn, _), do: get_session(conn, :user_token)
+
+  defp recovery_account(conn) do
+    token = get_session(conn, :oidc_recovery)
+
+    with %User{} = user <- OIDC.recovery_user(token),
+         true <- Parcelio.Accounts.SignInPolicy.protected?(user.email),
+         %OIDC.Settings{} = config <- OIDC.enabled_settings() do
+      {:ok, user, config, token}
+    else
+      _ -> :error
+    end
+  end
+
+  defp invalid_recovery(conn) do
+    conn
+    |> delete_session(:oidc_recovery)
+    |> put_flash(:error, "This protected recovery has expired. Ask for a new recovery link.")
+    |> redirect(to: ~p"/users/log-in")
+  end
 
   defp save(conn, {:ok, _}, _) do
     conn

@@ -205,6 +205,12 @@ defmodule ParcelioWeb.Router do
 
     post "/auth/oidc", OIDCController, :start, log: false, private: %{auth_admission: :provider}
 
+    get "/auth/oidc/recovery", OIDCController, :recovery, log: false
+
+    post "/auth/oidc/recovery", OIDCController, :start_recovery,
+      log: false,
+      private: %{auth_admission: :provider}
+
     get "/auth/oidc/callback", OIDCController, :callback,
       log: false,
       private: %{auth_admission: :provider}

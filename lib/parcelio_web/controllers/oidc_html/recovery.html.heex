@@ -1,0 +1,17 @@
+<Layouts.app flash={@flash} current_scope={@current_scope}>
+  <.access_panel heading="Reconnect external sign-in">
+    <p>
+      Your password has been replaced and every old Parcelio session was revoked. This account requires {@provider_label}, so reconnect it before continuing.
+    </p>
+    <.form
+      for={@form}
+      id="oidc-recovery-form"
+      action={~p"/auth/oidc/recovery"}
+      class="form-stack"
+    >
+      <button class="button button-primary login-submit" type="submit">
+        <.icon name="hero-key" class="size-[18px] shrink-0" /> Continue with {@provider_label}
+      </button>
+    </.form>
+  </.access_panel>
+</Layouts.app>

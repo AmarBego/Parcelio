@@ -110,13 +110,23 @@ defmodule Parcelio.AccountsTest do
     end
   end
 
-  test "pruning removes expired browser sessions and preserves current logins" do
+  test "pruning removes expired browser and recovery credentials and preserves current logins" do
     user = user_fixture()
     old = Accounts.generate_user_session_token(user)
     current = Accounts.generate_user_session_token(user)
     offset_user_token(old, -15, :day)
-    assert {1, _} = Accounts.prune_expired_sessions()
+    recovery = Accounts.OIDC.issue_recovery(user)
+
+    Accounts.UserToken
+    |> Repo.get_by!(context: "oidc_recovery")
+    |> Ecto.Changeset.change(
+      inserted_at: DateTime.add(DateTime.utc_now(:second), -11 * 60, :second)
+    )
+    |> Repo.update!()
+
+    assert {2, _} = Accounts.prune_expired_sessions()
     assert Accounts.get_user_by_session_token(current)
+    refute Accounts.OIDC.recovery_user(recovery)
   end
 
   defp register(attrs) do

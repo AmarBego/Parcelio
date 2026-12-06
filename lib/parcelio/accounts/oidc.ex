@@ -2,15 +2,18 @@ defmodule Parcelio.Accounts.OIDC do
   @moduledoc "Optional household sign-in through one explicitly configured OpenID Connect issuer."
 
   import Ecto.Changeset
+  import Ecto.Query
 
   alias Oidcc.{Authorization, ClientContext, ProviderConfiguration, Token}
   alias Parcelio.{Accounts, Repo}
-  alias Parcelio.Accounts.{Scope, User}
+  alias Parcelio.Accounts.{Scope, SignInPolicy, User, UserToken}
   alias Parcelio.Accounts.OIDC.{HTTP, Identity, ProviderCache, Settings}
 
   @request_opts %{request_opts: %{http_adapter: {HTTP, %{}}, timeout: 4_000}}
   @client_auth ["client_secret_basic", "client_secret_post"]
   @signing_algorithms ~w(RS256 RS384 RS512 ES256 ES384 ES512 PS256 PS384 PS512 EdDSA)
+  @recovery_context "oidc_recovery"
+  @recovery_minutes 10
 
   def settings, do: Repo.get(Settings, 1) || %Settings{id: 1}
 
@@ -168,16 +171,74 @@ defmodule Parcelio.Accounts.OIDC do
   def unlink(scope, session) do
     Repo.transact(
       fn ->
-        with %User{} <- Accounts.user_for_security_change(scope, session),
+        with %User{} = user <- Accounts.user_for_security_change(scope, session),
+             false <- SignInPolicy.protected?(user.email),
              %Identity{} = identity <- identity(scope) do
-          Repo.delete(identity)
+          with {:ok, _} <- Repo.delete(identity) do
+            {:ok, {user, Accounts.revoke_credentials(user.id)}}
+          end
         else
+          true -> {:error, :required_identity}
           _ -> {:error, :not_linked}
         end
       end,
       mode: :immediate
     )
   end
+
+  def issue_recovery(%User{id: id}) do
+    token = nonce()
+
+    Repo.insert!(%UserToken{
+      user_id: id,
+      context: @recovery_context,
+      token: recovery_digest(token)
+    })
+
+    token
+  end
+
+  def recovery_user(token) when is_binary(token) and byte_size(token) == 43 do
+    Repo.one(
+      from credential in recovery_query(token),
+        join: user in assoc(credential, :user),
+        where: user.status == :active,
+        select: user
+    )
+  end
+
+  def recovery_user(_), do: nil
+
+  def recover(%Settings{} = config, subject, token, acr)
+      when is_binary(token) and byte_size(token) == 43 do
+    Repo.transact(
+      fn ->
+        with true <- current?(config) and valid_subject?(subject),
+             %User{} = user <- recovery_user(token),
+             true <- SignInPolicy.protected?(user.email),
+             true <- SignInPolicy.allowed?(user.email, "oidc", acr),
+             {1, _} <- Repo.delete_all(recovery_query(token)) do
+          Repo.delete_all(from identity in Identity, where: identity.user_id == ^user.id)
+
+          changeset =
+            %Identity{user_id: user.id, issuer: config.issuer, subject: subject}
+            |> change()
+            |> unique_constraint([:issuer, :subject])
+            |> unique_constraint(:user_id)
+
+          case Repo.insert(changeset) do
+            {:ok, _identity} -> {:ok, user}
+            {:error, _} = error -> error
+          end
+        else
+          _ -> {:error, :invalid_recovery}
+        end
+      end,
+      mode: :immediate
+    )
+  end
+
+  def recover(_, _, _, _), do: {:error, :invalid_recovery}
 
   defp current?(config),
     do: match?(%Settings{revision: rev} when rev == config.revision, enabled_settings())
@@ -322,6 +383,16 @@ defmodule Parcelio.Accounts.OIDC do
     do: claims["azp"] == client_id
 
   defp authorized_party?(claims, client_id), do: Map.get(claims, "azp", client_id) == client_id
+
+  defp recovery_query(token) do
+    from credential in UserToken,
+      where:
+        credential.context == @recovery_context and
+          credential.token == ^recovery_digest(token) and
+          credential.inserted_at > ago(@recovery_minutes, "minute")
+  end
+
+  defp recovery_digest(token), do: :crypto.hash(:sha256, token)
 
   defp nonce, do: Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false)
 end

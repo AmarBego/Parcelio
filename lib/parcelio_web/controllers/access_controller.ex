@@ -78,8 +78,15 @@ defmodule ParcelioWeb.AccessController do
            password,
            nil
          ) do
-      {:ok, _} -> result(conn, :info, "Cloudflare sign-in disconnected.")
-      _ -> result(conn, :error, "Confirm your password to disconnect.")
+      {:ok, {_user, tokens}} ->
+        UserAuth.disconnect_sessions(tokens)
+
+        conn
+        |> UserAuth.log_out_user()
+        |> put_flash(:info, "Cloudflare sign-in disconnected. Sign in again to continue.")
+
+      _ ->
+        result(conn, :error, "Confirm your password to disconnect.")
     end
   end
 

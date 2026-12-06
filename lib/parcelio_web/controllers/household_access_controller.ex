@@ -102,13 +102,23 @@ defmodule ParcelioWeb.HouseholdAccessController do
   defp redeem(kind, digest, attrs),
     do: Household.register(String.to_existing_atom(kind), digest, attrs)
 
-  defp handle_result(conn, "recovery", _digest, {:ok, {_user, tokens}}) do
+  defp handle_result(conn, "recovery", _digest, {:ok, {_user, tokens, nil}}) do
     UserAuth.disconnect_sessions(tokens)
 
     conn
     |> delete_session(:household_grant)
-    |> put_flash(:info, "Your password is ready. Sign in to continue.")
     |> UserAuth.log_out_user()
+    |> put_flash(:info, "Your password is ready. Sign in to continue.")
+  end
+
+  defp handle_result(conn, "recovery", _digest, {:ok, {_user, tokens, recovery}}) do
+    UserAuth.disconnect_sessions(tokens)
+
+    conn
+    |> UserAuth.reset_user_session()
+    |> put_session(:oidc_recovery, recovery)
+    |> put_flash(:info, "Your password is ready. Reconnect your required sign-in provider.")
+    |> redirect(to: ~p"/auth/oidc/recovery")
   end
 
   defp handle_result(conn, kind, _digest, {:ok, user}) do

@@ -3,7 +3,7 @@ defmodule Parcelio.HouseholdTest do
 
   import Parcelio.AccountsFixtures
   alias Parcelio.{Accounts, DeliveryIntelligence, Repo, Tracking}
-  alias Parcelio.Accounts.{Access, Household, HouseholdLink, HouseholdState, Scope, User}
+  alias Parcelio.Accounts.{Access, Household, HouseholdLink, HouseholdState, OIDC, Scope, User}
   alias Parcelio.Accounts.OIDC.Identity
   alias Parcelio.DeliveryIntelligence.{Settings, SharedProvider, Usage}
 
@@ -125,7 +125,9 @@ defmodule Parcelio.HouseholdTest do
     assert {:ok, digest} = Household.exchange(:recovery, second)
     attrs = %{password: "Replacement password", password_confirmation: "Replacement password"}
 
-    assert {:ok, {updated, [%{account_id: account_id}]}} = Household.reset_password(digest, attrs)
+    assert {:ok, {updated, [%{account_id: account_id}], nil}} =
+             Household.reset_password(digest, attrs)
+
     assert account_id == member.user.id
     assert updated.id == member.user.id
     refute Accounts.get_user_by_session_token(token)
@@ -141,6 +143,26 @@ defmodule Parcelio.HouseholdTest do
     assert {:error, :not_found} = Household.recover_administrator(member.user.email)
     assert {:ok, console_link} = Household.recover_administrator(admin.user.email)
     assert {:ok, _} = Household.exchange(:recovery, console_link)
+  end
+
+  test "recovery issues a short-lived relink credential for an OIDC-required account" do
+    admin = recent_administrator()
+    member = member_scope()
+    previous = Application.get_env(:parcelio, :oidc_required_emails, [])
+    Application.put_env(:parcelio, :oidc_required_emails, [member.user.email])
+    on_exit(fn -> Application.put_env(:parcelio, :oidc_required_emails, previous) end)
+
+    assert {:ok, link} = Household.issue_recovery(admin, member.user.id)
+    assert {:ok, digest} = Household.exchange(:recovery, link)
+    attrs = %{password: "Replacement password", password_confirmation: "Replacement password"}
+
+    assert {:ok, {_user, [%{account_id: id}], recovery}} =
+             Household.reset_password(digest, attrs)
+
+    assert id == member.user.id
+    assert byte_size(recovery) == 43
+    assert OIDC.recovery_user(recovery).id == member.user.id
+    refute Accounts.generate_user_session_token(member.user)
   end
 
   test "disabling pauses work, revokes sessions, and removal transfers only shared parcels" do
