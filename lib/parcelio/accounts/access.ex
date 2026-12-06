@@ -3,7 +3,7 @@ defmodule Parcelio.Accounts.Access do
   use GenServer
   import Ecto.Changeset
   alias Parcelio.{Accounts, Repo}
-  alias Parcelio.Accounts.{SignInPolicy, User}
+  alias Parcelio.Accounts.{Scope, SignInPolicy, User}
 
   def start_link(_), do: GenServer.start_link(__MODULE__, nil, name: __MODULE__)
   @impl true
@@ -95,14 +95,11 @@ defmodule Parcelio.Accounts.Access do
     do: Repo.get_by(User, access_issuer: issuer, access_subject: sub, status: :active)
 
   def change_link(scope, token, password, identity) do
-    with %User{} = user <- Accounts.active_user(scope),
+    with %Scope{user: %User{} = user} <- scope,
          true <- SignInPolicy.fresh_for_changes?(scope) and User.valid_password?(user, password) do
       Repo.transact(
         fn ->
-          with {%User{id: id, hashed_password: hash}, _}
-               when id == user.id and hash == user.hashed_password <-
-                 Accounts.get_user_by_session_token(token),
-               %User{} = current <- Accounts.active_user(scope),
+          with %User{} = current <- Accounts.user_for_security_change(scope, token),
                true <- is_nil(identity) or is_nil(current.access_subject) do
             {issuer, subject} = identity || {nil, nil}
 

@@ -25,7 +25,15 @@ defmodule ParcelioWeb.UserAuthTest do
       conn: conn,
       user: user
     } do
-      {:ok, _} = Accounts.update_user_password(user, %{password: "New household password"})
+      token = Accounts.generate_user_session_token(user)
+
+      {:ok, _} =
+        Accounts.update_user_password(
+          Scope.for_user(user),
+          %{password: "New household password"},
+          token
+        )
+
       response = UserAuth.log_in_user(fetch_flash(conn), user)
       assert redirected_to(response) == ~p"/users/log-in"
       refute get_session(response, :user_token)

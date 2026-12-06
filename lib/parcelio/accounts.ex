@@ -2,7 +2,7 @@ defmodule Parcelio.Accounts do
   @moduledoc "Local accounts and database-backed sessions."
 
   import Ecto.Query
-  alias Parcelio.Accounts.{HouseholdLink, Scope, User, UserToken}
+  alias Parcelio.Accounts.{HouseholdLink, Scope, SignInPolicy, User, UserToken}
   alias Parcelio.Repo
 
   def get_user_by_email(email),
@@ -83,13 +83,24 @@ defmodule Parcelio.Accounts do
 
   defp session_query(user_id), do: from(t in UserToken, where: t.user_id == ^user_id)
 
-  def update_user_password(user, attrs) do
+  @doc "Rechecks the initiating browser session and its current sign-in policy inside a security change."
+  def user_for_security_change(%Scope{user: %User{id: id, hashed_password: hash}}, token) do
+    with {%User{id: ^id, hashed_password: ^hash} = user, _} <- get_user_by_session_token(token),
+         true <- SignInPolicy.fresh_for_changes?(Scope.for_user(user)) do
+      user
+    else
+      _ -> nil
+    end
+  end
+
+  def user_for_security_change(_, _), do: nil
+
+  def update_user_password(%Scope{user: user} = scope, attrs, session) do
     changeset = User.password_changeset(user, attrs)
 
     Repo.transact(
       fn ->
-        with %User{status: :active, hashed_password: hash} when hash == user.hashed_password <-
-               Repo.get(User, user.id),
+        with %User{} <- user_for_security_change(scope, session),
              {:ok, user} <- Repo.update(changeset) do
           {:ok, {user, revoke_credentials(user.id)}}
         else

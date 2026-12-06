@@ -2,8 +2,8 @@ defmodule Parcelio.Accounts.MobileDevices do
   @moduledoc "Single-use Android pairing codes and revocable per-device sessions."
 
   import Ecto.Query
+  alias Parcelio.{Accounts, Repo}
   alias Parcelio.Accounts.{Scope, User, UserToken}
-  alias Parcelio.Repo
 
   @pairing "mobile_pairing"
   @session "mobile_session"
@@ -19,20 +19,18 @@ defmodule Parcelio.Accounts.MobileDevices do
 
   def valid_nonce?(_), do: false
 
-  def approve(%Scope{user: %User{} = user}, challenge, browser_token) do
-    if valid_nonce?(challenge) and
-         Parcelio.Accounts.SignInPolicy.allowed?(user.email, user.auth_method, user.auth_acr) do
+  def approve(%Scope{} = scope, challenge, browser_token) do
+    if valid_nonce?(challenge) do
       Repo.transact(
         fn ->
-          case Parcelio.Accounts.get_user_by_session_token(browser_token) do
-            {%User{id: id, hashed_password: hash} = session_user, _}
-            when id == user.id and hash == user.hashed_password ->
+          case Accounts.user_for_security_change(scope, browser_token) do
+            %User{} = user ->
               code = nonce()
 
               Repo.insert!(%{
                 token(user.id, @pairing, digest([code, challenge]))
-                | auth_method: session_user.auth_method,
-                  auth_acr: session_user.auth_acr
+                | auth_method: user.auth_method,
+                  auth_acr: user.auth_acr
               })
 
               {:ok, code}

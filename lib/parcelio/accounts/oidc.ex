@@ -26,8 +26,8 @@ defmodule Parcelio.Accounts.OIDC do
   def save_settings(scope, attrs, secret, session) do
     Repo.transact(
       fn ->
-        case Accounts.get_user_by_session_token(session) do
-          {%User{id: id, role: :administrator}, _} when id == scope.user.id ->
+        case Accounts.user_for_security_change(scope, session) do
+          %User{role: :administrator} ->
             persist_settings(attrs, secret)
 
           _ ->
@@ -149,8 +149,7 @@ defmodule Parcelio.Accounts.OIDC do
     Repo.transact(
       fn ->
         with true <- current?(config) and valid_subject?(subject),
-             {%User{id: id}, _} when id == scope.user.id <-
-               Accounts.get_user_by_session_token(session) do
+             %User{id: id} <- Accounts.user_for_security_change(scope, session) do
           %Identity{user_id: id, issuer: config.issuer, subject: subject}
           |> change()
           |> unique_constraint([:issuer, :subject])
@@ -169,8 +168,7 @@ defmodule Parcelio.Accounts.OIDC do
   def unlink(scope, session) do
     Repo.transact(
       fn ->
-        with {%User{id: id}, _} when id == scope.user.id <-
-               Accounts.get_user_by_session_token(session),
+        with %User{} <- Accounts.user_for_security_change(scope, session),
              %Identity{} = identity <- identity(scope) do
           Repo.delete(identity)
         else

@@ -460,11 +460,28 @@ defmodule ParcelioWeb.OIDCControllerTest do
         )
 
       if assurance == "urn:example:mfa" do
-        assert {authenticated, _} =
-                 Parcelio.Accounts.get_user_by_session_token(get_session(callback, :user_token))
+        token = get_session(callback, :user_token)
+        assert {authenticated, _} = Parcelio.Accounts.get_user_by_session_token(token)
 
         assert authenticated.id == user.id
         assert authenticated.auth_acr == assurance
+        scope = Scope.for_user(authenticated)
+        challenge = Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false)
+        assert {:ok, _} = Parcelio.Accounts.MobileDevices.approve(scope, challenge, token)
+
+        override_token_authenticated_at(
+          token,
+          DateTime.add(DateTime.utc_now(:second), -11, :minute)
+        )
+
+        assert Parcelio.Accounts.get_user_by_session_token(token)
+
+        assert {:error, :unauthorized} =
+                 Parcelio.Accounts.MobileDevices.approve(scope, challenge, token)
+
+        assert {:error, :forbidden} = OIDC.save_settings(scope, @attrs, @secret, token)
+        assert {:error, :not_linked} = OIDC.unlink(scope, token)
+        assert OIDC.account_for(config, "protected").id == user.id
       else
         refute get_session(callback, :user_token)
       end

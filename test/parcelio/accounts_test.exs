@@ -29,13 +29,17 @@ defmodule Parcelio.AccountsTest do
     assert errors_on(invalid).password
   end
 
-  test "recovery expires every session and accepts only the new password" do
+  test "a password change expires every session and accepts only the new password" do
     user = user_fixture()
     first = Accounts.generate_user_session_token(user)
     second = Accounts.generate_user_session_token(user)
 
     assert {:ok, {updated, tokens}} =
-             Accounts.update_user_password(user, %{password: "A replacement password"})
+             Accounts.update_user_password(
+               Accounts.Scope.for_user(user),
+               %{password: "A replacement password"},
+               first
+             )
 
     assert tokens == [%{account_id: user.id}]
     refute Accounts.get_user_by_session_token(first)
@@ -44,6 +48,22 @@ defmodule Parcelio.AccountsTest do
 
     assert Accounts.get_user_by_email_and_password(user.email, "A replacement password").id ==
              updated.id
+  end
+
+  test "a password change requires a live session belonging to the account" do
+    scope = user_scope_fixture()
+    live = Accounts.generate_user_session_token(scope.user)
+    revoked = Accounts.generate_user_session_token(scope.user)
+    Accounts.delete_user_session_token(revoked)
+    other = Accounts.generate_user_session_token(user_fixture())
+
+    for token <- [revoked, other] do
+      assert {:error, :stale} =
+               Accounts.update_user_password(scope, %{password: "A replacement password"}, token)
+    end
+
+    assert Accounts.get_user_by_session_token(live)
+    assert Accounts.get_user_by_email_and_password(scope.user.email, valid_user_password())
   end
 
   test "rejects unsupported bcrypt input before creating or checking a hash" do
