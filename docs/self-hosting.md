@@ -6,6 +6,8 @@ Start with the Compose file in the [README](../README.md#quick-start). It suppor
 
 Parcelio creates its deployment secret in the `parcelio_config` volume. Back up that volume separately; you need the same secret to restore backups and decrypt saved provider credentials. Existing installations can continue supplying `SECRET_KEY_BASE` through the environment.
 
+The Compose file also starts the tracking engine. It has no listening network port and shares only a Unix socket with Parcelio. Its startup firewall permits public carrier websites but blocks your host, LAN, and cloud metadata addresses.
+
 ## Connect your proxy or tunnel
 
 Parcelio listens on plain HTTP inside Docker. Your proxy or tunnel must provide public HTTPS.
@@ -106,7 +108,7 @@ If a gateway damages the link, use **Use a backup code**. Send the plain join ad
 
 ## Portainer
 
-Create a stack in **Stacks → Add stack → Web editor** and paste the same Compose file. Set the hostname and secret before deployment.
+Create a stack in **Stacks → Add stack → Web editor** and paste the same Compose file. Set the hostname before deployment.
 
 To create the first administrator, open `/bin/sh` in the app container and run:
 

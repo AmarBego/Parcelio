@@ -112,7 +112,7 @@ fi
 for asset in images/parcelio-192.png images/parcelio-512.png sw.js; do
   proxy_get "/$asset" >/dev/null
 done
-"${target_stack[@]}" exec -T app sh -ec '! pgrep -x epmd'
+"${target_stack[@]}" exec -T app sh -ec '! grep -qs "^epmd$" /proc/[0-9]*/comm'
 "${target_stack[@]}" exec -T app curl --unix-socket /run/parcelio/tracking.sock \
   -fsS --retry 15 --retry-all-errors --retry-delay 1 --max-time 3 http://tracking/health >/dev/null
 "${target_stack[@]}" down --volumes

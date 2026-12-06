@@ -92,7 +92,7 @@ Before upgrading, keep the same:
 Use an explicit image tag or digest. Remove any command override such as `/app/bin/parcelio start`; the image’s default command handles locking and migrations.
 
 ```sh
-docker compose pull app scraper
+docker compose pull app tracking
 docker compose up -d --no-build --wait
 ```
 
@@ -126,8 +126,8 @@ You need:
 
 1. A complete recovery-point directory.
 2. A release image that supports its migration list.
-3. The original `SECRET_KEY_BASE`.
-4. The original VAPID keys and scraper token, if configured.
+3. The original `parcelio_config` volume, or the `SECRET_KEY_BASE` you supplied.
+4. The original VAPID keys and tracking-engine token, if configured.
 5. A new, empty data volume.
 
 Keep the original data volume untouched.

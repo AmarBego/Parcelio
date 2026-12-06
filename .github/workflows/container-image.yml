@@ -57,6 +57,8 @@ jobs:
     outputs:
       digest_amd64: ${{ steps.image.outputs.digest_amd64 }}
       digest_arm64: ${{ steps.image.outputs.digest_arm64 }}
+      tracking_digest_amd64: ${{ steps.image.outputs.tracking_digest_amd64 }}
+      tracking_digest_arm64: ${{ steps.image.outputs.tracking_digest_arm64 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -71,10 +73,11 @@ jobs:
 
       - name: Verify maintenance and recovery
         run: |
+          bash scripts/test-tracking-boundary.sh
           bash scripts/test-maintenance/run.sh
           bash scripts/test-maintenance/checkpoints.sh
 
-      - name: Upload platform image by digest
+      - name: Upload platform images by digest
         id: image
         env:
           ARCHITECTURE: ${{ matrix.architecture }}
@@ -83,6 +86,8 @@ jobs:
           printf '%s\n' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
           metadata="$RUNNER_TEMP/image.json"
+          tracking_image="$image-tracking"
+          tracking_metadata="$RUNNER_TEMP/tracking-image.json"
           docker buildx build --platform "linux/$ARCHITECTURE" \
             --output "type=image,name=$image,push=true,push-by-digest=true,name-canonical=true" \
             --metadata-file "$metadata" \
@@ -92,6 +97,15 @@ jobs:
             --label "org.opencontainers.image.version=$GITHUB_REF_NAME" .
           digest=$(jq -er '."containerimage.digest" | select(test("^sha256:[a-f0-9]{64}$"))' "$metadata")
           printf 'digest_%s=%s\n' "$ARCHITECTURE" "$digest" >> "$GITHUB_OUTPUT"
+          docker buildx build --platform "linux/$ARCHITECTURE" \
+            --file Dockerfile.tracking \
+            --output "type=image,name=$tracking_image,push=true,push-by-digest=true,name-canonical=true" \
+            --metadata-file "$tracking_metadata" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.version=$GITHUB_REF_NAME" .
+          tracking_digest=$(jq -er '."containerimage.digest" | select(test("^sha256:[a-f0-9]{64}$"))' "$tracking_metadata")
+          printf 'tracking_digest_%s=%s\n' "$ARCHITECTURE" "$tracking_digest" >> "$GITHUB_OUTPUT"
 
   publish:
     needs: [build, plan, android_sign]
@@ -106,13 +120,20 @@ jobs:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           AMD64_DIGEST: ${{ needs.build.outputs.digest_amd64 }}
           ARM64_DIGEST: ${{ needs.build.outputs.digest_arm64 }}
+          TRACKING_AMD64_DIGEST: ${{ needs.build.outputs.tracking_digest_amd64 }}
+          TRACKING_ARM64_DIGEST: ${{ needs.build.outputs.tracking_digest_arm64 }}
         run: |
           printf '%s\n' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
           sources=("$image@$AMD64_DIGEST" "$image@$ARM64_DIGEST")
+          tracking_image="$image-tracking"
+          tracking_sources=("$tracking_image@$TRACKING_AMD64_DIGEST" "$tracking_image@$TRACKING_ARM64_DIGEST")
           docker buildx imagetools create --dry-run "${sources[@]}" |
             jq -e '[.manifests[].platform | select(.os == "linux") | .architecture] | sort == ["amd64", "arm64"]'
+          docker buildx imagetools create --dry-run "${tracking_sources[@]}" |
+            jq -e '[.manifests[].platform | select(.os == "linux") | .architecture] | sort == ["amd64", "arm64"]'
           docker buildx imagetools create --tag "$image:$GITHUB_REF_NAME" "${sources[@]}"
+          docker buildx imagetools create --tag "$tracking_image:$GITHUB_REF_NAME" "${tracking_sources[@]}"
 
   android_build:
     name: Build and test Android

@@ -8,8 +8,8 @@
   <a href="https://github.com/AmarBego/Parcelio/releases/download/v0.9.0/parcelio-android-v0.9.0.apk">
     <img src="docs/badges/android.svg" alt="Android APK v0.9.0">
   </a>
-  <a href="https://github.com/AmarBego/Parcelio/releases/tag/v0.9.4">
-    <img src="docs/badges/server.svg" alt="Server v0.9.4">
+  <a href="https://github.com/AmarBego/Parcelio/releases/tag/v0.10.0">
+    <img src="docs/badges/server.svg" alt="Server v0.10.0">
   </a>
 </p>
 
@@ -51,56 +51,58 @@ You need Docker Compose and an HTTPS reverse proxy or tunnel. Save this as `comp
 ```yaml
 services:
   app:
-    image: ghcr.io/amarbego/parcelio:v0.9.4
+    image: ghcr.io/amarbego/parcelio:v0.10.0
     restart: unless-stopped
     ports:
       - "127.0.0.1:4000:4000"
     environment:
       PHX_HOST: parcelio.example.com
-      SCRAPER_URL: http://scraper:8080
+      SCRAPER_SOCKET: /run/parcelio/tracking.sock
     volumes:
       - parcelio_data:/data
       - parcelio_backups:/backups
       - parcelio_config:/config
+      - parcelio_tracking:/run/parcelio:ro
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    networks:
-      - default
-      - scraper_private
+    pids_limit: 256
+    depends_on:
+      tracking:
+        condition: service_healthy
 
-  scraper:
-    image: ghcr.io/plhery/universal-parcel-scraper:0.1509.8@sha256:cce7728432ab12b411bf8dffe203f7eb51b4def2313bd7eb481beaeb8dc8ecf3
+  tracking:
+    image: ghcr.io/amarbego/parcelio-tracking:v0.10.0
     restart: unless-stopped
-    environment:
-      SCRAPER_PROVIDERS: ""
+    volumes:
+      - parcelio_tracking:/run/parcelio
     read_only: true
     tmpfs:
       - /tmp:size=64m,mode=1777
+      - /run/lock:size=1m,mode=0755
     cap_drop: [ALL]
+    cap_add: [NET_ADMIN, SETGID, SETPCAP, SETUID]
     security_opt: [no-new-privileges:true]
-    pids_limit: 128
-    mem_limit: 512m
+    pids_limit: 256
+    mem_limit: 768m
     networks:
-      - scraper_private
-      - scraper_egress
+      - tracking_egress
 
 volumes:
   parcelio_data:
   parcelio_backups:
   parcelio_config:
+  parcelio_tracking:
 
 networks:
-  scraper_private:
-    internal: true
-  scraper_egress:
+  tracking_egress:
 ```
 
 Start the stack:
 
 ```sh
-docker compose up -d
+docker compose up -d --wait
 ```
 
 Point your proxy or tunnel at `http://app:4000`. If the proxy runs on the Docker host, use `http://127.0.0.1:4000`.
@@ -112,6 +114,8 @@ docker compose exec app /app/bin/parcelio eval 'Parcelio.Release.setup()'
 ```
 
 Open the printed address and enter the separately printed code within 30 minutes. You can invite other household members from Settings after signing in.
+
+The tracking container uses its added capabilities only to install an outbound firewall, then starts unprivileged with no capabilities. It can reach public carrier websites, not your host or private network, and talks to Parcelio through a Unix socket instead of a network port.
 
 For Cloudflare Tunnel, Portainer, trusted proxy settings, and troubleshooting, read the [self-hosting guide](docs/self-hosting.md).
 
@@ -136,4 +140,4 @@ Report security problems privately as described in [SECURITY.md](SECURITY.md).
 
 Parcelio is licensed under AGPL-3.0-only. See [LICENSE](LICENSE).
 
-The default Compose stack also runs Universal Parcel Scraper. Its core uses PolyForm Noncommercial 1.0.0, while its carrier catalog and tracking patterns use AGPL-3.0-only. This means the default stack is restricted to noncommercial use by the scraper’s license. See the [upstream terms](https://github.com/plhery/universal-parcel-scraper/tree/v0.1509.8).
+The default tracking image contains Universal Parcel Scraper. Its core uses PolyForm Noncommercial 1.0.0, while its carrier catalog and tracking patterns use AGPL-3.0-only. This means the default stack is restricted to noncommercial use by the tracker’s license. See the [upstream terms](https://github.com/plhery/universal-parcel-scraper/tree/v0.1509.8).
