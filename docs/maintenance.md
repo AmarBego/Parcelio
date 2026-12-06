@@ -6,7 +6,7 @@ Parcelio handles normal backups and migration checks itself. Your job is to keep
 
 - Check **Settings → Backups** occasionally.
 - Keep a verified backup somewhere outside the Parcelio host.
-- Back up `SECRET_KEY_BASE`, VAPID keys, and any scraper token separately.
+- Back up the `parcelio_config` volume, VAPID keys, and any tracking-engine token separately. If you supply `SECRET_KEY_BASE` yourself, back up that value instead.
 - Keep the same Compose project and volumes when upgrading.
 
 If Parcelio will not start, use the short [disaster recovery runbook](recovery.md).

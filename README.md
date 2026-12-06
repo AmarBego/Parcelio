@@ -46,7 +46,7 @@ For browser alerts, see [Browser notifications](docs/web-push.md).
 
 ## Quick start
 
-You need Docker Compose and an HTTPS reverse proxy or tunnel. Save the following as `compose.yaml`. Replace the hostname and secret before starting it. Generate a secret with `openssl rand -hex 48`.
+You need Docker Compose and an HTTPS reverse proxy or tunnel. Save this as `compose.yaml` and replace the hostname. Parcelio generates and keeps its deployment secret automatically.
 
 ```yaml
 services:
@@ -57,11 +57,15 @@ services:
       - "127.0.0.1:4000:4000"
     environment:
       PHX_HOST: parcelio.example.com
-      SECRET_KEY_BASE: PLEASE_CHANGE_ME
       SCRAPER_URL: http://scraper:8080
     volumes:
       - parcelio_data:/data
       - parcelio_backups:/backups
+      - parcelio_config:/config
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
     networks:
       - default
       - scraper_private
@@ -85,6 +89,7 @@ services:
 volumes:
   parcelio_data:
   parcelio_backups:
+  parcelio_config:
 
 networks:
   scraper_private:
@@ -113,7 +118,7 @@ For Cloudflare Tunnel, Portainer, trusted proxy settings, and troubleshooting, r
 ## Keep it safe
 
 - Keep port 4000 private. Only your HTTPS proxy or tunnel should reach it.
-- Keep `SECRET_KEY_BASE` outside the repository and back it up separately.
+- Back up the `parcelio_config` volume separately. It holds the secret needed to restore encrypted settings.
 - Check **Settings → Backups** and keep a verified copy off the server.
 - Use the same Compose project and volumes when upgrading.
 

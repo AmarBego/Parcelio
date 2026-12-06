@@ -3,6 +3,30 @@ set -eu
 
 export PARCELIO_SERVER_LOCK=1
 umask 077
+
+if [ -z "${SECRET_KEY_BASE:-}" ]; then
+  config_dir=${PARCELIO_CONFIG_DIR:-/config}
+  secret_file="$config_dir/secret_key_base"
+  mkdir -p "$config_dir"
+
+  if [ ! -s "$secret_file" ]; then
+    temporary="$secret_file.new.$$"
+    trap 'rm -f "$temporary"' EXIT HUP INT TERM
+    openssl rand -hex 48 > "$temporary"
+    chmod 600 "$temporary"
+    mv "$temporary" "$secret_file"
+    trap - EXIT HUP INT TERM
+  fi
+
+  SECRET_KEY_BASE=$(sed -n '1p' "$secret_file")
+  export SECRET_KEY_BASE
+fi
+
+if [ "${#SECRET_KEY_BASE}" -lt 64 ]; then
+  echo "Parcelio startup halted: SECRET_KEY_BASE must contain at least 64 characters." >&2
+  exit 78
+fi
+
 exec 9>>"${DATABASE_PATH:?Set DATABASE_PATH}.server.lock"
 if ! flock -n 9; then
   echo "Parcelio startup halted: the data volume is in use." >&2

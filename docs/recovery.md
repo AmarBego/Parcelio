@@ -14,7 +14,7 @@ Use this checklist when Parcelio will not start. Do not modify or delete the exi
 
 3. Find a compatible Parcelio image. The manifest records the source version, revision, and migration list.
 
-4. Gather the original deployment secrets. `SECRET_KEY_BASE` is required. Also restore your VAPID keys and scraper token if you configured them.
+4. Restore the original `parcelio_config` volume, or supply the original `SECRET_KEY_BASE`. Also restore your VAPID keys and tracking-engine token if you configured them.
 
 5. Restore into a new, empty volume by following [Restore onto a new host or into a new volume](maintenance.md#restore-onto-a-new-host-or-into-a-new-volume).
 

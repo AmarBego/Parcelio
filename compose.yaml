@@ -9,7 +9,7 @@ services:
       PARCELIO_OIDC_PRIVATE_ORIGINS: ${PARCELIO_OIDC_PRIVATE_ORIGINS:-}
       PARCELIO_TRUSTED_PROXIES:
       PHX_HOST: ${PHX_HOST:?Set PHX_HOST in .env}
-      SECRET_KEY_BASE: ${SECRET_KEY_BASE:?Set SECRET_KEY_BASE in .env}
+      SECRET_KEY_BASE: ${SECRET_KEY_BASE:-}
       SCRAPER_URL: ${SCRAPER_URL:-http://scraper:8080}
       SCRAPER_TOKEN: ${SCRAPER_TOKEN:-}
       SCRAPER_CACHE_MS: ${SCRAPER_CACHE_MS:-600000}
@@ -26,6 +26,15 @@ services:
     volumes:
       - parcelio_data:/data
       - parcelio_backups:/backups
+      - parcelio_config:/config
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 256
     networks:
       - default
       - scraper_private
@@ -58,6 +67,7 @@ services:
 volumes:
   parcelio_data:
   parcelio_backups:
+  parcelio_config:
 
 networks:
   scraper_private:

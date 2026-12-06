@@ -4,7 +4,7 @@
 
 Start with the Compose file in the [README](../README.md#quick-start). It supports Linux AMD64 and ARM64. Raspberry Pi installations need a 64-bit operating system.
 
-Keep a separate copy of `SECRET_KEY_BASE`. You need the same value to restore backups and decrypt saved provider credentials.
+Parcelio creates its deployment secret in the `parcelio_config` volume. Back up that volume separately; you need the same secret to restore backups and decrypt saved provider credentials. Existing installations can continue supplying `SECRET_KEY_BASE` through the environment.
 
 ## Connect your proxy or tunnel
 

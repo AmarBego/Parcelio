@@ -30,7 +30,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl libstdc++6 libncurses6 libsctp1 openssl util-linux \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 999 --user-group --create-home parcelio \
-    && install -d -m 0700 -o parcelio -g parcelio /data /backups
+    && install -d -m 0700 -o parcelio -g parcelio /data /backups /config
 
 WORKDIR /app
 COPY --from=build --chown=parcelio:parcelio /app/_build/prod/rel/parcelio/ ./
@@ -39,7 +39,7 @@ USER parcelio
 ARG SOURCE_REVISION=unknown
 ENV PARCELIO_SOURCE_REVISION=${SOURCE_REVISION}
 ENV LANG=C.UTF-8 DATABASE_PATH=/data/parcelio.db PHX_SERVER=true PORT=4000 PARCELIO_CONTAINER=1 \
-    RELEASE_DISTRIBUTION=none ERL_CRASH_DUMP=/dev/null
+    PARCELIO_CONFIG_DIR=/config RELEASE_DISTRIBUTION=none ERL_CRASH_DUMP=/dev/null
 LABEL org.opencontainers.image.licenses="AGPL-3.0-only"
 EXPOSE 4000
 HEALTHCHECK --interval=10s --timeout=4s --start-period=5m \
