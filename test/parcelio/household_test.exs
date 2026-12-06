@@ -3,7 +3,7 @@ defmodule Parcelio.HouseholdTest do
 
   import Parcelio.AccountsFixtures
   alias Parcelio.{Accounts, DeliveryIntelligence, Repo, Tracking}
-  alias Parcelio.Accounts.{Household, HouseholdLink, HouseholdState, Scope, User}
+  alias Parcelio.Accounts.{Access, Household, HouseholdLink, HouseholdState, Scope, User}
   alias Parcelio.Accounts.OIDC.Identity
   alias Parcelio.DeliveryIntelligence.{Settings, SharedProvider, Usage}
 
@@ -89,6 +89,8 @@ defmodule Parcelio.HouseholdTest do
     admin = recent_administrator()
     member = member_scope()
     token = Accounts.generate_user_session_token(member.user)
+    access_identity = {"https://example.cloudflareaccess.com", "household-member"}
+    assert {:ok, _} = Access.change_link(member, token, valid_user_password(), access_identity)
 
     subscription =
       Repo.insert!(%Parcelio.Notifications.Subscription{
@@ -128,6 +130,7 @@ defmodule Parcelio.HouseholdTest do
     assert updated.id == member.user.id
     refute Accounts.get_user_by_session_token(token)
     refute Repo.get(Identity, identity.id)
+    refute Access.linked_user(access_identity)
     refute Repo.get(Parcelio.Notifications.Subscription, subscription.id)
     refute Accounts.get_user_by_email_and_password(member.user.email, valid_user_password())
 
