@@ -1,6 +1,6 @@
 # Disaster recovery
 
-Use this checklist when Parcelio will not start. Do not modify or delete the old data volume while recovering.
+Use this checklist when Parcelio will not start. Do not modify or delete the existing data volume while recovering.
 
 1. If startup mentions a failed migration, inspect its journal:
 

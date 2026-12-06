@@ -58,7 +58,7 @@ The host controls these settings. A household administrator cannot bypass them f
 
 ## Recovery and provider changes
 
-Password recovery clears the old provider link, all sessions, and browser push registrations.
+Password recovery clears the linked provider identity, all sessions, and browser push registrations.
 
 For a provider-required account, recovery continues directly into a fresh provider sign-in. The recovery step lasts ten minutes and works once. Parcelio restores access only after the provider identity has been linked again.
 

@@ -108,4 +108,4 @@ For an Android release, update `versionCode` and set `versionName` in `parcelio_
 
 Update the server badge and Compose image tag in the README for every release. Update the Android badge and APK link only when publishing a new APK.
 
-Keep the [mobile compatibility contract](docs/mobile-compatibility.md) stable while server and Android versions differ.
+If a release changes the mobile API, update the server and Android app together and cover the change on both sides.

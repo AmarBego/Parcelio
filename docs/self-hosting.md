@@ -22,7 +22,7 @@ http://app:4000
 
 Replace `app` if your Parcelio service has another name.
 
-When the connector is named `cloudflared`, Parcelio discovers its current Docker address automatically. Remove old `PARCELIO_TRUSTED_PROXIES` values unless you intentionally use a different connector name.
+When the connector is named `cloudflared`, Parcelio discovers its current Docker address automatically. Leave `PARCELIO_TRUSTED_PROXIES` unset unless you intentionally use a different connector name.
 
 ### Another Docker proxy
 
@@ -102,7 +102,7 @@ Open the printed address and enter the separately printed code within 30 minutes
 
 Invite household members from **Settings → Members and invitations**. The normal share action sends one private link. The invitation expires after 24 hours and works once.
 
-If a gateway or old browser damages the link, use **Use a backup code**. Send the plain join address and code separately. Replacing an invitation invalidates the previous one.
+If a gateway damages the link, use **Use a backup code**. Send the plain join address and code separately. Replacing an invitation invalidates the previous one.
 
 ## Portainer
 
@@ -115,18 +115,6 @@ To create the first administrator, open `/bin/sh` in the app container and run:
 ```
 
 Keep the same stack name when updating so Portainer reuses the existing volumes.
-
-## Browser sessions
-
-The session-hardening migration signs every browser out once. Older cookies cannot be grouped safely into browser sessions.
-
-After that migration:
-
-- each browser login lasts no more than 30 days;
-- signing out revokes earlier cookies from the same browser login;
-- existing invitations and recovery links must be reissued.
-
-Links issued by an administrator stop working if that administrator loses the role, changes or recovers their password, or is disabled.
 
 ## After installation
 

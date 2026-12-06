@@ -29,7 +29,7 @@ You can also enter the server’s HTTPS address manually.
 
 Each phone connection belongs to one household member and lasts 90 days. Pair again after it expires.
 
-**Disconnect** always removes the account from the phone. If the server was offline, also revoke the old device under **Settings → Devices → Manage Android sessions** when the server returns. Use the same page to revoke a lost phone.
+**Disconnect** always removes the account from the phone. If the server was offline, also revoke the stale device entry under **Settings → Devices → Manage Android sessions** when the server returns. Use the same page to revoke a lost phone.
 
 ## Cloudflare Access
 

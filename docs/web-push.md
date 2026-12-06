@@ -55,4 +55,4 @@ Apply the change:
 docker compose up -d --no-build --wait app
 ```
 
-Keep the private key secret and back up both keys. Replacing them invalidates existing browser registrations. Remove the old registration under **Settings → Devices**, then enable Web Push again.
+Keep the private key secret and back up both keys. Replacing them invalidates existing browser registrations. Remove the existing registration under **Settings → Devices**, then enable Web Push again.

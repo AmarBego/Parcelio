@@ -89,7 +89,7 @@ Before upgrading, keep the same:
 - data and backup volumes;
 - `SECRET_KEY_BASE` and other deployment secrets.
 
-Use an explicit image tag or digest. Remove an old command override such as `/app/bin/parcelio start`; the image’s default command handles locking and migrations.
+Use an explicit image tag or digest. Remove any command override such as `/app/bin/parcelio start`; the image’s default command handles locking and migrations.
 
 ```sh
 docker compose pull app scraper
@@ -104,15 +104,7 @@ docker compose up -d --build --wait
 
 The app reports healthy only after database preparation and startup. Carrier and AI services can still be unavailable independently.
 
-Recent releases run the scraper as a separate stateless service. When upgrading from a release that bundled it, replace the Compose file but keep the existing app volumes and project name.
-
 Before running migrations, Parcelio verifies a protected recovery point. If backup storage is unavailable, fix it and redeploy. Do not bypass this check.
-
-Very old installations with several existing accounts may ask you to choose the administrator once:
-
-```sh
-docker compose exec app /app/bin/parcelio eval 'Parcelio.Release.select_admin("admin@example.com")'
-```
 
 ### Failed upgrade
 
@@ -153,7 +145,7 @@ Restore refuses a running or populated target. It verifies the manifest, checksu
 
 After restore:
 
-- sign in again; old sessions and one-time links are invalidated;
+- sign in again; existing sessions and one-time links are invalidated;
 - check several private and shared parcels;
 - check provider and notification settings;
 - update the proxy only after the recovered deployment looks correct.
@@ -180,19 +172,6 @@ docker compose -f compose.yaml -f compose.recovery-drill.yaml -p parcelio-drill 
 docker compose -f compose.yaml -f compose.recovery-drill.yaml -p parcelio-drill stop app
 ```
 
-### Roll back to a release without maintenance commands
-
-Use a newer maintenance image to restore the pre-upgrade recovery point into an empty volume. Then start the old image against that restored volume.
-
-```sh
-PARCELIO_IMAGE=MAINTENANCE_IMAGE docker compose -p parcelio-recovered run --rm --no-deps \
-  -v /srv/parcelio-recovery:/import:ro app \
-  /app/bin/parcelio-maintenance restore /import/BACKUP_ID --confirm
-PARCELIO_IMAGE=ORIGINAL_IMAGE docker compose -p parcelio-recovered up -d --no-build
-```
-
-Check the old image’s logs and data before changing the proxy. Never start it against the volume already migrated by the failed upgrade.
-
 ### If the deployment secret is lost
 
 The supported restore requires the original `SECRET_KEY_BASE`. Parcelio uses it to authenticate the backup manifest and decrypt saved provider credentials.
@@ -216,5 +195,3 @@ Open the printed address and enter the separate code after any gateway sign-in. 
 A daily off-host backup can lose up to a day of changes, plus any delay in copying it off the server. The local backup volume protects against damage to the live data volume, but not loss of the whole host.
 
 Recovery time depends on database size, download speed, and whether the correct image and secrets are ready. Run an isolated drill to learn the real recovery time for your installation.
-
-For implementation details, see [Maintenance design](engineering/maintenance-design.md) and [Recovery verification](engineering/recovery-verification.md).
