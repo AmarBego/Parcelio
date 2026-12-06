@@ -10,7 +10,7 @@ services:
       PARCELIO_TRUSTED_PROXIES:
       PHX_HOST: ${PHX_HOST:?Set PHX_HOST in .env}
       SECRET_KEY_BASE: ${SECRET_KEY_BASE:?Set SECRET_KEY_BASE in .env}
-      SCRAPER_URL: ${SCRAPER_URL:-}
+      SCRAPER_URL: ${SCRAPER_URL:-http://scraper:8080}
       SCRAPER_TOKEN: ${SCRAPER_TOKEN:-}
       SCRAPER_CACHE_MS: ${SCRAPER_CACHE_MS:-600000}
       SCRAPER_FAILURE_CACHE_MS: ${SCRAPER_FAILURE_CACHE_MS:-60000}
@@ -26,7 +26,40 @@ services:
     volumes:
       - parcelio_data:/data
       - parcelio_backups:/backups
+    networks:
+      - default
+      - scraper_private
+
+  scraper:
+    image: ghcr.io/plhery/universal-parcel-scraper:0.1509.8@sha256:cce7728432ab12b411bf8dffe203f7eb51b4def2313bd7eb481beaeb8dc8ecf3
+    restart: unless-stopped
+    environment:
+      SCRAPER_PROVIDERS: ""
+      SCRAPER_TOKEN: ${SCRAPER_TOKEN:-}
+      SCRAPER_CACHE_MS: ${SCRAPER_CACHE_MS:-600000}
+      SCRAPER_FAILURE_CACHE_MS: ${SCRAPER_FAILURE_CACHE_MS:-60000}
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 512m
+    networks:
+      - scraper_private
+      - scraper_egress
+    healthcheck:
+      interval: 5s
+      timeout: 3s
+      retries: 12
 
 volumes:
   parcelio_data:
   parcelio_backups:
+
+networks:
+  scraper_private:
+    internal: true
+  scraper_egress:

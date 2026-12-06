@@ -29,7 +29,7 @@ The [legacy rollback suite](../../scripts/test-maintenance/legacy.sh) used an ac
 
 ## ARM64 smoke test
 
-On 1 December 2026, an ARM64 release image ran under emulation on an AMD64 Docker host. Parcelio and the bundled scraper reached readiness, a manual backup verified, and the app booted from that backup in a fresh Compose project. The local build used an alternate signed Debian mirror after a package-index checksum mismatch. The full recovery and interruption suites are release gates on a native ARM64 GitHub runner.
+On 1 December 2026, an ARM64 release image ran under emulation on an AMD64 Docker host. Parcelio and the then-bundled scraper reached readiness, a manual backup verified, and the app booted from that backup in a fresh Compose project. Current deployments isolate the scraper as a stateless Compose service; the database recovery guarantees remain scoped to the app volumes. The local build used an alternate signed Debian mirror after a package-index checksum mismatch. The full recovery and interruption suites are release gates on a native ARM64 GitHub runner.
 
 ## Reproduce the checks
 

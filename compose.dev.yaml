@@ -2,7 +2,7 @@ name: parcelio-dev
 
 services:
   scraper:
-    # Match the Universal Parcel Scraper image pinned in Dockerfile.
+    # Match the Universal Parcel Scraper service pinned in compose.yaml.
     image: ghcr.io/plhery/universal-parcel-scraper:0.1509.8@sha256:cce7728432ab12b411bf8dffe203f7eb51b4def2313bd7eb481beaeb8dc8ecf3
     environment:
       SCRAPER_PROVIDERS: ""

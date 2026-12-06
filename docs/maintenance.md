@@ -66,13 +66,13 @@ Routine retention only runs after a successful publication. Parcelio preserves t
 Keep the same Compose project, data and backup volumes, and deployment secrets. Use the image’s default command. If the old stack overrides the command with `/app/bin/parcelio start`, remove that override so the release can acquire the volume lock. Set the app’s `image` to an explicit release tag or digest. With the repository’s templated Compose file, set `PARCELIO_IMAGE` instead.
 
 ```sh
-docker compose pull app
+docker compose pull app scraper
 docker compose up -d --no-build --wait
 ```
 
 For source builds, use `docker compose up -d --build --wait` from the new checkout. For Portainer, update the stack using the same volumes and wait for the app to become healthy. `/readyz` returns success after database preparation and startup. Scraper, carrier and AI availability are independent of the app’s readiness endpoint.
 
-The image includes the scraper. To switch from the old two-service stack, stop and remove its `scraper` service before replacing the Compose file. Keep the app’s volumes and project name. A containerized proxy previously attached to `<project>_app_egress` can use the new `<project>_default` network. Keep `SCRAPER_URL` only if you run an external scraper.
+The default stack runs the scraper as a separate, read-only service without account secrets or data volumes. Its optional `SCRAPER_TOKEN` authenticates only traffic to that service. When upgrading from a release that bundled the scraper into the app image, replace the Compose file but keep the project name and the existing app volumes. The new scraper service is stateless. A containerized proxy can continue using `<project>_default`; only the app joins that network. Leave `SCRAPER_URL` at `http://scraper:8080` unless you operate a different scraper service.
 
 The release checks the existing database before opening it for normal use. Pending migrations require a verified, protected backup. If storage is unavailable before the migration starts, fix storage and redeploy. An ordinary restart does not generate a pre-upgrade backup. For pre-household installs, a sole existing account becomes administrator and existing parcels remain private. When there are several accounts, choose the administrator once after startup.
 

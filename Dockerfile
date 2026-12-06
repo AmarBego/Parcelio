@@ -23,7 +23,7 @@ COPY config/runtime.exs config/
 COPY rel rel
 RUN mix release
 
-FROM ghcr.io/plhery/universal-parcel-scraper:0.1509.8@sha256:cce7728432ab12b411bf8dffe203f7eb51b4def2313bd7eb481beaeb8dc8ecf3 AS runtime
+FROM debian:bookworm-slim AS runtime
 
 USER root
 RUN apt-get update \
@@ -39,8 +39,8 @@ USER parcelio
 ARG SOURCE_REVISION=unknown
 ENV PARCELIO_SOURCE_REVISION=${SOURCE_REVISION}
 ENV LANG=C.UTF-8 DATABASE_PATH=/data/parcelio.db PHX_SERVER=true PORT=4000 PARCELIO_CONTAINER=1 \
-    RELEASE_DISTRIBUTION=none ERL_CRASH_DUMP=/dev/null SCRAPER_PROVIDERS=""
-LABEL org.opencontainers.image.licenses="AGPL-3.0-only AND PolyForm-Noncommercial-1.0.0"
+    RELEASE_DISTRIBUTION=none ERL_CRASH_DUMP=/dev/null
+LABEL org.opencontainers.image.licenses="AGPL-3.0-only"
 EXPOSE 4000
 HEALTHCHECK --interval=10s --timeout=4s --start-period=5m \
   CMD curl --fail --silent --max-time 3 "http://127.0.0.1:$PORT/readyz" || exit 1

@@ -1,6 +1,8 @@
 import Config
 
-config :parcelio, :access_identity, {System.get_env("PARCELIO_ACCESS_TEAM_DOMAIN"), System.get_env("PARCELIO_ACCESS_AUDIENCE")}
+config :parcelio,
+       :access_identity,
+       {System.get_env("PARCELIO_ACCESS_TEAM_DOMAIN"), System.get_env("PARCELIO_ACCESS_AUDIENCE")}
 
 config :parcelio,
        :oidc_required_emails,
@@ -29,15 +31,13 @@ config :parcelio,
        :trusted_proxy_addresses,
        System.get_env("PARCELIO_TRUSTED_PROXIES", default_proxies)
 
-scraper_url = System.get_env("SCRAPER_URL", "")
+container? = System.get_env("PARCELIO_CONTAINER") == "1"
+scraper_url = String.trim(System.get_env("SCRAPER_URL", ""))
+default_scraper_url = if container?, do: "http://scraper:8080", else: "http://127.0.0.1:8080"
 
 config :parcelio,
-  bundled_scraper: System.get_env("PARCELIO_CONTAINER") == "1" and scraper_url == "",
   scraper_url:
-    if(scraper_url == "",
-      do: "http://127.0.0.1:8080",
-      else: String.trim_trailing(scraper_url, "/")
-    ),
+    String.trim_trailing(if(scraper_url == "", do: default_scraper_url, else: scraper_url), "/"),
   scraper_token: System.get_env("SCRAPER_TOKEN"),
   scraper_cache_ms: max(1, String.to_integer(System.get_env("SCRAPER_CACHE_MS", "600000"))),
   scraper_failure_cache_ms:

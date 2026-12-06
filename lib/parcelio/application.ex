@@ -40,11 +40,6 @@ defmodule Parcelio.Application do
        entries: Application.fetch_env!(:parcelio, :trusted_proxy_addresses)}
     ]
 
-    children =
-      if Application.get_env(:parcelio, :bundled_scraper, false),
-        do: children ++ [Parcelio.Tracking.BundledScraper],
-        else: children
-
     children = children ++ [ParcelioWeb.Endpoint]
 
     children =

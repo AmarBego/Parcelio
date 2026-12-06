@@ -63,7 +63,7 @@ Android remembers your server address. If the server connection, optional Cloudf
 
 **Expose Parcelio through HTTPS.** An ordinary TLS reverse proxy can serve Parcelio’s login directly. If you use Cloudflare Tunnel, put the `cloudflared` connector on Parcelio’s private Docker network. Parcelio follows its container address automatically. [Proxy and authentication setup](docs/self-hosting.md#connect-your-proxy-or-tunnel)
 
-Parcelio runs in a single container with SQLite and the bundled tracking engine. Images are available for Linux AMD64 and ARM64, including Raspberry Pis running a 64-bit OS and compatible NAS devices.
+Parcelio runs as an application container with SQLite plus an isolated carrier-scraper container. The scraper receives no account secrets or data volumes; when configured, it receives only its own bearer token. Images are available for Linux AMD64 and ARM64, including Raspberry Pis running a 64-bit OS and compatible NAS devices.
 
 Save this as `compose.yaml`. Set your HTTPS hostname and replace `PLEASE_CHANGE_ME` with the output of `openssl rand -hex 48`.
 
@@ -77,13 +77,38 @@ services:
     environment:
       PHX_HOST: parcelio.example.com
       SECRET_KEY_BASE: PLEASE_CHANGE_ME
+      SCRAPER_URL: http://scraper:8080
     volumes:
       - parcelio_data:/data
       - parcelio_backups:/backups
+    networks:
+      - default
+      - scraper_private
+
+  scraper:
+    image: ghcr.io/plhery/universal-parcel-scraper:0.1509.8@sha256:cce7728432ab12b411bf8dffe203f7eb51b4def2313bd7eb481beaeb8dc8ecf3
+    restart: unless-stopped
+    environment:
+      SCRAPER_PROVIDERS: ""
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 128
+    mem_limit: 512m
+    networks:
+      - scraper_private
+      - scraper_egress
 
 volumes:
   parcelio_data:
   parcelio_backups:
+
+networks:
+  scraper_private:
+    internal: true
+  scraper_egress:
 ```
 
 ```sh
@@ -122,4 +147,4 @@ Please report security vulnerabilities privately as described in [SECURITY.md](S
 
 Parcelio’s own code is licensed under the GNU Affero General Public License v3.0 only (`AGPL-3.0-only`). [License text](LICENSE)
 
-The image also ships Universal Parcel Scraper as a separate program. Its core uses PolyForm Noncommercial 1.0.0, and its carrier catalog and tracking-number patterns use `AGPL-3.0-only`. The default deployment is subject to the scraper’s noncommercial-use restriction. The image retains the upstream license files and notices. [Scraper source and terms](https://github.com/plhery/universal-parcel-scraper/tree/v0.1509.8) · [Upstream notices](https://github.com/plhery/universal-parcel-scraper/blob/v0.1509.8/NOTICE)
+The default Compose deployment runs Universal Parcel Scraper as an isolated service. Its core uses PolyForm Noncommercial 1.0.0, and its carrier catalog and tracking-number patterns use `AGPL-3.0-only`. The default deployment is subject to the scraper’s noncommercial-use restriction. [Scraper source and terms](https://github.com/plhery/universal-parcel-scraper/tree/v0.1509.8) · [Upstream notices](https://github.com/plhery/universal-parcel-scraper/blob/v0.1509.8/NOTICE)
