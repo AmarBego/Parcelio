@@ -1,15 +1,24 @@
 defmodule ParcelioWeb.AccessController do
   use ParcelioWeb, :controller
   alias Parcelio.Accounts.{Access, SignInPolicy}
-  alias ParcelioWeb.UserAuth
+  alias ParcelioWeb.{AuthAdmission, UserAuth}
 
   def maybe_login(
         %{method: "GET", path_info: ["users", "log-in"], assigns: %{current_scope: nil}} = conn,
         _
       ) do
-    if get_session(conn, :skip_access_login) == true or is_nil(Access.configuration()),
-      do: conn,
-      else: login(conn, :automatic)
+    with [_assertion] <- get_req_header(conn, "cf-access-jwt-assertion"),
+         false <- get_session(conn, :skip_access_login) == true,
+         {_, _} <- Access.configuration(),
+         {:ok, ref} <- AuthAdmission.checkout(:provider, conn.remote_ip, nil) do
+      try do
+        login(conn, :automatic)
+      after
+        AuthAdmission.release(ref)
+      end
+    else
+      _ -> conn
+    end
   end
 
   def maybe_login(conn, _), do: conn
