@@ -79,6 +79,23 @@ defmodule ParcelioWeb.MobileAPITest do
              api(token) |> get(~p"/api/v1/session") |> json_response(401)
   end
 
+  test "pairing credentials belong in the JSON body and a rejected request leaves the grant usable" do
+    scope = Accounts.Scope.for_user(user_fixture())
+    {verifier, challenge} = proof()
+    session = Accounts.generate_user_session_token(scope.user)
+    {:ok, code} = MobileDevices.approve(scope, challenge, session)
+    body = Jason.encode!(%{code: code, verifier: verifier})
+
+    for query <- [%{code: "redacted"}, %{verifier: "redacted"}] do
+      conn = build_conn() |> put_req_header("content-type", "application/json")
+      response = post(conn, ~p"/api/v1/session/exchange?#{query}", body)
+      assert %{"error" => "invalid_pairing"} = json_response(response, 401)
+    end
+
+    conn = build_conn() |> put_req_header("content-type", "application/json")
+    assert %{"token" => _} = post(conn, ~p"/api/v1/session/exchange", body) |> json_response(201)
+  end
+
   test "an older browser session must confirm the account password before approval" do
     user = user_fixture()
     old = DateTime.add(DateTime.utc_now(:second), -11, :minute)

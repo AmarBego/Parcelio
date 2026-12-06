@@ -5,13 +5,14 @@ defmodule ParcelioWeb.Mobile.SessionController do
   alias Parcelio.Notifications
   alias ParcelioWeb.Layouts
 
-  def exchange(conn, params) do
-    case MobileDevices.exchange(params["code"], params["verifier"]) do
-      {:ok, token} ->
-        conn |> put_status(:created) |> json(%{token: token})
-
-      {:error, :invalid_pairing} ->
-        conn |> put_status(:unauthorized) |> json(%{error: "invalid_pairing"})
+  def exchange(conn, _params) do
+    with false <-
+           Map.has_key?(conn.query_params, "code") or Map.has_key?(conn.query_params, "verifier"),
+         %{"code" => code, "verifier" => verifier} <- conn.body_params,
+         {:ok, token} <- MobileDevices.exchange(code, verifier) do
+      conn |> put_status(:created) |> json(%{token: token})
+    else
+      _ -> error(conn, :unauthorized, "invalid_pairing")
     end
   end
 
