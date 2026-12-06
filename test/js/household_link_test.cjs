@@ -55,14 +55,6 @@ test("a shared address waits for a valid code and submits only the sealed value"
   assert.deepEqual(replaced, [])
 })
 
-test("a legacy link clears its fragment and submits the sealed code", async () => {
-  const { start, form, replaced, openedCode } = await fixture("#" + code)
-  await start()
-  assert.deepEqual(replaced, [[null, "", path]])
-  assert.equal(form.submitted, true)
-  assert.equal(await openedCode(), code)
-})
-
 test("a complete invitation opens automatically and scrubs both parts before posting", async () => {
   const { start, form, entry, replaced, openedCode } = await fixture("?code_part=" + first + "#" + last)
   form.submit = function () {
@@ -76,7 +68,7 @@ test("a complete invitation opens automatically and scrubs both parts before pos
 })
 
 test("a stripped or malformed invitation offers manual entry without submitting a partial code", async () => {
-  for (const suffix of ["?code_part=" + first, "#" + last, "?code_part=oops#" + last, "?code_part=" + first + "#cut"]) {
+  for (const suffix of ["?code_part=" + first, "#" + last, "#" + code, "?code_part=oops#" + last, "?code_part=" + first + "#cut"]) {
     const { start, form, entry, input, message, replaced, openedCode } = await fixture(suffix)
     await start()
     assert.equal(form.submitted, undefined)

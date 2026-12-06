@@ -23,7 +23,6 @@ defmodule ParcelioWeb.UserLive.SettingsTest do
 
   test "settings and their deep links require authentication", %{conn: conn} do
     for path <- [
-          ~p"/users/settings",
           ~p"/settings",
           ~p"/settings/delivery-intelligence/connection"
         ] do

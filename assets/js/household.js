@@ -42,8 +42,8 @@ function pastedInvitation(value) {
 function codeInLink(url, invitation) {
   const fragment = url.hash.slice(1)
   const addressPart = invitation ? url.searchParams.get("code_part") : null
-  // Older links carry the whole code in their fragment.
-  if (addressPart === null) return fragment || null
+  if (!invitation) return fragment || null
+  if (addressPart === null) return fragment ? "" : null
   const half = /^[0-9a-f]{32}$/
   if (!half.test(addressPart) || !half.test(fragment)) return ""
 

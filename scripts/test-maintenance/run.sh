@@ -115,7 +115,7 @@ done
 "${target_stack[@]}" down --volumes
 echo "Fresh installation reached readiness and served PWA assets"
 
-"${source_stack[@]}" run --rm --no-deps -T app "$eval_path" eval "$fixture_eval" legacy < "$fixture_source"
+"${source_stack[@]}" run --rm --no-deps -T app "$eval_path" eval "$fixture_eval" pre_upgrade < "$fixture_source"
 cat > "$fixture/read-only.yaml" <<'YAML'
 services:
   app:

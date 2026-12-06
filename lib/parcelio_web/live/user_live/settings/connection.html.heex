@@ -189,7 +189,6 @@
     </div>
   </section>
 </div>
-
 <div :if={@intelligence.config.provider_selected} class="settings-surface settings-related">
   <.settings_section id="pause-external-assessments" title="Household availability">
     <p>Pause external processing for everyone. Local assessments remain available.</p>
@@ -200,23 +199,6 @@
       phx-click="disable-intelligence-provider"
     >
       Pause external assessments
-    </button>
-  </.settings_section>
-</div>
-
-<div :if={@intelligence.legacy_openai_key?} class="settings-surface settings-related">
-  <.settings_section id="legacy-openai-key" title="Move your saved OpenAI key">
-    <p>
-      This makes OpenAI available to the household using your previous model and usage limits. Each member still chooses whether to allow external processing for their own parcels.
-    </p>
-    <button
-      id="move-legacy-openai-key"
-      type="button"
-      class="button button-primary"
-      phx-click="move-legacy-openai-key"
-      data-confirm="Move your saved OpenAI credential to the shared household provider?"
-    >
-      Move key and enable household access
     </button>
   </.settings_section>
 </div>

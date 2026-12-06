@@ -65,8 +65,6 @@ defmodule Parcelio.DeliveryIntelligence do
           else: %{}
         ),
       usage: if(admin?, do: Usage.stats(config, now)),
-      legacy_openai_key?:
-        admin? and Settings.key_configured?(personal_configuration(user.id), :openai),
       tested?: not is_nil(config.verified_at),
       test_pending?: not is_nil(config.test_at) or future?(config.test_lease_until, now)
     }
@@ -233,41 +231,6 @@ defmodule Parcelio.DeliveryIntelligence do
         |> SharedProvider.bump(config, test_at: Tracking.now(), test_user_id: user.id)
       else
         false -> {:error, :configuration_changed}
-        error -> error
-      end
-    end)
-  end
-
-  def move_legacy_openai_key(%Scope{user: user} = scope) do
-    change_provider(scope, fn config ->
-      legacy = personal_configuration(user.id)
-
-      with false <- Settings.key_configured?(config, :openai),
-           {:ok, key} <- Settings.open(%{legacy | provider: :openai}),
-           {:ok, cipher} <- Settings.seal(0, key, :openai),
-           {:ok, _} <- Repo.update(change(legacy, key_ciphertext: nil)) do
-        config
-        |> change(
-          provider: :openai,
-          provider_selected: true,
-          key_ciphertext: cipher,
-          model:
-            if(legacy.provider == :openai,
-              do: legacy.model,
-              else: Settings.default_model(:openai)
-            ),
-          effort: legacy.effort,
-          input_price: legacy.input_price,
-          cached_price: legacy.cached_price,
-          output_price: legacy.output_price,
-          daily_limit: legacy.daily_limit,
-          monthly_limit: legacy.monthly_limit,
-          max_input_bytes: legacy.max_input_bytes,
-          max_output_tokens: legacy.max_output_tokens
-        )
-        |> SharedProvider.bump(config)
-      else
-        true -> {:error, :configuration_changed}
         error -> error
       end
     end)

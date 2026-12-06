@@ -44,7 +44,7 @@ defmodule ParcelioWeb.CarrierDirectoryControllerTest do
           "aliases" => ["Kuroneko"]
         },
         "ups" => %{"displayName" => "UPS", "selectable" => true},
-        "retired" => %{"displayName" => "Legacy", "selectable" => false}
+        "retired" => %{"displayName" => "Retired carrier", "selectable" => false}
       })
     end)
 

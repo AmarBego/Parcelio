@@ -49,17 +49,9 @@ defmodule Parcelio.Tracking.Schedule do
       end
 
     parcel.refresh_after
-    |> PollingPolicy.later(legacy_backoff_floor(parcel))
     |> PollingPolicy.later(success_floor)
     |> PollingPolicy.later(Cooldown.retry_at(carrier))
   end
-
-  # Existing failure rows kept the backoff deadline only in next_refresh_at.
-  defp legacy_backoff_floor(%{last_error: error, polling_interval_seconds: nil} = parcel)
-       when is_binary(error),
-       do: parcel.next_refresh_at
-
-  defp legacy_backoff_floor(_parcel), do: nil
 
   def scheduled_at(%{next_refresh_at: nil}), do: nil
 

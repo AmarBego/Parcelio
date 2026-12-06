@@ -215,7 +215,7 @@ defmodule ParcelioWeb.ParcelLive.ShowTest do
     assert has_element?(view, "#parcel-title", "Bicycle lights")
   end
 
-  test "the edit picker preserves a legacy ID, accepts a suggested carrier and can return to detection",
+  test "the edit picker preserves a retired carrier ID, accepts a suggestion and can return to detection",
        %{conn: conn, scope: scope} do
     parcel =
       parcel(scope, %{

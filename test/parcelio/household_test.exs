@@ -227,23 +227,20 @@ defmodule Parcelio.HouseholdTest do
     assert Tracking.counts(viewer, "mine").active == 1
   end
 
-  test "an old credential is dormant until moved and shared limits cover independent consents" do
+  test "shared provider permissions and limits cover independent consents" do
     admin = recent_administrator()
     member = member_scope()
     other = member_scope()
-    key = "sk-fixture-legacy-credential"
-    assert {:ok, encrypted} = Settings.seal(admin.user.id, key)
-    Repo.insert!(%Settings{user_id: admin.user.id, key_ciphertext: encrypted, daily_limit: 1})
+    key = "sk-fixture-shared-credential"
     refute DeliveryIntelligence.settings(member).key_configured?
-    assert {:error, :forbidden} = DeliveryIntelligence.move_legacy_openai_key(member)
     assert {:error, :forbidden} = DeliveryIntelligence.save_key(member, key)
 
     assert {:error, :forbidden} =
              DeliveryIntelligence.save_settings(member, %{"daily_limit" => 1000})
 
-    assert {:ok, _} = DeliveryIntelligence.move_legacy_openai_key(admin)
+    assert {:ok, _} = DeliveryIntelligence.save_key(admin, key)
+    assert {:ok, _} = DeliveryIntelligence.save_settings(admin, %{"daily_limit" => 1})
     assert Settings.open(SharedProvider.get()) == {:ok, key}
-    refute DeliveryIntelligence.personal_configuration(admin.user.id).key_ciphertext
     assert DeliveryIntelligence.settings(member).usage == nil
     assert DeliveryIntelligence.settings(member).config.key_ciphertext == nil
 

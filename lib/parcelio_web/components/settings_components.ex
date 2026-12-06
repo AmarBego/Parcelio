@@ -56,7 +56,6 @@ defmodule ParcelioWeb.SettingsComponents do
       Enum.find_value(accent_choices(), "Custom", fn {name, hex} -> if hex == color, do: name end)
 
   attr :action, :atom, required: true
-  attr :legacy_path?, :boolean, default: false
   attr :has_drafts?, :boolean, default: false
   slot :inner_block, required: true
 
@@ -74,7 +73,6 @@ defmodule ParcelioWeb.SettingsComponents do
       phx-hook={if(!@controller?, do: "SettingsPage")}
       data-page={@action}
       data-parent={@page.parent}
-      data-legacy={to_string(@legacy_path?)}
       data-has-drafts={to_string(@has_drafts?)}
     >
       <header class="settings-heading">

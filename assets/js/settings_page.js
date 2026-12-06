@@ -1,11 +1,3 @@
-const legacyDestinations = {
-  "#appearance": "/settings/appearance",
-  "#polling": "/settings/tracking",
-  "#delivery-intelligence": "/settings/delivery-intelligence",
-  "#notifications": "/settings/notifications",
-  "#account": "/settings/account",
-}
-
 function hasChanges(form) {
   if (form.dataset.dirty === "true") return true
   return Array.from(form.elements).some((field) => {
@@ -22,10 +14,6 @@ function hasChanges(form) {
 
 export const SettingsPage = {
   mounted() {
-    if (this.el.dataset.legacy === "true") {
-      window.location.replace(legacyDestinations[window.location.hash] || "/settings")
-      return
-    }
     this.page = this.el.dataset.page
     this.parent = this.el.dataset.parent
 

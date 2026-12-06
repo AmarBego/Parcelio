@@ -55,7 +55,7 @@ defmodule Parcelio.HouseholdMigrationTest do
        %{migrations: migrations} do
     now = DateTime.utc_now(:second)
     hash = Bcrypt.hash_pwd_salt("Existing household password")
-    insert_legacy_user("owner@example.com", hash, now)
+    insert_pre_household_user("owner@example.com", hash, now)
     token = :crypto.strong_rand_bytes(32)
 
     Repo.query!(
@@ -84,8 +84,8 @@ defmodule Parcelio.HouseholdMigrationTest do
     migrations: migrations
   } do
     now = DateTime.utc_now(:second)
-    insert_legacy_user("first@example.com", "old-hash", now)
-    insert_legacy_user("second@example.com", "other-hash", now)
+    insert_pre_household_user("first@example.com", "first-hash", now)
+    insert_pre_household_user("second@example.com", "second-hash", now)
     Ecto.Migrator.run(Repo, migrations, :up, all: true, log: false)
 
     assert Enum.all?(Repo.all(User), &(&1.role == :member))
@@ -209,7 +209,7 @@ defmodule Parcelio.HouseholdMigrationTest do
     |> Enum.sort()
   end
 
-  defp insert_legacy_user(email, hash, now) do
+  defp insert_pre_household_user(email, hash, now) do
     now = DateTime.to_naive(now)
 
     Repo.query!(

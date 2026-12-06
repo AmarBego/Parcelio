@@ -32,13 +32,12 @@ defmodule ParcelioWeb.UserLive.Settings do
        drafts: %{},
        dirty_pages: MapSet.new(),
        intelligence: nil,
-       legacy_path?: false,
        current_device_id: nil
      )}
   end
 
   @impl true
-  def handle_params(_params, uri, socket) do
+  def handle_params(_params, _uri, socket) do
     action = socket.assigns.live_action
     scope = socket.assigns.current_scope
 
@@ -51,8 +50,7 @@ defmodule ParcelioWeb.UserLive.Settings do
        socket
        |> assign(
          administrator?: administrator?,
-         page_title: settings_page(action).title,
-         legacy_path?: URI.parse(uri).path == "/users/settings"
+         page_title: settings_page(action).title
        )
        |> load_page(action, scope)
        |> load_editor()}
@@ -284,20 +282,6 @@ defmodule ParcelioWeb.UserLive.Settings do
 
       {:error, _} ->
         {:noreply, put_flash(socket, :error, "Could not save Delivery Intelligence settings.")}
-    end
-  end
-
-  def handle_event("move-legacy-openai-key", _, %{assigns: %{live_action: :connection}} = socket) do
-    case DeliveryIntelligence.move_legacy_openai_key(socket.assigns.current_scope) do
-      {:ok, _} ->
-        {:noreply,
-         socket
-         |> refresh_intelligence()
-         |> load_connection_form()
-         |> put_flash(:info, "OpenAI is available to household members who opt in.")}
-
-      {:error, reason} ->
-        {:noreply, put_flash(socket, :error, DeliveryIntelligence.message(reason))}
     end
   end
 

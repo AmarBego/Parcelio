@@ -100,7 +100,8 @@ internal data class PushAlert(val shipment: Long, val body: String, val tag: Str
             ) return PushAlert(0, data.body, data.tag)
             val id = shipmentPath.matchEntire(data.url)?.groupValues?.get(1)?.toLongOrNull() ?: return null
             if (!notificationTag.matches(data.tag) || data.body.isBlank() || data.body.length > 255) return null
-            return PushAlert(id, data.body, data.tag, data.title)
+            val title = data.title?.takeIf { it.isNotBlank() && it.length <= 120 } ?: return null
+            return PushAlert(id, data.body, data.tag, title)
         }
     }
 }

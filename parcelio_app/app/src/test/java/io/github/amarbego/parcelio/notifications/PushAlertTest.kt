@@ -6,18 +6,13 @@ import org.junit.Test
 
 class PushAlertTest {
     @Test
-    fun usesShipmentContextAndStillAcceptsLegacyPushMessages() {
+    fun usesShipmentContextAndRejectsIncompletePushMessages() {
         val alert = PushAlert.parse(
             """{"url":"/parcels/42","tag":"parcelio-8","body":"Delivered · Alpine Outfitters · Swiss Post","title":"Hiking boots"}""",
         )
         assertEquals("Hiking boots", alert?.displayTitle)
         assertEquals("Delivered · Alpine Outfitters · Swiss Post", alert?.body)
-        assertEquals(
-            PushAlert(42L, "A shipment has an update.", "parcelio-8"),
-            PushAlert.parse(
-                """{"url":"/parcels/42","tag":"parcelio-8","body":"A shipment has an update."}""",
-            ),
-        )
+        assertNull(PushAlert.parse("""{"url":"/parcels/42","tag":"parcelio-8","body":"A shipment has an update."}"""))
         assertEquals("Parcelio", alert?.copy(title = " ")?.displayTitle)
         assertEquals("Parcelio", alert?.copy(title = "a".repeat(121))?.displayTitle)
     }

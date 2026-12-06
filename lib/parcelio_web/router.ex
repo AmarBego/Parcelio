@@ -121,7 +121,6 @@ defmodule ParcelioWeb.Router do
       live "/parcels/:id/edit", ParcelLive.Show, :edit
       live "/delivered", ParcelLive.Index, :delivered
       live "/archived", ParcelLive.Index, :archived
-      live "/users/settings", UserLive.Settings, :overview
       live "/settings", UserLive.Settings, :overview
       live "/settings/appearance", UserLive.Settings, :appearance
       live "/settings/tracking", UserLive.Settings, :tracking

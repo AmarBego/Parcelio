@@ -5,7 +5,6 @@
 >
   <.settings_shell
     action={@live_action}
-    legacy_path?={@legacy_path?}
     has_drafts?={MapSet.size(@dirty_pages) > 0}
   >
     {render_page(assigns)}
