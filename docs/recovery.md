@@ -1,7 +1,30 @@
-# Disaster recovery runbook
+# Disaster recovery
 
-1. Keep the original data volume. If an upgrade stopped during migrations, run `docker compose run --rm --no-deps app /app/bin/parcelio-maintenance inspect` and record the protected recovery point in the startup journal.
-2. Find that point or the newest usable copy in the project’s `parcelio_backups` volume or your off-host repository. Keep the backup directory’s two files together. Read the recorded version, revision, and migration list from `manifest.json`.
-3. Find the original compatible release image and the original deployment secrets. `SECRET_KEY_BASE` is required to verify the authenticated manifest during restore and decrypt saved provider credentials. Preserve Web Push VAPID keys and any scraper token. Use a corrected release if the failed build cannot start against the original schema.
-4. Follow the [offline restore procedure](maintenance.md#restore-onto-a-new-host-or-into-a-new-volume) to verify and restore into an empty volume. A successful restore command has verified the checksum, SQLite integrity and schema and excluded old dispatch work. If the original image predates the maintenance command, [restore with a newer image before starting the original one](maintenance.md#roll-back-to-a-release-without-maintenance-commands).
-5. Check `/readyz` where available, sign in, spot-check private and shared parcels and confirm the expected provider settings. Point your proxy at the recovered deployment after those checks. Keep the failed volume and any newer recovery points until you have accounted for writes made after the backup.
+Use this checklist when Parcelio will not start. Do not modify or delete the old data volume while recovering.
+
+1. If startup mentions a failed migration, inspect its journal:
+
+   ```sh
+   docker compose run --rm --no-deps app /app/bin/parcelio-maintenance inspect
+   ```
+
+   Record the named `recovery_point`.
+
+2. Find that recovery point in `parcelio_backups` or in your off-host backup. Keep `database.sqlite3` and `manifest.json` together.
+
+3. Find a compatible Parcelio image. The manifest records the source version, revision, and migration list.
+
+4. Gather the original deployment secrets. `SECRET_KEY_BASE` is required. Also restore your VAPID keys and scraper token if you configured them.
+
+5. Restore into a new, empty volume by following [Restore onto a new host or into a new volume](maintenance.md#restore-onto-a-new-host-or-into-a-new-volume).
+
+6. Start the recovered deployment and check:
+
+   - `/readyz` returns success;
+   - you can sign in;
+   - private and shared parcels look correct;
+   - provider and notification settings are present.
+
+7. Point the proxy at the recovered deployment only after those checks pass.
+
+Keep the failed volume and newer backups until you have accounted for any changes made after the restored recovery point.

@@ -1,31 +1,60 @@
 # Maintenance design
 
-## Database and locking
+This document explains the backup and recovery model. The practical commands live in the [maintenance guide](../maintenance.md).
 
-Parcelio uses one release process per writable SQLite volume. The release launcher holds a Linux `flock` for its lifetime. Offline restore uses the same lock. A separate lock serializes backup publication and retention so ordinary writers can stay online. This relies on a local filesystem with working advisory locks, atomic rename, hard links and directory synchronization.
+## Database ownership
 
-Ecto SQLite uses WAL and enables foreign keys. The SQLite adapter does not currently expose the incremental Online Backup API. Parcelio uses `VACUUM INTO` to produce consistent standalone snapshots without copying live WAL files. Backups use a separate read-only connection and a bounded release worker. A long WAL read can delay checkpoints and consume extra disk space. [SQLite Online Backup API](https://www.sqlite.org/backup.html) · [VACUUM INTO](https://www.sqlite.org/lang_vacuum.html) · [WAL](https://www.sqlite.org/wal.html)
+Only one Parcelio release process may write to a SQLite data volume. The release launcher holds a Linux file lock for its lifetime. Offline restore uses the same lock.
 
-## Recovery points and durability
+Backup publication and retention use a second lock. This lets normal database writes continue while preventing two maintenance operations from changing the backup store at once.
 
-A recovery point is a directory containing a standalone SQLite database and a versioned JSON manifest. SHA-256 checks the contents, SQLite checks the database and foreign keys, and a scoped HMAC authenticates the manifest using the deployment secret. The directory format works directly with tools such as Restic, Borg or Kopia. The application syncs the staged files and directory, renames the directory on the backup filesystem and syncs its parent. Retention chooses daily, weekly and monthly buckets only after a successful publication and keeps protected upgrade points outside those buckets. A shared lock on the backup volume lets an off-host tool stage a stable copy. [Off-host staging procedure](../maintenance.md#coordinate-off-host-copies-with-retention) · [Linux filesystem durability](https://man7.org/linux/man-pages/man2/fsync.2.html) · [Restic retention](https://restic.readthedocs.io/en/stable/060_forget.html)
+The data and backup volumes must be local filesystems with working file locks, atomic rename, hard links, and directory sync.
 
-The separate backup volume protects against loss of the application data volume. Recovery after loss of the host requires an off-host copy.
+## Creating a recovery point
 
-## Migrations and compatibility
+SQLite runs in WAL mode with foreign keys enabled. Parcelio uses `VACUUM INTO` from a separate read-only connection to create a standalone snapshot. It does not copy the live database and WAL files as a set.
 
-Ecto SQLite supports DDL transactions, but its migration lock callback simply invokes the migration. A batch can have committed earlier migrations before a later migration fails. Parcelio inspects the migration ledger before starting its web server or workers, checks that it is a prefix of the release’s migration set, and verifies a protected snapshot before starting an upgrade. A synced journal outside SQLite records the recovery point and the migration in progress. A failed or interrupted batch blocks startup until an operator restores into a different volume. Swapping back to an older binary can only work if its schema and application version are compatible. Docker and Portainer remain responsible for image changes. [Ecto migration behavior](https://ecto-sql.hexdocs.pm/Ecto.Adapter.Migration.html) · [Compose readiness](https://docs.docker.com/compose/how-tos/startup-order/)
+A recovery point contains:
 
-The GHCR workflow labels the version and source revision. The release also embeds its revision in recovery metadata. Keep the published image digest for incident recovery. The workflow runs the recovery suites on native Linux AMD64 and ARM64 runners before publishing one version tag that contains both images. Additional attestations, signed releases, and unattended updates are outside the verified deployment path. [Docker multi-platform builds](https://docs.docker.com/build/building/multi-platform/) · [Docker provenance and SBOM](https://docs.docker.com/build/metadata/attestations/)
+- the SQLite snapshot;
+- a versioned JSON manifest;
+- a SHA-256 checksum;
+- an HMAC made with the deployment secret.
 
-## Restore and isolation
+Before publication, Parcelio checks the database, foreign keys, checksum, and manifest. It syncs the staged files, renames the complete directory into place, and syncs the parent directory.
 
-Recovery validates the two backup files in isolation, checks the restored migration list against the selected release, and stages a new database on the target volume. It publishes only into an empty database location so the former installation stays intact. Recovery invalidates sessions and one-time links and clears historical dispatch work before the database becomes live. Future tracking and new assessments can resume under the configured policies. [Litestream restore](https://litestream.io/reference/restore/)
+Daily, weekly, and monthly retention runs only after a successful backup. Pre-upgrade recovery points are kept separately. An off-host backup tool can take a shared lock while copying a complete point to staging.
 
-The supported restore requires the original `SECRET_KEY_BASE` to authenticate the manifest and decrypt provider credentials. Store deployment secrets separately from the backups. Off-host tools can encrypt the recovery directory under independent recovery keys. [GitLab recovery requirements](https://docs.gitlab.com/administration/backup_restore/restore_gitlab/)
+The backup volume protects against loss of the data volume. It does not protect against loss of the whole host; that requires an off-host copy.
 
-The [operator recovery drill](../maintenance.md#boot-an-isolated-recovery-drill) boots the restored app with loopback-only networking so it can answer readiness checks without reaching carriers, push services or paid APIs. [Docker none network driver](https://docs.docker.com/engine/network/drivers/none/)
+## Migrations
+
+A migration batch can fail after an earlier migration has committed. Parcelio therefore checks the migration history before starting the web server or workers.
+
+Before applying pending migrations, it:
+
+1. confirms the database history is a valid prefix of the release history;
+2. creates and verifies a protected recovery point;
+3. writes a journal outside SQLite with the recovery point and current migration.
+
+If the batch is interrupted, the next startup stops and asks the operator to recover into another volume. Starting an older image against the migrated volume is not a rollback.
+
+Release images record their version and source revision. The recovery manifest records both when available. Keep the image tag or digest with off-host backups.
+
+## Restore
+
+Restore verifies the backup before touching the destination. It checks the manifest, checksum, SQLite integrity, foreign keys, and migration compatibility.
+
+The restored database is staged and then published only to an empty target. The old installation remains untouched.
+
+Before the restored database becomes live, Parcelio invalidates sessions and one-time links and clears queued work that should not be replayed. Future tracking and notification work starts normally.
+
+The original `SECRET_KEY_BASE` is required to authenticate the manifest and decrypt provider credentials. Store it separately from the recovery point.
+
+An isolated recovery drill starts the restored app without external network access. This prevents it from contacting carriers, push services, or paid APIs while an operator inspects the data.
 
 ## Verification
 
-The image workflow runs disposable Docker projects to test recovery and inject failures before publishing. The suites send `SIGKILL` at SQLite, filesystem and migration boundaries and inspect the resulting on-disk state. The same loopback-only override used for the operator drill isolates restored apps in the suites. Docker process termination leaves the host kernel and its page cache running, so host power loss requires separate testing. [Results and reproduction commands](recovery-verification.md)
+Release checks exercise backup, restore, retention, and interrupted migrations in disposable Docker projects. They stop processes at selected SQLite and filesystem boundaries and inspect the resulting state.
+
+These tests cover process failure on a running host. They do not simulate loss of the host kernel, storage controller, or power. See [Recovery verification](recovery-verification.md) for the recorded results and reproduction commands.

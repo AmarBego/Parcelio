@@ -1,8 +1,12 @@
 # Mobile compatibility
 
-Android and the server ship independently. A release version tells you what is installed. It does not decide if a connection works.
+The Android app and server are released separately. Compatibility depends on their shared API, not matching version numbers.
 
-`GET /api/compatibility` is a stable JSON endpoint outside the numbered APIs. It returns no household information, requires no device token, and keeps any existing reverse-proxy access policy in effect. It is safe to call before pairing. The server sends `Cache-Control: private, no-store`.
+## Compatibility endpoint
+
+Android checks `GET /api/compatibility` before pairing and during normal refreshes. The endpoint is public but remains behind any reverse-proxy access policy. It returns no household data.
+
+Example:
 
 ```json
 {
@@ -14,17 +18,29 @@ Android and the server ship independently. A release version tells you what is i
 }
 ```
 
-- Keep this route available even if a numbered API is retired. Add fields without changing the meaning or type of existing ones. Clients ignore fields and feature names they do not recognize.
-- `api_versions` lists the complete numbered APIs the server supports. Compatible additions belong in the existing API. Introduce a new number for breaking changes and keep the previous API available during the transition when possible.
-- Give optional features stable names and positive integer revisions. A missing feature is unsupported. The presence of `android_push` means the server can register Android devices, not that the operator has configured Web Push. The paired session still reports whether push is configured.
-- The optional build fields are Android's integer `versionCode` values. Leave them unset for ordinary releases. Set a recommendation only when an older client would miss an advertised feature. Require a newer build only when the current client cannot safely use the server. These are compatibility hints, not authorization rules. APKs published before this endpoint do not read them.
+Rules for changing this response:
 
-Android checks on connection, after proxy sign-in when needed, and when refreshing the shipment overview. A `404` on the compatibility route falls back to the original v1 API and its known features. A proxy sign-in challenge is not treated as a legacy server or a compatibility failure. An incompatible server does not revoke a saved device session. The corresponding app and server versions are available in Settings when the server reports them.
+- Add fields without changing existing field types or meanings.
+- Keep old numbered APIs available during a breaking transition when possible.
+- Give optional features stable names and positive integer revisions.
+- Use Android `versionCode` values for the optional build fields.
+- Set a minimum build only when an older app cannot use the server safely.
 
-To finish pairing, send `code` and `verifier` in the JSON body of `POST /api/v1/session/exchange`. The server rejects either field in the URL query, where it could be recorded in access logs.
+Clients ignore fields and features they do not recognize. If the endpoint returns `404`, Android falls back to the original v1 API. An incompatible response does not erase the saved device connection.
 
-`android_alert_polling` enables the authenticated `GET /api/v1/notifications` feed. A request without an `after` cursor returns an empty batch and the current cursor. Later requests pass that cursor to get only newer alerts. The response has a `cursor` and an `alerts` array with `id`, `parcel_id`, `body` and an optional shipment `title`. Older apps can ignore the title. Parcelio considers at most the 100 most recent eligible events from the last 24 hours and sends at most one alert per parcel in a batch. Preferences and parcel visibility are checked when the feed is read.
+## Pairing
 
-Servers advertising `shared_pickup: 1` return an optional `pickup` object on the parcel detail response. Household members can use PUT or DELETE on `/api/v1/parcels/:id/pickup-claim` to claim or release their own pickup. A competing claim returns 409. Pickup codes are available on the authenticated detail response.
+Finish pairing with `POST /api/v1/session/exchange`. Send `code` and `verifier` in the JSON body. The server rejects them in the URL query so they do not appear in access logs.
 
-The current v1 API advertises `parcel_lookup`, `split_orders`, `household_follow_ups` and `return_receipts` independently. A device token scopes parcel lookups, follow-ups and receipt access to its household member. Reminder polling uses its own cursor. An initial request establishes the baseline, and later requests return eligible reminders for that member.
+## Current feature flags
+
+| Flag | Meaning |
+| --- | --- |
+| `android_alert_polling` | Enables `GET /api/v1/notifications`. The first request establishes a cursor; later requests return only newer alerts. |
+| `shared_pickup` | Adds pickup details and household pickup claims. A competing claim returns `409`. |
+| `parcel_lookup` | Matches shared text against parcels visible to the signed-in member. |
+| `split_orders` | Enables grouped boxes and order progress. |
+| `household_follow_ups` | Enables dispatch, collection, recipient, and refund reminders. |
+| `return_receipts` | Enables return handover dates and receipt access. |
+
+Every authenticated response is still limited to the paired member’s account and parcel visibility.

@@ -1,25 +1,27 @@
 # Security
 
-## Reporting a vulnerability
+## Report a vulnerability
 
-Use [private vulnerability reporting](https://github.com/AmarBego/Parcelio/security/advisories/new) to report security issues affecting Parcelio's server or Android client.
+Please use [GitHub’s private vulnerability form](https://github.com/AmarBego/Parcelio/security/advisories/new).
 
-Include:
+Tell us:
 
-- The affected Parcelio version.
-- The impact of the vulnerability.
-- Steps to reproduce it using test data.
+- which Parcelio version is affected;
+- what an attacker could do;
+- how to reproduce the problem with test data.
 
-Do not include passwords, API keys, authentication tokens, real tracking numbers, or private household information.
+Do not send passwords, tokens, API keys, real tracking numbers, or private household information.
 
-Please keep vulnerability details out of public issues until a fix is available.
+Keep the details out of public issues until a fix is available. If private reporting is unavailable, open a public issue asking for a private contact method without describing the vulnerability.
 
-If private reporting is unavailable, open an issue requesting a private contact method without disclosing the vulnerability.
+## Secure deployment
 
-## Deployment
+Put Parcelio behind HTTPS and keep the application port private. Only the trusted proxy or tunnel should reach port 4000.
 
-Parcelio is designed for self-hosted households. Terminate public HTTPS at a trusted reverse proxy and restrict direct access to the application port. Parcelio enforces its own browser and Android authentication. Operators can also require MFA at a configured OpenID provider or add an identity gateway. [Self-hosting guide](docs/self-hosting.md) · [Account sign-in policy](docs/single-sign-on.md#require-provider-sign-in-for-selected-accounts)
+Parcelio provides its own browser and Android authentication. You may also require MFA through OpenID Connect or put an identity gateway such as Cloudflare Access in front of it.
 
-## Upstream dependencies
+See [Self-hosting](docs/self-hosting.md) and [Single sign-on](docs/single-sign-on.md).
 
-For vulnerabilities specific to an upstream dependency, report them to its maintainers. If the vulnerability also affects Parcelio's deployment or integration, report it here as well.
+## Dependencies
+
+Report an upstream-only problem to the upstream project. If the way Parcelio uses that dependency is also vulnerable, report it here too.

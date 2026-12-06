@@ -1,61 +1,103 @@
 # Parcelio for Android
 
-Get the official signed APK from [GitHub Releases](https://github.com/AmarBego/Parcelio/releases/latest). GitHub Actions builds and signs it on version tags. Install official APKs over previous official releases to keep your connection and settings.
+Parcelio for Android connects to your own Parcelio server. It is not a standalone tracking service.
 
-In **Settings → App & server**, tap **Check for updates**. If a newer signed Android release is available, tap **Download** to get its APK. Otherwise, the app shows that your installed version is up to date. Android asks before installing the download.
+Download the signed APK from [GitHub Releases](https://github.com/AmarBego/Parcelio/releases/latest). Official releases install over earlier official releases without losing the saved connection.
 
-Native companion for a self-hosted Parcelio instance. Browse active, delivered, and archived shipments, read carrier scans, add private or shared shipments, and request tracking refreshes.
+The app can:
 
-Share a tracking link or selected text into Parcelio from Android’s share menu. Review the number in **Add parcel** and choose whether to share it with the household.
+- browse, add, refresh, and share parcels;
+- accept tracking links and delivery messages from Android’s share menu;
+- keep pickup codes available offline;
+- manage split orders, returns, and household follow-ups;
+- attach a return receipt from Photos;
+- send background alerts without Firebase.
 
-## Household tools
-
-Share a delivery text to see whether its number matches one of your private or shared parcels. Open a match for the latest scan and the carrier’s tracking page. Select several numbers from one message to track a split order. **Share delivery update** previews the text that will go to another app.
-
-**Order follow-ups** covers orders awaiting dispatch, requests to receive a private delivery, collection deadlines and refund reminders. A return’s detail page links back to the original purchase. Share a receipt from Photos or attach one from the return. Choose where to keep the photo. The phone-only option records the handover date on the return when connected.
-
-On a parcel you own, **Save for offline pickup** keeps the pickup code and collection point encrypted on this phone. Open **Saved pickup codes** in airplane mode. A card expires at the earlier of the end of its collection date in the phone’s time zone and seven days after saving. Sign-out clears it, and syncing a parcel that has been collected removes it.
+Use **Settings → App & server → Check for updates** to check the installed app and connected server.
 
 ## Connect
 
-Use a Parcelio server built from a revision that includes the Android API. The app shows an error if the configured server predates the API.
+The easiest method starts in the Parcelio web app:
 
-1. Open **Settings → Devices → Connect my phone** in the web app. Scan the code with Parcelio on Android, or use **Open this server in Parcelio** on the same phone. You can also enter the instance’s HTTPS address yourself. Confirm the hostname.
-2. Read the device code on the phone and continue to the browser. Sign in to Parcelio, check the displayed account and matching device code, then approve the connection.
-3. Select **Open Parcelio for Android** on the approval page.
+1. Open **Settings → Devices → Connect a phone**.
+2. Scan the QR code with Parcelio on Android. On the same phone, use **Open this server in Parcelio** instead.
+3. Confirm the hostname shown by Android.
+4. Check that the device code matches in the app and browser.
+5. Approve the account and select **Open Parcelio for Android**.
 
-Each connection belongs to one household member and expires after 90 days. Sign in again to pair a device when its session expires. Disconnect removes the account from the phone even when your server is offline. If the phone could not contact the server, revoke its session from a browser. To revoke a lost device, open the web app and go to **Settings → Devices → Manage Android sessions**.
+You can also enter the server’s HTTPS address manually.
 
-### Cloudflare Access
+Each phone connection belongs to one household member and lasts 90 days. Pair again after it expires.
 
-For a Cloudflare Access-protected hostname, enable Managed OAuth and dynamic client registration on the Access application. Add the exact callback shown in **Cloudflare setup help** to **Allowed redirect URIs**. It is `io.github.amarbego.parcelio:/access` when the authorization server supplies its issuer in the callback. Otherwise the app appends a per-issuer suffix to that URI. Older registrations are renewed on the next browser sign-in. Keep the existing Access policies and the Parcelio sign-in. The Android app opens the browser for Access and then for Parcelio device approval. [Cloudflare Managed OAuth](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/managed-oauth/)
+**Disconnect** always removes the account from the phone. If the server was offline, also revoke the old device under **Settings → Devices → Manage Android sessions** when the server returns. Use the same page to revoke a lost phone.
 
-The stock Android app uses a private URI scheme so it can connect to independently hosted Parcelio domains. Android can offer another installed app that declares that scheme. Choose Parcelio when returning from the browser. Redeeming either authorization code requires the verifier held by the initiating app. A custom distribution with a fixed callback domain can use verified HTTPS App Links by associating its signing certificate and domain. [Android App Links](https://developer.android.com/training/app-links/about)
+## Cloudflare Access
 
-In the Access application editor, open **Additional settings** and select **OAuth** to jump to **Managed OAuth**. If registration fails, tap **Cloudflare setup help** in Parcelio to see the dashboard steps and copy the callback. Dashboard steps updated 2 December 2026.
+If the Parcelio hostname is behind Cloudflare Access:
 
-[Parcelio single sign-on](../docs/single-sign-on.md) is optional and does not replace the Access session.
+1. Enable Managed OAuth and dynamic client registration on the Access application.
+2. In Android, open **Cloudflare setup help**.
+3. Copy the exact callback shown there into **Allowed redirect URIs** in Cloudflare.
 
-### Notifications
+The usual callback is:
 
-Open **Settings → Shipment notifications** in the Android app. Choose one delivery mode per phone and allow notifications when Android prompts you.
+```text
+io.github.amarbego.parcelio:/access
+```
 
-- **Background checks** need no distributor, Firebase, or Web Push configuration. Android schedules a check every 15 minutes, but may run it later while the phone is idle or Parcelio is battery-restricted. Force-stopping Parcelio pauses checks until you open it again. **Last automatic check** in the app distinguishes scheduled checks from opening the app or tapping **Check now**. The mode won't replay alerts from before it was enabled.
-- **UnifiedPush** requires [Web Push on the server](../docs/web-push.md) and a [UnifiedPush distributor](https://unifiedpush.org/users/distributors/) on the phone. Choose the distributor under **Shipment notifications**.
+Some Access configurations need a callback with an issuer-specific suffix. Always use the value shown by the app.
 
-If the distributor uses a host outside Parcelio’s built-in push hosts, add its endpoint hostname to `WEB_PUSH_EXTRA_HOSTS` on the server. Use exact hostnames separated by commas. Parcelio uses the same notification preferences for web and Android delivery.
+In the Access application editor, **Additional settings → OAuth** opens the Managed OAuth settings. Keep the existing Access policy and Parcelio sign-in. Android first signs in through Access, then asks the user to approve the Parcelio device.
 
-## Build
+The stock app uses a private callback scheme so it can connect to any self-hosted domain. Android may offer another installed app that claims the same scheme; choose Parcelio. PKCE prevents another app from redeeming the intercepted code without the verifier held by Parcelio.
 
-Use JDK 17 and install Android SDK Platform 36 and Build Tools 36.0.0. Open this directory in Android Studio or run the Gradle wrapper from here.
+Parcelio’s own [OpenID Connect sign-in](../docs/single-sign-on.md) is separate from Cloudflare Access.
+
+## Notifications
+
+Open **Settings → Shipment notifications** and choose one delivery method.
+
+### Background checks
+
+Android asks your Parcelio server for alerts about every 15 minutes. This needs no distributor, Firebase, or Web Push setup.
+
+Android may delay work while the phone is idle or Parcelio is battery-restricted. Force-stopping the app pauses checks until you open it again. **Last automatic check** shows when scheduled work last ran.
+
+### UnifiedPush
+
+UnifiedPush can deliver alerts sooner. It needs:
+
+- [Web Push configured on the server](../docs/web-push.md);
+- a UnifiedPush distributor installed on the phone.
+
+Choose the distributor under **Shipment notifications**.
+
+If its endpoint uses a hostname Parcelio does not already allow, add that exact hostname to `WEB_PUSH_EXTRA_HOSTS` on the server. Separate multiple names with commas.
+
+## Offline pickup codes
+
+On a parcel you own, choose **Save for offline pickup**. The app encrypts the code and collection point on this phone.
+
+Open **Saved pickup codes** from the overview, even in airplane mode. The saved card is removed when:
+
+- its collection date ends;
+- seven days pass;
+- you sign out;
+- a later sync confirms collection.
+
+## Build the app
+
+Install JDK 17, Android SDK Platform 36, and Build Tools 36.0.0. Open this directory in Android Studio or use the Gradle wrapper:
 
 ```sh
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-The debug APK is at `app/build/outputs/apk/debug/app-debug.apk`. For emulator testing, the debug app also accepts `http://localhost` through `adb reverse`, or the emulator host address at `http://10.0.2.2`. Release builds use HTTPS.
+The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
-To make a release APK, build and sign it with your Android release keystore.
+For emulator development, the debug build accepts `http://localhost` through `adb reverse` and `http://10.0.2.2`. Release builds require HTTPS.
+
+To build and sign a release APK:
 
 ```sh
 ./gradlew :app:assembleRelease
@@ -64,4 +106,4 @@ To make a release APK, build and sign it with your Android release keystore.
 "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose parcelio.apk
 ```
 
-Keep the signing key to install updates over existing copies of the app. The Android build is independent of the Parcelio container build.
+Keep the signing key. Android requires the same key to install future updates over the existing app.
