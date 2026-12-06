@@ -11,7 +11,7 @@ defmodule ParcelioWeb.UserLive.Settings do
   alias Parcelio.DeliveryIntelligence.{Client, Context}
   alias Parcelio.DeliveryIntelligence.Settings, as: IntelligenceSettings
   alias Parcelio.Tracking.Time, as: ParcelTime
-  alias Parcelio.Tracking.Schedule
+  alias Parcelio.Tracking.{Engine, Schedule}
   alias ParcelioWeb.DeliveryCredentialController
 
   embed_templates "settings/*"
@@ -65,6 +65,7 @@ defmodule ParcelioWeb.UserLive.Settings do
     |> assign(
       maintenance_warning: maintenance && maintenance.warning,
       tracking_mode: if(socket.assigns.administrator?, do: Schedule.mode(scope.user)),
+      tracking_status: if(socket.assigns.administrator?, do: Engine.status()),
       preference_count:
         Enum.count(Notifications.kinds(), fn {_, key} ->
           scope.user.notification_preferences[key] == true
@@ -120,6 +121,13 @@ defmodule ParcelioWeb.UserLive.Settings do
     do: refresh_intelligence(socket)
 
   defp load_page(socket, _action, _scope), do: socket
+
+  defp tracking_status_description(%{state: :ready}), do: "Carrier tracking ready"
+
+  defp tracking_status_description(%{state: :unavailable}),
+    do: "Carrier tracking is retrying automatically"
+
+  defp tracking_status_description(_), do: "Carrier tracking is starting"
 
   @impl true
   def handle_event(

@@ -26,6 +26,11 @@ defmodule Parcelio.Application do
   end
 
   defp start_supervisor do
+    case Parcelio.Tracking.Engine.load_bundled_catalog() do
+      :ok -> :ok
+      _ -> Logger.warning("The bundled carrier directory could not be loaded.")
+    end
+
     children = [
       ParcelioWeb.Telemetry,
       Parcelio.Repo,

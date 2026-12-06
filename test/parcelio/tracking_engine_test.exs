@@ -6,8 +6,40 @@ defmodule Parcelio.TrackingEngineTest do
 
   setup do
     previous = Req.default_options()
+    status_key = {Engine, :status}
+    catalog_key = {Engine, :catalog}
+    previous_status = :persistent_term.get(status_key, nil)
+    previous_catalog = :persistent_term.get(catalog_key, nil)
+    :persistent_term.erase(status_key)
     Req.default_options(plug: {Req.Test, __MODULE__})
-    on_exit(fn -> Req.default_options(previous) end)
+
+    on_exit(fn ->
+      Req.default_options(previous)
+
+      if previous_status,
+        do: :persistent_term.put(status_key, previous_status),
+        else: :persistent_term.erase(status_key)
+
+      if previous_catalog,
+        do: :persistent_term.put(catalog_key, previous_catalog),
+        else: :persistent_term.erase(catalog_key)
+    end)
+  end
+
+  test "reports whether the tracking engine can refresh its carrier directory" do
+    Req.Test.expect(__MODULE__, fn conn ->
+      Req.Test.json(conn, %{"ups" => %{"displayName" => "UPS", "selectable" => true}})
+    end)
+
+    assert Engine.status().state == :starting
+    assert :ok = Engine.load_catalog()
+
+    assert %{state: :ready, checked_at: %DateTime{}, last_success_at: %DateTime{}} =
+             Engine.status()
+
+    Req.Test.expect(__MODULE__, fn conn -> send_resp(conn, 503, "unavailable") end)
+    assert {:error, _} = Engine.load_catalog()
+    assert %{state: :unavailable, last_success_at: %DateTime{}} = Engine.status()
   end
 
   test "ambiguous detection leaves the choice to the account" do

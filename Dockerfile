@@ -1,4 +1,8 @@
 # syntax=docker/dockerfile:1
+FROM ghcr.io/plhery/universal-parcel-scraper:0.1509.8@sha256:cce7728432ab12b411bf8dffe203f7eb51b4def2313bd7eb481beaeb8dc8ecf3 AS tracking-data
+
+RUN node dist/cli/index.js carriers > /carrier-catalog.json
+
 FROM elixir:1.20.5-otp-29-slim AS build
 
 RUN apt-get update \
@@ -18,6 +22,7 @@ RUN mix assets.setup
 COPY lib lib
 COPY assets assets
 COPY priv priv
+COPY --from=tracking-data /carrier-catalog.json priv/carrier-catalog.json
 RUN mix assets.deploy
 COPY config/runtime.exs config/
 COPY rel rel

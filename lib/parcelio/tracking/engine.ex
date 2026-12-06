@@ -1,6 +1,9 @@
 defmodule Parcelio.Tracking.Engine do
   @moduledoc "HTTP client for the pinned Universal Parcel Scraper sidecar."
 
+  @catalog_key {__MODULE__, :catalog}
+  @status_key {__MODULE__, :status}
+
   @swiss %{
     "displayName" => "Swiss Post",
     "selectable" => true,
@@ -8,7 +11,15 @@ defmodule Parcelio.Tracking.Engine do
       "https://www.post.ch/swisspost-tracking?formattedParcelCodes={trackingNumber}"
   }
 
-  defp cached_catalog, do: :persistent_term.get({__MODULE__, :catalog}, %{"swiss-post" => @swiss})
+  defp cached_catalog, do: :persistent_term.get(@catalog_key, %{"swiss-post" => @swiss})
+
+  def status do
+    :persistent_term.get(@status_key, %{
+      state: :starting,
+      checked_at: nil,
+      last_success_at: nil
+    })
+  end
 
   def catalog do
     case cached_catalog() do
@@ -26,9 +37,19 @@ defmodule Parcelio.Tracking.Engine do
   end
 
   def load_catalog do
-    with {:ok, carriers, _} <- request(:get, "/v1/carriers", receive_timeout: 5_000) do
-      store_catalog(carriers)
-    end
+    result =
+      with {:ok, carriers, _} <- request(:get, "/v1/carriers", receive_timeout: 5_000) do
+        store_catalog(carriers)
+      end
+
+    record_status(result)
+    result
+  end
+
+  def load_bundled_catalog do
+    :parcelio
+    |> Application.app_dir("priv/carrier-catalog.json")
+    |> load_catalog_file()
   end
 
   def load_catalog_file(path) do
@@ -63,12 +84,26 @@ defmodule Parcelio.Tracking.Engine do
     else
       json = Jason.encode!(rows)
       digest = :crypto.hash(:sha256, json) |> Base.url_encode64(padding: false)
-      :persistent_term.put({__MODULE__, :catalog}, {carriers, {~s(W/"#{digest}"), json}})
+      :persistent_term.put(@catalog_key, {carriers, {~s(W/"#{digest}"), json}})
       :ok
     end
   end
 
   defp store_catalog(_), do: :error
+
+  defp record_status(result) do
+    now = DateTime.utc_now(:second)
+    previous = status()
+
+    value =
+      if result == :ok do
+        %{state: :ready, checked_at: now, last_success_at: now}
+      else
+        %{state: :unavailable, checked_at: now, last_success_at: previous.last_success_at}
+      end
+
+    :persistent_term.put(@status_key, value)
+  end
 
   def carrier_url(carrier, number) do
     entry = Map.get(catalog(), carrier, %{})

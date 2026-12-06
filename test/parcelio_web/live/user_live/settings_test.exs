@@ -46,6 +46,7 @@ defmodule ParcelioWeb.UserLive.SettingsTest do
 
     assert has_element?(view, "#settings-preferences-group #settings-overview-notifications")
     assert has_element?(view, "#settings-household-group #settings-overview-tracking")
+    assert has_element?(view, "#settings-overview-tracking .settings-description")
     refute has_element?(view, "#password-form")
     refute has_element?(view, "#delivery-api-key")
 
