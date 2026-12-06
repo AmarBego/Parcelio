@@ -352,6 +352,38 @@ defmodule ParcelioWeb.OIDCControllerTest do
     refute OIDC.identity(context.scope)
   end
 
+  test "signing in again cancels a pending identity link for the same account", context do
+    enable(context.scope)
+    stub_provider()
+
+    link =
+      build_conn()
+      |> log_in_user(context.member)
+      |> post(~p"/auth/oidc/link", %{"identity" => %{"password" => valid_user_password()}})
+
+    params = authorization_params(link)
+
+    Req.Test.stub(__MODULE__, fn _ ->
+      flunk("Session changes must cancel the provider exchange")
+    end)
+
+    original = get_session(link, :user_token)
+    replacement = Parcelio.Accounts.generate_user_session_token(context.member)
+
+    callback =
+      build_conn()
+      |> init_test_session(%{
+        oidc_browser: get_session(link, :oidc_browser),
+        user_token: replacement
+      })
+      |> get(~p"/auth/oidc/callback", code: "provider-code", state: params["state"])
+
+    assert redirected_to(callback) == ~p"/settings/account"
+    assert Parcelio.Accounts.get_user_by_session_token(original)
+    assert get_session(callback, :user_token) == replacement
+    refute OIDC.identity(Scope.for_user(context.member))
+  end
+
   test "concurrent tabs retain separate single-use callbacks bound to their originating browser" do
     a = %{state: Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false)}
     b = %{state: Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false)}

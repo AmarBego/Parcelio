@@ -128,7 +128,7 @@ defmodule ParcelioWeb.OIDCController do
     scope = conn.assigns.current_scope
 
     with %{mode: mode} <- attempt,
-         true <- appropriate_session?(scope, mode),
+         true <- appropriate_session?(scope, attempt, get_session(conn, :user_token)),
          %OIDC.Settings{} = config <- OIDC.enabled_settings(),
          {:ok, subject, authenticated_at, acr} <-
            OIDC.finish_login(config, attempt, callback_url(), params) do
@@ -143,10 +143,13 @@ defmodule ParcelioWeb.OIDCController do
     end
   end
 
-  defp appropriate_session?(nil, :login), do: true
-  defp appropriate_session?(%{user: %{id: id}}, {:link, id}), do: true
-  defp appropriate_session?(%{user: %{id: id}}, {:reauth, id}), do: true
-  defp appropriate_session?(_, _), do: false
+  defp appropriate_session?(nil, %{mode: :login}, _), do: true
+
+  defp appropriate_session?(%{user: %{id: id}}, %{mode: {mode, id}, link_session: token}, token)
+       when mode in [:link, :reauth] and is_binary(token),
+       do: true
+
+  defp appropriate_session?(_, _, _), do: false
 
   defp begin_attempt(conn, mode) do
     browser =
@@ -173,13 +176,11 @@ defmodule ParcelioWeb.OIDCController do
     end
   end
 
-  defp complete(conn, config, mode, subject, {authenticated_at, acr}, session)
+  defp complete(conn, config, mode, subject, {authenticated_at, acr}, _session)
        when mode == :login or elem(mode, 0) == :reauth do
     case OIDC.account_for(config, subject) do
-      %User{id: id} = user
-      when mode == :login or (mode == {:reauth, id} and is_binary(session)) ->
-        if Parcelio.Accounts.SignInPolicy.allowed?(user.email, "oidc", acr) and
-             (mode == :login or session == get_session(conn, :user_token)) do
+      %User{id: id} = user when mode == :login or mode == {:reauth, id} ->
+        if Parcelio.Accounts.SignInPolicy.allowed?(user.email, "oidc", acr) do
           UserAuth.log_in_user(
             conn,
             %{user | authenticated_at: authenticated_at, auth_acr: acr},
