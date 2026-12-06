@@ -33,11 +33,13 @@ config :parcelio,
 
 container? = System.get_env("PARCELIO_CONTAINER") == "1"
 scraper_url = String.trim(System.get_env("SCRAPER_URL", ""))
-default_scraper_url = if container?, do: "http://scraper:8080", else: "http://127.0.0.1:8080"
+scraper_socket = String.trim(System.get_env("SCRAPER_SOCKET", ""))
+default_scraper_url = if container?, do: "http://tracking", else: "http://127.0.0.1:8080"
 
 config :parcelio,
   scraper_url:
     String.trim_trailing(if(scraper_url == "", do: default_scraper_url, else: scraper_url), "/"),
+  scraper_socket: if(scraper_socket == "", do: nil, else: scraper_socket),
   scraper_token: System.get_env("SCRAPER_TOKEN"),
   scraper_cache_ms: max(1, String.to_integer(System.get_env("SCRAPER_CACHE_MS", "600000"))),
   scraper_failure_cache_ms:

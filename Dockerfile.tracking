@@ -1,0 +1,23 @@
+# syntax=docker/dockerfile:1
+FROM ghcr.io/plhery/universal-parcel-scraper:0.1509.8@sha256:cce7728432ab12b411bf8dffe203f7eb51b4def2313bd7eb481beaeb8dc8ecf3
+
+USER root
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends iptables util-linux \
+    && rm -rf /var/lib/apt/lists/* \
+    && install -d -m 1777 /run/parcelio \
+    && install -d -m 0755 /usr/local/lib/parcelio-tracking \
+    && touch /run/parcelio/.volume
+
+COPY --chmod=0755 rel/tracking/entrypoint.sh /usr/local/bin/parcelio-tracking
+COPY --chmod=0644 rel/tracking/server.mjs /usr/local/lib/parcelio-tracking/server.mjs
+COPY --chmod=0644 rel/tracking/health.mjs /usr/local/lib/parcelio-tracking/health.mjs
+
+ENV PARCELIO_TRACKING_SOCKET=/run/parcelio/tracking.sock \
+    SCRAPER_PROVIDERS= \
+    SCRAPER_MAX_CONCURRENT=2
+
+ENTRYPOINT ["/usr/local/bin/parcelio-tracking"]
+CMD ["/usr/bin/tini", "--", "node", "/usr/local/lib/parcelio-tracking/server.mjs"]
+HEALTHCHECK --interval=5s --timeout=3s --retries=12 \
+  CMD setpriv --reuid=1000 --regid=1000 --clear-groups --bounding-set=-all --inh-caps=-all --ambient-caps=-all --no-new-privs node /usr/local/lib/parcelio-tracking/health.mjs

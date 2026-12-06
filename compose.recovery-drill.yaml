@@ -4,3 +4,5 @@ services:
     networks: !reset []
     ports: !reset []
     depends_on: !reset {}
+    volumes:
+      - parcelio_tracking:/run/parcelio:ro

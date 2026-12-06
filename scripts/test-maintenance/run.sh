@@ -7,9 +7,11 @@ fixture=$(mktemp -d /tmp/parcelio-maintenance-test.XXXXXX)
 prefix="parcelio-recovery-$(basename "$fixture" | tr '[:upper:].' '[:lower:]-')"
 base="$prefix:healthy"
 broken="$prefix:broken"
+tracking="$prefix:tracking"
 export PHX_HOST=parcelio.example.test
 export SECRET_KEY_BASE="$(openssl rand -hex 48)"
 export PARCELIO_PORT=0 PARCELIO_IMAGE="$base"
+export PARCELIO_TRACKING_IMAGE="$tracking"
 unset PARCELIO_TRUSTED_PROXIES
 export COMPOSE_PROJECT_NAME="$prefix"
 source_stack=(docker compose --env-file /dev/null -p "$prefix")
@@ -21,7 +23,7 @@ cleanup() {
   docker rm -f "$prefix-interrupted" >/dev/null 2>&1 || true
   "${source_stack[@]}" down --volumes >/dev/null 2>&1 || true
   "${target_stack[@]}" down --volumes >/dev/null 2>&1 || true
-  docker image rm "$base" "$broken" >/dev/null 2>&1 || true
+  docker image rm "$base" "$broken" "$tracking" >/dev/null 2>&1 || true
   rm -rf -- "$fixture"
 }
 trap cleanup EXIT
@@ -32,6 +34,7 @@ fixture_eval='Code.eval_string(IO.read(:stdio, :eof))'
 fixture_source=scripts/test-maintenance/fixture.exs
 
 docker build --tag "$base" --build-arg SOURCE_REVISION=maintenance-test .
+docker build --tag "$tracking" -f Dockerfile.tracking .
 mkdir "$fixture/image"
 cp -a Dockerfile .dockerignore LICENSE config mix.exs mix.lock assets lib priv rel "$fixture/image/"
 cat > "$fixture/image/priv/repo/migrations/20990101000000_test_committed_step.exs" <<'ELIXIR'
@@ -110,8 +113,8 @@ for asset in images/parcelio-192.png images/parcelio-512.png sw.js; do
   proxy_get "/$asset" >/dev/null
 done
 "${target_stack[@]}" exec -T app sh -ec '! pgrep -x epmd'
-"${target_stack[@]}" exec -T app curl -fsS --retry 15 --retry-all-errors --retry-delay 1 --max-time 3 \
-  http://127.0.0.1:8080/health >/dev/null
+"${target_stack[@]}" exec -T app curl --unix-socket /run/parcelio/tracking.sock \
+  -fsS --retry 15 --retry-all-errors --retry-delay 1 --max-time 3 http://tracking/health >/dev/null
 "${target_stack[@]}" down --volumes
 echo "Fresh installation reached readiness and served PWA assets"
 

@@ -297,6 +297,12 @@ defmodule Parcelio.Tracking.Engine do
 
     opts = Keyword.merge(opts, options)
 
+    opts =
+      case Application.get_env(:parcelio, :scraper_socket) do
+        socket when is_binary(socket) and socket != "" -> Keyword.put(opts, :unix_socket, socket)
+        _ -> opts
+      end
+
     case Req.request(opts) do
       {:ok, %{status: status, body: body}} when status in 200..299 and is_map(body) ->
         {:ok, body, status}

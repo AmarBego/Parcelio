@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1
 FROM ghcr.io/plhery/universal-parcel-scraper:0.1509.8@sha256:cce7728432ab12b411bf8dffe203f7eb51b4def2313bd7eb481beaeb8dc8ecf3 AS tracking-data
 
+USER root
 RUN node dist/cli/index.js carriers > /carrier-catalog.json
 
 FROM elixir:1.20.5-otp-29-slim AS build
@@ -28,7 +29,7 @@ COPY config/runtime.exs config/
 COPY rel rel
 RUN mix release
 
-FROM debian:bookworm-slim AS runtime
+FROM debian:trixie-slim AS runtime
 
 USER root
 RUN apt-get update \
