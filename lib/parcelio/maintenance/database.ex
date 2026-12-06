@@ -74,6 +74,7 @@ defmodule Parcelio.Maintenance.Database do
       [
         {"users_tokens", "DELETE FROM users_tokens"},
         {"push_deliveries", "DELETE FROM push_deliveries WHERE sent_at IS NULL"},
+        {"follow_up_deliveries", "DELETE FROM follow_up_deliveries"},
         {"household_links", "DELETE FROM household_links"},
         {"delivery_assessment_jobs", "DELETE FROM delivery_assessment_jobs"},
         {"parcels", "UPDATE parcels SET lease_token=NULL, lease_until=NULL, refresh_requested=0"},

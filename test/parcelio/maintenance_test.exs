@@ -161,6 +161,35 @@ defmodule Parcelio.MaintenanceTest do
   end
 
   @tag :tmp_dir
+  test "restoring a backup discards queued reminder pushes and preserves the reminder history",
+       ctx do
+    create_database(ctx.database)
+
+    with_connection(ctx.database, fn db ->
+      :ok =
+        SQLite.execute(db, """
+        CREATE TABLE parcel_follow_ups (id INTEGER PRIMARY KEY, notified INTEGER);
+        CREATE TABLE follow_up_notices (id INTEGER PRIMARY KEY, follow_up_id INTEGER REFERENCES parcel_follow_ups);
+        CREATE TABLE follow_up_deliveries (notice_id INTEGER REFERENCES follow_up_notices);
+        INSERT INTO parcel_follow_ups VALUES (1, 1);
+        INSERT INTO follow_up_notices VALUES (2, 1);
+        INSERT INTO follow_up_deliveries VALUES (2);
+        """)
+    end)
+
+    assert {:ok, entry} = Snapshot.create(ctx.backups, ctx.database, "manual")
+    target = Path.join(ctx.data, "restored.db")
+    config = Application.fetch_env!(:parcelio, Repo)
+    Application.put_env(:parcelio, Repo, Keyword.put(config, :database, target))
+    assert {:ok, ^entry} = Restore.run(Path.join(ctx.backups, entry["id"]))
+
+    assert rows(target, "SELECT * FROM follow_up_deliveries") == []
+    assert rows(target, "SELECT * FROM follow_up_notices") == [[2, 1]]
+    assert rows(target, "SELECT * FROM parcel_follow_ups") == [[1, 1]]
+    assert rows(ctx.database, "SELECT * FROM follow_up_deliveries") == [[2]]
+  end
+
+  @tag :tmp_dir
   test "incompatible or interrupted startup never creates a replacement database", ctx do
     previous = System.get_env("PARCELIO_SERVER_LOCK")
     System.put_env("PARCELIO_SERVER_LOCK", "1")
