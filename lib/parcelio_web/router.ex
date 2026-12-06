@@ -37,7 +37,12 @@ defmodule ParcelioWeb.Router do
 
     plug :put_secure_browser_headers, %{
       "cache-control" => "private, no-store",
-      "referrer-policy" => "no-referrer"
+      "referrer-policy" => "no-referrer",
+      "content-security-policy" =>
+        "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; " <>
+          "frame-src 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " <>
+          "img-src 'self' data:; font-src 'self'; connect-src 'self' ws: wss:; worker-src 'self'; " <>
+          "manifest-src 'self'"
     }
 
     plug :fetch_current_scope_for_user
