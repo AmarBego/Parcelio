@@ -9,8 +9,8 @@
   <a href="https://github.com/AmarBego/Parcelio/releases/download/v0.10.2/parcelio-android-v0.10.2.apk">
     <img src="docs/badges/android.svg" alt="Android APK v0.10.2">
   </a>
-  <a href="https://github.com/AmarBego/Parcelio/releases/tag/v0.10.2">
-    <img src="docs/badges/server.svg" alt="Server v0.10.2">
+  <a href="https://github.com/AmarBego/Parcelio/releases/tag/v0.10.3">
+    <img src="docs/badges/server.svg" alt="Server v0.10.3">
   </a>
 </p>
 
@@ -52,7 +52,7 @@ You need Docker Compose and an HTTPS reverse proxy or tunnel. Save this as `comp
 ```yaml
 services:
   app:
-    image: ghcr.io/amarbego/parcelio:v0.10.2
+    image: ghcr.io/amarbego/parcelio:v0.10.3
     restart: unless-stopped
     ports:
       - "127.0.0.1:4000:4000"
@@ -74,7 +74,7 @@ services:
         condition: service_healthy
 
   tracking:
-    image: ghcr.io/amarbego/parcelio-tracking:v0.10.2
+    image: ghcr.io/amarbego/parcelio-tracking:v0.10.3
     restart: unless-stopped
     volumes:
       - parcelio_tracking:/run/parcelio
@@ -141,4 +141,4 @@ Report security problems privately as described in [SECURITY.md](SECURITY.md).
 
 Parcelio is licensed under AGPL-3.0-only. See [LICENSE](LICENSE).
 
-The default tracking image contains Universal Parcel Scraper. Its core uses PolyForm Noncommercial 1.0.0, while its carrier catalog and tracking patterns use AGPL-3.0-only. This means the default stack is restricted to noncommercial use by the tracker’s license. See the [upstream terms](https://github.com/plhery/universal-parcel-scraper/tree/v0.1509.8).
+The default tracking image contains Universal Parcel Scraper. Its core uses PolyForm Noncommercial 1.0.0, while its carrier catalog and tracking patterns use AGPL-3.0-only. This means the default stack is restricted to noncommercial use by the tracker’s license. See the [upstream terms](https://github.com/plhery/universal-parcel-scraper/tree/v0.1636.0).

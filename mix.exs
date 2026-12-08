@@ -4,7 +4,7 @@ defmodule Parcelio.MixProject do
   def project do
     [
       app: :parcelio,
-      version: "0.10.2",
+      version: "0.10.3",
       elixir: "~> 1.17",
       elixirc_paths: elixirc_paths(Mix.env()),
       start_permanent: Mix.env() == :prod,
